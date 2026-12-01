@@ -1,33 +1,284 @@
-import React, { useMemo, useState } from 'react';
-import { Bell, BellOff, Calendar as CalendarIcon } from 'lucide-react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import {
+  Bell,
+  BellOff,
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  Moon,
+  Sparkles,
+} from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
-import { getHijriDate, ISLAMIC_EVENTS } from '../../data/islamicEvents';
+import {
+  getDateKeyInTimeZone,
+  getHijriDate,
+  getHijriDateForDateKey,
+  getHijriMonthCalendar,
+  ISLAMIC_EVENTS,
+  normalizeHijriAdjustment,
+  stepHijriMonth,
+} from '../../data/islamicEvents';
+import type { AppLanguage } from '../../types/noor';
+import { calculateLunarPhase, dateKeyToUtcNoon } from '../../utils/lunarPhase';
 import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
+
+const MoonDetailView = React.lazy(() => import('./MoonDetailView'));
+
+const WEEKDAYS: Record<AppLanguage, string[]> = {
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  bn: ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'],
+  ar: ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'],
+};
+
+const COPY: Record<
+  AppLanguage,
+  {
+    title: string;
+    subtitle: string;
+    alertsOn: string;
+    alertsOff: string;
+    todayLabel: string;
+    adjustmentTitle: string;
+    adjustmentDesc: string;
+    sightingNote: string;
+    inspectTodayMoon: string;
+    prevMonth: string;
+    nextMonth: string;
+    jumpToday: string;
+    tapDateHint: string;
+    lookupTitle: string;
+    lookupLabel: string;
+    lookupResultLabel: string;
+    inspectSelectedMoon: string;
+    eventsHeading: string;
+    scopeUniversal: string;
+    scopeTradition: string;
+    loadingMoon: string;
+  }
+> = {
+  en: {
+    title: 'Hijri Calendar & 3D Moon',
+    subtitle:
+      'Monthly Hijri & Gregorian calendar, date adjustment, verified observances, and interactive 3D lunar phases',
+    alertsOn: 'Event alerts on',
+    alertsOff: 'Event alerts off',
+    todayLabel: 'Today in Hijri (Umm al-Qura Baseline)',
+    adjustmentTitle: 'Hijri Date Adjustment',
+    adjustmentDesc:
+      'Shifts only the calculated Hijri day (-1 / 0 / +1) to align with local sighting; Gregorian dates stay unaltered.',
+    sightingNote:
+      'Calculated Umm al-Qura dates may differ by 1 day from official local crescent sighting for Ramadan, Eid, and lunar months.',
+    inspectTodayMoon: 'Inspect Today in 3D',
+    prevMonth: 'Previous month',
+    nextMonth: 'Next month',
+    jumpToday: 'Today',
+    tapDateHint: 'Select any calendar day to open interactive 3D Moon view',
+    lookupTitle: 'Gregorian to Hijri Lookup',
+    lookupLabel: 'Select Gregorian Date',
+    lookupResultLabel: 'Corresponding Hijri Date',
+    inspectSelectedMoon: 'View 3D Moon',
+    eventsHeading: 'Notable Islamic Dates & Observances',
+    scopeUniversal: 'Widely observed',
+    scopeTradition: 'Regional / tradition-dependent',
+    loadingMoon: 'Loading 3D Moon view…',
+  },
+  bn: {
+    title: 'হিজরি ক্যালেন্ডার ও ৩ডি চাঁদ',
+    subtitle:
+      'হিজরি ও গ্রেগরিয়ান মাসিক ক্যালেন্ডার, তারিখ সমন্বয়, ইসলামী দিবস এবং ইন্টারেক্টিভ ৩ডি চাঁদের দশা',
+    alertsOn: 'দিবস সতর্কতা চালু',
+    alertsOff: 'দিবস সতর্কতা বন্ধ',
+    todayLabel: 'আজকের হিজরি তারিখ (উম্মুল কুরা হিসাব)',
+    adjustmentTitle: 'হিজরি তারিখ সমন্বয়',
+    adjustmentDesc:
+      'স্থানীয় চাঁদ দেখার সাথে মেলাতে শুধুমাত্র হিজরি তারিখ (-১ / ০ / +১ দিন) সমন্বয় করে; গ্রেগরিয়ান তারিখ অপরিবর্তিত থাকে।',
+    sightingNote:
+      'হিসাবকৃত তারিখ রমজান, ঈদ বা হিজরি মাসের শুরুর ক্ষেত্রে সরকারি চাঁদ দেখা কমিটির সিদ্ধান্ত থেকে ১ দিন ভিন্ন হতে পারে।',
+    inspectTodayMoon: 'আজকের চাঁদ ৩ডি-তে দেখুন',
+    prevMonth: 'আগের মাস',
+    nextMonth: 'পরের মাস',
+    jumpToday: 'আজ',
+    tapDateHint: '৩ডি চাঁদের দশা দেখতে ক্যালেন্ডারের যেকোনো দিনে ক্লিক করুন',
+    lookupTitle: 'গ্রেগরিয়ান থেকে হিজরি রূপান্তর',
+    lookupLabel: 'গ্রেগরিয়ান তারিখ নির্বাচন করুন',
+    lookupResultLabel: 'সংশ্লিষ্ট হিজরি তারিখ',
+    inspectSelectedMoon: '৩ডি চাঁদ দেখুন',
+    eventsHeading: 'গুরুত্বপূর্ণ ইসলামী দিবসসমূহ',
+    scopeUniversal: 'সর্বজনীনভাবে পালিত',
+    scopeTradition: 'আঞ্চলিক / মতভেদপূর্ণ আমল',
+    loadingMoon: '৩ডি চাঁদের দৃশ্য লোড হচ্ছে…',
+  },
+  ar: {
+    title: 'التقويم الهجري والقمر ثلاثي الأبعاد',
+    subtitle:
+      'التقويم الهجري والميلادي الشهري، تعديل التاريخ الهجري، المناسبات الإسلامية، وعرض القمر ثلاثي الأبعاد',
+    alertsOn: 'التنبيهات مفعّلة',
+    alertsOff: 'التنبيهات متوقفة',
+    todayLabel: 'التاريخ الهجري اليوم (تقويم أم القرى)',
+    adjustmentTitle: 'تعديل التاريخ الهجري',
+    adjustmentDesc:
+      'يعدّل اليوم الهجري فقط (-1 / 0 / +1) لمطابقة الرؤية المحلية مع بقاء التاريخ الميلادي دون تغيير.',
+    sightingNote:
+      'قد يختلف التاريخ الفلكي المحسوب بيوم واحد عن ثبوت الرؤية الشرعية الرسمية لبداية رمضان والأعياد.',
+    inspectTodayMoon: 'عرض قمر اليوم 3D',
+    prevMonth: 'الشهر السابق',
+    nextMonth: 'الشهر التالي',
+    jumpToday: 'اليوم',
+    tapDateHint: 'اضغط على أي يوم في التقويم لفتح عرض القمر ثلاثي الأبعاد',
+    lookupTitle: 'تحويل من ميلادي إلى هجري',
+    lookupLabel: 'اختر التاريخ الميلادي',
+    lookupResultLabel: 'التاريخ الهجري الموافق',
+    inspectSelectedMoon: 'عرض القمر 3D',
+    eventsHeading: 'المناسبات الإسلامية البارزة',
+    scopeUniversal: 'مناسبة عامة',
+    scopeTradition: 'حسب التقاليد المحلية',
+    loadingMoon: 'جارٍ تحميل عرض القمر ثلاثي الأبعاد…',
+  },
+};
+
+function MiniMoonGlyph({ phaseFraction }: { phaseFraction: number }) {
+  const f = ((phaseFraction % 1) + 1) % 1;
+  if (f < 0.035 || f >= 0.965) {
+    return (
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
+        <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.55" />
+      </svg>
+    );
+  }
+  if (f > 0.465 && f < 0.535) {
+    return (
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
+        <circle cx="8" cy="8" r="5.5" fill="currentColor" opacity="0.88" />
+      </svg>
+    );
+  }
+  const r = 5.5;
+  const rx = Math.max(0.2, Math.abs(Math.cos(f * Math.PI * 2)) * r);
+  const waxing = f < 0.5;
+  const path = waxing
+    ? `M 8 ${8 - r} A ${r} ${r} 0 0 1 8 ${8 + r} A ${rx} ${r} 0 0 ${f < 0.25 ? 0 : 1} 8 ${8 - r} Z`
+    : `M 8 ${8 - r} A ${r} ${r} 0 0 0 8 ${8 + r} A ${rx} ${r} 0 0 ${f < 0.75 ? 0 : 1} 8 ${8 - r} Z`;
+
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.35" />
+      <path d={path} fill="currentColor" opacity="0.85" />
+    </svg>
+  );
+}
 
 export function CalendarTool() {
   const { preferences, updatePreferences } = useNoor();
-  const [selectedDateStr, setSelectedDateStr] = useState(() => {
-    const d = new Date();
-    return d.toISOString().slice(0, 10);
-  });
+  const language = preferences.language;
+  const isRtl = language === 'ar';
+  const t = COPY[language] ?? COPY.en;
+  const activeTimezone = preferences.location?.timezone || undefined;
+  const adjustment = normalizeHijriAdjustment(preferences.hijriAdjustment);
+
+  const todayKey = useMemo(
+    () => getDateKeyInTimeZone(new Date(), activeTimezone),
+    [activeTimezone]
+  );
+
+  const todayHijri = useMemo(
+    () => getHijriDate(new Date(), adjustment, activeTimezone),
+    [adjustment, activeTimezone]
+  );
+
+  const [selectedDateStr, setSelectedDateStr] = useState<string>(todayKey);
+  const [moonModalDateKey, setMoonModalDateKey] = useState<string | null>(null);
+  const [viewYear, setViewYear] = useState<number>(todayHijri.year);
+  const [viewMonth, setViewMonth] = useState<number>(todayHijri.month);
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
 
-  const todayHijri = useMemo(() => getHijriDate(new Date()), []);
-  const inspectedHijri = useMemo(() => {
-    const parsed = new Date(`${selectedDateStr}T12:00:00`);
-    return Number.isNaN(parsed.getTime()) ? todayHijri : getHijriDate(parsed);
-  }, [selectedDateStr, todayHijri]);
+  // Keep calendar anchored to current Hijri month if adjustment shifts today across month boundary
+  useEffect(() => {
+    setViewYear(todayHijri.year);
+    setViewMonth(todayHijri.month);
+  }, [adjustment, todayHijri.year, todayHijri.month]);
+
+  const monthGrid = useMemo(
+    () => getHijriMonthCalendar(viewYear, viewMonth, adjustment, activeTimezone),
+    [viewYear, viewMonth, adjustment, activeTimezone]
+  );
+
+  const inspectedHijri = useMemo(
+    () => getHijriDateForDateKey(selectedDateStr, adjustment),
+    [selectedDateStr, adjustment]
+  );
 
   const filteredEvents = useMemo(() => {
     if (categoryFilter === 'All') return ISLAMIC_EVENTS;
     return ISLAMIC_EVENTS.filter((e) => e.category === categoryFilter);
   }, [categoryFilter]);
 
+  const handleStepMonth = (delta: number) => {
+    const next = stepHijriMonth(viewYear, viewMonth, delta);
+    setViewYear(next.year);
+    setViewMonth(next.month);
+  };
+
+  const handleJumpToday = () => {
+    setViewYear(todayHijri.year);
+    setViewMonth(todayHijri.month);
+    setSelectedDateStr(todayKey);
+  };
+
+  const handleAdjustmentChange = (nextAdj: -1 | 0 | 1) => {
+    if (nextAdj === adjustment) return;
+    void updatePreferences({ hijriAdjustment: nextAdj });
+  };
+
+  const openMoonForDate = (dateKey: string) => {
+    setSelectedDateStr(dateKey);
+    setMoonModalDateKey(dateKey);
+  };
+
+  const todayDisplay =
+    language === 'bn'
+      ? todayHijri.formattedBengali
+      : language === 'ar'
+        ? todayHijri.formattedArabic
+        : todayHijri.formatted;
+
+  const inspectedDisplay =
+    language === 'bn'
+      ? inspectedHijri.formattedBengali
+      : language === 'ar'
+        ? inspectedHijri.formattedArabic
+        : inspectedHijri.formatted;
+
+  const gregorianTodayFormatted = useMemo(() => {
+    const locale =
+      language === 'bn' ? 'bn-BD' : language === 'ar' ? 'ar-SA' : 'en-US';
+    try {
+      return new Date().toLocaleDateString(locale, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: activeTimezone,
+      });
+    } catch {
+      return todayKey;
+    }
+  }, [activeTimezone, language, todayKey]);
+
+  const monthTitle =
+    language === 'bn'
+      ? `${monthGrid.monthMeta.nameBn} ${monthGrid.hijriYear}`
+      : language === 'ar'
+        ? `${monthGrid.monthMeta.nameAr} ${monthGrid.hijriYear} هـ`
+        : `${monthGrid.monthMeta.nameEn} ${monthGrid.hijriYear} AH`;
+
+  const weekdays = WEEKDAYS[language] ?? WEEKDAYS.en;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" dir={isRtl ? 'rtl' : 'ltr'}>
       <SectionHeader
-        title="Islamic Calendar & Events"
-        subtitle="Hijri-Gregorian converter, Ramadan & Eid observances, and optional reminders"
+        title={t.title}
+        subtitle={t.subtitle}
         action={
           <button
             type="button"
@@ -44,112 +295,328 @@ export function CalendarTool() {
             {preferences.notifications.islamicEvents ? (
               <>
                 <Bell className="h-4 w-4 text-[#0D4A38] dark:text-emerald-300" />
-                <span>Event alerts on</span>
+                <span>{t.alertsOn}</span>
               </>
             ) : (
               <>
                 <BellOff className="h-4 w-4 text-[#788B83]" />
-                <span>Event alerts off</span>
+                <span>{t.alertsOff}</span>
               </>
             )}
           </button>
         }
       />
 
-      {/* Today's Hijri Card + Date Converter */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <SurfaceCard className="lg:col-span-5 p-6 bg-gradient-to-br from-[#0D4A38] to-[#072B20] text-white border-0 flex flex-col justify-between islamic-lattice">
+      {/* Today Hero Card + Hijri Adjustment Controls */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <SurfaceCard className="lg:col-span-6 p-6 bg-gradient-to-br from-[#0D4A38] to-[#072B20] text-white border-0 flex flex-col justify-between islamic-lattice">
           <div>
-            <p className="text-xs text-emerald-200">Today in Hijri (Umm al-Qura)</p>
-            <h3 className="mt-2 font-display text-3xl font-semibold">
-              {todayHijri.formatted}
+            <p className="text-xs text-emerald-200">{t.todayLabel}</p>
+            <h3 className="mt-2 font-display text-2xl sm:text-3xl font-semibold">
+              {todayDisplay}
             </h3>
-            <p className="mt-1 text-sm text-emerald-100/85">
-              {new Date().toLocaleDateString('en-US', {
-                weekday: 'long',
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-              })}
-            </p>
+            <p className="mt-1 text-sm text-emerald-100/85">{gregorianTodayFormatted}</p>
+
+            <button
+              type="button"
+              onClick={() => openMoonForDate(todayKey)}
+              className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-medium text-white transition-colors cursor-pointer"
+            >
+              <Moon className="h-4 w-4" />
+              <span>{t.inspectTodayMoon}</span>
+            </button>
           </div>
 
-          <p className="mt-6 pt-4 border-t border-white/15 text-xs text-emerald-100/80">
-            Note: Actual start of Ramadan, Shawwal (Eid al-Fitr), and Dhu al-Hijjah depends on verified local crescent moon sighting.
+          <p className="mt-5 pt-4 border-t border-white/15 text-xs text-emerald-100/85 leading-relaxed">
+            {t.sightingNote}
           </p>
         </SurfaceCard>
 
-        <SurfaceCard className="lg:col-span-7 p-6 space-y-4">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-            <CalendarIcon className="h-4 w-4 text-[#0D4A38] dark:text-emerald-300" />
-            <span>Gregorian to Hijri Date Lookup</span>
+        <SurfaceCard className="lg:col-span-6 p-5 sm:p-6 flex flex-col justify-between space-y-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                {t.adjustmentTitle}
+              </h3>
+              <span className="font-mono-num rounded-md bg-[#EEF3EF] dark:bg-[#173026] px-2 py-0.5 text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
+                {adjustment === 0 ? '0 d' : adjustment > 0 ? '+1 d' : '-1 d'}
+              </span>
+            </div>
+            <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8] leading-relaxed">
+              {t.adjustmentDesc}
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-            <div>
-              <label className="block text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
-                Select Gregorian Date
-              </label>
+          <div
+            className="grid grid-cols-3 gap-2"
+            role="group"
+            aria-label={t.adjustmentTitle}
+          >
+            {([-1, 0, 1] as const).map((adj) => {
+              const active = adjustment === adj;
+              const label =
+                adj === -1
+                  ? '-1 Day'
+                  : adj === 0
+                    ? '0 (Default)'
+                    : '+1 Day';
+              return (
+                <button
+                  key={adj}
+                  type="button"
+                  onClick={() => handleAdjustmentChange(adj)}
+                  aria-pressed={active}
+                  className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-medium border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#0D4A38] text-white border-[#0D4A38] dark:bg-emerald-600 dark:border-emerald-600'
+                      : 'bg-[#FAF8F3] dark:bg-[#091510] text-[#395047] dark:text-[#C8DBD2] border-[#D7DDD7] dark:border-[#244135] hover:bg-[#EEF3EF] dark:hover:bg-[#142920]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Gregorian Lookup inline strip */}
+          <div className="pt-3 border-t border-[#E6ECE6] dark:border-[#1D352B] space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+              <CalendarIcon className="h-3.5 w-3.5 text-[#0D4A38] dark:text-emerald-300" />
+              <span>{t.lookupTitle}</span>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
               <input
                 type="date"
+                aria-label={t.lookupLabel}
                 value={selectedDateStr}
-                onChange={(e) => setSelectedDateStr(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm font-mono-num"
+                onChange={(e) => {
+                  if (e.target.value) setSelectedDateStr(e.target.value);
+                }}
+                className="min-h-[42px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-xs sm:text-sm font-mono-num"
               />
-            </div>
-            <div className="rounded-xl bg-[#EEF3EF] dark:bg-[#173026] p-4">
-              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-                Corresponding Hijri Date
-              </p>
-              <p className="mt-1 font-display text-lg font-semibold text-[#0D4A38] dark:text-emerald-300">
-                {inspectedHijri.formatted}
-              </p>
+              <div className="flex-1 rounded-xl bg-[#EEF3EF] dark:bg-[#173026] px-3 py-2">
+                <p className="text-[10px] text-[#4F635B] dark:text-[#9CB3A8]">
+                  {t.lookupResultLabel}
+                </p>
+                <p className="text-xs sm:text-sm font-semibold text-[#0D4A38] dark:text-emerald-300">
+                  {inspectedDisplay}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openMoonForDate(selectedDateStr)}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#0D4A38] hover:bg-[#093A2B] dark:bg-emerald-600 dark:hover:bg-emerald-500 px-3.5 text-xs font-medium text-white cursor-pointer whitespace-nowrap"
+              >
+                <Moon className="h-3.5 w-3.5" />
+                <span>{t.inspectSelectedMoon}</span>
+              </button>
             </div>
           </div>
         </SurfaceCard>
       </div>
 
-      {/* Event Filters & Annual Milestones */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {(['All', 'Sacred Month', 'Eid', 'Fast & Night', 'Historical'] as const).map(
-          (cat) => (
+      {/* Interactive Monthly Hijri + Gregorian Calendar Grid */}
+      <SurfaceCard className="p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display text-lg sm:text-xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+              {monthTitle}
+            </h3>
+            <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+              {monthGrid.gregorianSpanLabel} · {monthGrid.monthMeta.nameAr}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5">
             <button
-              key={cat}
               type="button"
-              onClick={() => setCategoryFilter(cat)}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
-                categoryFilter === cat
-                  ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                  : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8]'
-              }`}
+              onClick={() => handleStepMonth(-1)}
+              aria-label={t.prevMonth}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#DCE2DC] dark:border-[#244135] bg-white dark:bg-[#132820] hover:bg-[#EEF3EF] dark:hover:bg-[#1A352B] cursor-pointer"
             >
-              {cat}
+              <ChevronLeft className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} />
             </button>
-          )
-        )}
+            <button
+              type="button"
+              onClick={handleJumpToday}
+              className="inline-flex min-h-[40px] items-center rounded-xl border border-[#DCE2DC] dark:border-[#244135] bg-white dark:bg-[#132820] hover:bg-[#EEF3EF] dark:hover:bg-[#1A352B] px-3 text-xs font-medium cursor-pointer"
+            >
+              {t.jumpToday}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStepMonth(1)}
+              aria-label={t.nextMonth}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#DCE2DC] dark:border-[#244135] bg-white dark:bg-[#132820] hover:bg-[#EEF3EF] dark:hover:bg-[#1A352B] cursor-pointer"
+            >
+              <ChevronRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        <p className="flex items-center gap-1.5 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+          <Moon className="h-3.5 w-3.5 text-[#0D4A38] dark:text-emerald-300 shrink-0" />
+          <span>{t.tapDateHint}</span>
+        </p>
+
+        {/* Weekday Headers */}
+        <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center">
+          {weekdays.map((wd) => (
+            <div
+              key={wd}
+              className="py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#4F635B] dark:text-[#9CB3A8]"
+            >
+              {wd}
+            </div>
+          ))}
+        </div>
+
+        {/* Month Grid Cells */}
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
+          {Array.from({ length: monthGrid.leadingEmptyCells }).map((_, idx) => (
+            <div key={`empty-${idx}`} className="min-h-[60px] sm:min-h-[72px]" />
+          ))}
+
+          {monthGrid.days.map((cell) => {
+            const isSelected = cell.gregorianDateKey === selectedDateStr;
+            const lunar = calculateLunarPhase(dateKeyToUtcNoon(cell.gregorianDateKey));
+            const hasEvent = cell.events.length > 0;
+
+            return (
+              <button
+                key={cell.gregorianDateKey}
+                type="button"
+                onClick={() => openMoonForDate(cell.gregorianDateKey)}
+                aria-label={`${cell.hijri.formatted} (${cell.gregorianDateKey})${
+                  hasEvent ? ` — ${cell.events.map((e) => e.title).join(', ')}` : ''
+                }`}
+                className={`group relative flex flex-col justify-between rounded-xl border p-1.5 sm:p-2 min-h-[60px] sm:min-h-[72px] text-left transition-all cursor-pointer ${
+                  isSelected
+                    ? 'border-[#0D4A38] bg-[#E7F2EC] dark:border-emerald-400 dark:bg-emerald-950/60 shadow-sm'
+                    : cell.isToday
+                      ? 'border-[#0D4A38]/70 bg-[#F3F8F4] dark:border-emerald-500/70 dark:bg-[#132E24]'
+                      : 'border-[#E2E7E2] dark:border-[#1D352B] bg-[#FCFBF7] dark:bg-[#0D1E18] hover:border-[#0D4A38]/45 dark:hover:border-emerald-400/45 hover:bg-[#F3F7F3] dark:hover:bg-[#132920]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-1 w-full">
+                  <span
+                    className={`font-mono-num text-sm sm:text-base font-semibold leading-none ${
+                      cell.isToday
+                        ? 'text-[#0D4A38] dark:text-emerald-300'
+                        : 'text-[#0D261E] dark:text-[#ECF3EF]'
+                    }`}
+                  >
+                    {cell.hijri.day}
+                  </span>
+                  <span className="text-[#4F635B] dark:text-[#9CB3A8] group-hover:text-[#0D4A38] dark:group-hover:text-emerald-300">
+                    <MiniMoonGlyph phaseFraction={lunar.phaseFraction} />
+                  </span>
+                </div>
+
+                <div className="flex items-end justify-between gap-1 w-full mt-1">
+                  <span className="text-[10px] sm:text-[11px] font-mono-num text-[#62776E] dark:text-[#89A397] leading-none truncate">
+                    {cell.gregorianMonthShort} {cell.gregorianDay}
+                  </span>
+                  {hasEvent && (
+                    <span
+                      className="h-2 w-2 rounded-full bg-amber-500 dark:bg-amber-400 shrink-0"
+                      title={cell.events.map((e) => e.title).join(', ')}
+                    />
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </SurfaceCard>
+
+      {/* Annual Islamic Milestones */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF] flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[#0D4A38] dark:text-emerald-300" />
+            <span>{t.eventsHeading}</span>
+          </h3>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {(['All', 'Sacred Month', 'Eid', 'Fast & Night', 'Historical'] as const).map(
+            (cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  categoryFilter === cat
+                    ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
+                    : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8]'
+                }`}
+              >
+                {cat}
+              </button>
+            )
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filteredEvents.map((ev) => (
+            <SurfaceCard key={ev.id} className="p-5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+                <span className="font-semibold text-[#0D4A38] dark:text-emerald-300">
+                  {ev.hijriLabel}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-md bg-[#EEF3EF] dark:bg-[#173026] px-2 py-0.5 text-[11px]">
+                  {ev.observanceScope === 'universal' ? t.scopeUniversal : t.scopeTradition}
+                </span>
+              </div>
+              <h4 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                {language === 'bn'
+                  ? ev.titleBengali
+                  : language === 'ar'
+                    ? ev.titleArabic
+                    : ev.title}
+              </h4>
+              {language === 'en' && (
+                <p className="font-bengali text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+                  {ev.titleBengali} · {ev.titleArabic}
+                </p>
+              )}
+              <p className="text-sm text-[#395047] dark:text-[#A9C0B5] leading-relaxed">
+                {ev.description}
+              </p>
+            </SurfaceCard>
+          ))}
+        </div>
+
+        <div className="flex items-start gap-2 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-[#FAF8F3] dark:bg-[#0D1E18] p-3.5 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+          <Info className="h-4 w-4 shrink-0 mt-0.5 text-[#0D4A38] dark:text-emerald-300" />
+          <span>{t.sightingNote}</span>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filteredEvents.map((ev) => (
-          <SurfaceCard key={ev.id} className="p-5 space-y-2">
-            <div className="flex items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-              <span className="font-semibold text-[#0D4A38] dark:text-emerald-300">
-                {ev.hijriLabel}
-              </span>
-              <span>{ev.category}</span>
+      {/* Lazy-Loaded Interactive 3D Moon Detail Modal */}
+      {moonModalDateKey && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+              <div className="rounded-2xl border border-[#1E3B2E] bg-[#0D1C16] px-6 py-4 text-sm text-emerald-100 shadow-xl">
+                {t.loadingMoon}
+              </div>
             </div>
-            <h3 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-              {ev.title}
-            </h3>
-            <p className="font-bengali text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-              {ev.titleBengali}
-            </p>
-            <p className="text-sm text-[#395047] dark:text-[#A9C0B5] leading-relaxed">
-              {ev.description}
-            </p>
-          </SurfaceCard>
-        ))}
-      </div>
+          }
+        >
+          <MoonDetailView
+            dateKey={moonModalDateKey}
+            hijriAdjustment={adjustment}
+            language={language}
+            onChangeDateKey={(nextKey) => {
+              setMoonModalDateKey(nextKey);
+              setSelectedDateStr(nextKey);
+            }}
+            onClose={() => setMoonModalDateKey(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

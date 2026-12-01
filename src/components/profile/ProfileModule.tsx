@@ -3,14 +3,25 @@ import {
   Bookmark,
   BookOpen,
   Check,
+  Copy,
+  Heart,
   MapPin,
   Moon,
+  Search,
+  Share2,
   Sun,
   Trash2,
+  X,
 } from 'lucide-react';
 import { getLocationDateKey, useNoor } from '../../context/NoorContext';
 import { PRESET_LOCATIONS } from '../../data/islamicEvents';
+import { normalizeArabicForSearch } from '../../data/libraryValidation';
 import type { AppLanguage, BookmarkType } from '../../types/noor';
+import {
+  copyToClipboard,
+  formatSavedItemShareText,
+  shareIslamicText,
+} from '../../utils/shareUtils';
 import { EmptyState, SectionHeader, SurfaceCard } from '../ui/CommonUI';
 
 export function ProfileModule() {
@@ -21,15 +32,22 @@ export function ProfileModule() {
     toggleTheme,
     bookmarks,
     toggleBookmark,
+    favorites,
+    toggleFavorite,
     readingProgress,
     openSurah,
     openTool,
     prayerLogs,
     tasbihItems,
     quizAttempts,
+    learningProgress,
   } = useNoor();
 
+  const [savedCollection, setSavedCollection] = useState<'bookmarks' | 'favorites'>('bookmarks');
   const [bookmarkFilter, setBookmarkFilter] = useState<'all' | BookmarkType>('all');
+  const [savedSearch, setSavedSearch] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
 
   const todayKey = getLocationDateKey(
     prayerTimes?.timezone ?? preferences.location.timezone
@@ -50,10 +68,66 @@ export function ProfileModule() {
     [tasbihItems]
   );
 
-  const filteredBookmarks = useMemo(() => {
-    if (bookmarkFilter === 'all') return bookmarks;
-    return bookmarks.filter((b) => b.type === bookmarkFilter);
-  }, [bookmarks, bookmarkFilter]);
+  const filteredSavedItems = useMemo(() => {
+    const sourceList = savedCollection === 'bookmarks' ? bookmarks : favorites;
+    const qRaw = savedSearch.trim();
+    const qLower = qRaw.toLowerCase();
+    const qNormAr = normalizeArabicForSearch(qRaw);
+
+    return sourceList.filter((item) => {
+      if (bookmarkFilter !== 'all' && item.type !== bookmarkFilter) return false;
+      if (!qRaw) return true;
+      return (
+        item.title.toLowerCase().includes(qLower) ||
+        item.subtitle.toLowerCase().includes(qLower) ||
+        (item.translation?.toLowerCase().includes(qLower) ?? false) ||
+        (item.translation?.includes(qRaw) ?? false) ||
+        (item.reference?.toLowerCase().includes(qLower) ?? false) ||
+        (item.arabic?.includes(qRaw) ?? false) ||
+        (qNormAr.length > 0 &&
+          Boolean(item.arabic) &&
+          normalizeArabicForSearch(item.arabic!).includes(qNormAr))
+      );
+    });
+  }, [savedCollection, bookmarks, favorites, bookmarkFilter, savedSearch]);
+
+  const handleCopySaved = async (item: {
+    id: string;
+    title: string;
+    subtitle?: string;
+    arabic?: string;
+    translation?: string;
+    reference?: string;
+  }) => {
+    const res = await copyToClipboard(formatSavedItemShareText(item));
+    if (res.ok) {
+      setCopiedId(item.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } else if (res.error) {
+      setShareNote(res.error);
+      setTimeout(() => setShareNote(null), 2500);
+    }
+  };
+
+  const handleShareSaved = async (item: {
+    title: string;
+    subtitle?: string;
+    arabic?: string;
+    translation?: string;
+    reference?: string;
+  }) => {
+    const res = await shareIslamicText({
+      title: item.title,
+      text: formatSavedItemShareText(item),
+    });
+    if (res.method === 'clipboard') {
+      setShareNote('Copied to clipboard for sharing.');
+      setTimeout(() => setShareNote(null), 2500);
+    } else if (res.method === 'failed' && res.error) {
+      setShareNote(res.error);
+      setTimeout(() => setShareNote(null), 2500);
+    }
+  };
 
   return (
     <div className="space-y-8">
@@ -87,10 +161,19 @@ export function ProfileModule() {
           </p>
         </SurfaceCard>
         <SurfaceCard className="p-5">
-          <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">Quizzes Taken</p>
-          <p className="mt-1 font-mono-num text-2xl font-bold text-[#0D261E] dark:text-[#ECF3EF]">
-            {quizAttempts.length}
-          </p>
+          <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">Learning & Quizzes</p>
+          <button
+            type="button"
+            onClick={() => openTool('quiz')}
+            className="mt-1 text-left cursor-pointer group"
+          >
+            <span className="font-mono-num text-2xl font-bold text-[#0D261E] dark:text-[#ECF3EF] group-hover:text-[#0D4A38] dark:group-hover:text-emerald-300">
+              {learningProgress.completedTopicIds.length}/27
+            </span>
+            <span className="ml-2 font-mono-num text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+              lessons · {quizAttempts.length} quizzes
+            </span>
+          </button>
         </SurfaceCard>
       </div>
 
@@ -251,12 +334,72 @@ export function ProfileModule() {
         </SurfaceCard>
       </div>
 
-      {/* Saved Bookmarks Library */}
+      {/* Saved Bookmarks & Favorites Library */}
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h3 className="font-display text-xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-            Saved Bookmarks ({bookmarks.length})
-          </h3>
+          <div>
+            <h3 className="font-display text-xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+              Saved Library ({bookmarks.length} Bookmarks · {favorites.length} Favorites)
+            </h3>
+            <p className="text-xs text-[#5F736B] dark:text-[#869E93] mt-0.5">
+              Stored locally in this app&apos;s SQLite database (no cloud account sync).
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820] self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setSavedCollection('bookmarks')}
+              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                savedCollection === 'bookmarks'
+                  ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
+                  : 'text-[#4F635B] dark:text-[#9CB3A8]'
+              }`}
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              <span>Bookmarks ({bookmarks.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSavedCollection('favorites');
+                if (bookmarkFilter === 'ai_answer') setBookmarkFilter('all');
+              }}
+              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                savedCollection === 'favorites'
+                  ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
+                  : 'text-[#4F635B] dark:text-[#9CB3A8]'
+              }`}
+            >
+              <Heart className="h-3.5 w-3.5" />
+              <span>Favorites ({favorites.length})</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Search Saved Items + Type Tabs */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="relative flex-1">
+            <Search className="h-4 w-4 text-[#5F736B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={savedSearch}
+              onChange={(e) => setSavedSearch(e.target.value)}
+              placeholder={`Search saved ${savedCollection} in English, বাংলা, العربية, or reference...`}
+              aria-label="Search saved library"
+              className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-white dark:bg-[#0F2019] pl-10 pr-11 text-sm text-[#0D261E] dark:text-[#ECF3EF]"
+            />
+            {savedSearch && (
+              <button
+                type="button"
+                onClick={() => setSavedSearch('')}
+                aria-label="Clear saved search"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5F736B] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {(
@@ -265,7 +408,9 @@ export function ProfileModule() {
                 { id: 'ayah', label: 'Quran' },
                 { id: 'dua', label: 'Dua' },
                 { id: 'hadith', label: 'Hadith' },
-                { id: 'ai_answer', label: 'AI Answers' },
+                ...(savedCollection === 'bookmarks'
+                  ? [{ id: 'ai_answer' as const, label: 'AI Answers' }]
+                  : []),
               ] as const
             ).map((tab) => (
               <button
@@ -284,10 +429,20 @@ export function ProfileModule() {
           </div>
         </div>
 
-        {filteredBookmarks.length === 0 ? (
+        {shareNote && (
+          <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
+            {shareNote}
+          </p>
+        )}
+
+        {filteredSavedItems.length === 0 ? (
           <EmptyState
-            title="No bookmarks in this category"
-            description="Bookmark Ayahs in Quran, Duas, Hadiths, or Noor AI responses to keep them organized here."
+            title={`No ${savedCollection} matched`}
+            description={
+              savedSearch
+                ? 'Try clearing your search filter or switching tabs.'
+                : 'Save Duas, Hadiths, Quran Ayahs, or Noor AI answers to keep them organized here.'
+            }
             action={
               <button
                 type="button"
@@ -301,39 +456,84 @@ export function ProfileModule() {
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredBookmarks.map((bm) => (
-              <SurfaceCard key={bm.id} className="p-5 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300 flex items-center gap-1.5">
-                      <Bookmark className="h-3.5 w-3.5" />
-                      <span>{bm.subtitle}</span>
-                    </p>
-                    <h4 className="mt-1 text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-                      {bm.title}
-                    </h4>
+            {filteredSavedItems.map((item) => (
+              <SurfaceCard key={item.id} className="p-5 flex flex-col justify-between gap-3">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300 flex items-center gap-1.5">
+                        {savedCollection === 'bookmarks' ? (
+                          <Bookmark className="h-3.5 w-3.5 shrink-0" />
+                        ) : (
+                          <Heart className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                        )}
+                        <span className="truncate">{item.subtitle}</span>
+                      </p>
+                      <h4 className="mt-1 text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                        {item.title}
+                      </h4>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Remove from ${savedCollection}`}
+                      onClick={() => {
+                        if (savedCollection === 'bookmarks') {
+                          void toggleBookmark(item as (typeof bookmarks)[number]);
+                        } else {
+                          void toggleFavorite(item as (typeof favorites)[number]);
+                        }
+                      }}
+                      className="min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-[#5F736B] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Remove bookmark"
-                    onClick={() => void toggleBookmark(bm)}
-                    className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5F736B] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+
+                  {item.arabic && (
+                    <p
+                      dir="rtl"
+                      className="font-arabic text-xl text-right text-[#0D261E] dark:text-[#ECF3EF]"
+                    >
+                      {item.arabic}
+                    </p>
+                  )}
+
+                  {item.translation && (
+                    <p className="text-xs leading-relaxed text-[#4F635B] dark:text-[#9CB3A8] whitespace-pre-line line-clamp-4">
+                      {item.translation}
+                    </p>
+                  )}
                 </div>
 
-                {bm.arabic && (
-                  <p className="font-arabic text-xl text-right text-[#0D261E] dark:text-[#ECF3EF]">
-                    {bm.arabic}
-                  </p>
-                )}
-
-                {bm.translation && (
-                  <p className="text-xs leading-relaxed text-[#4F635B] dark:text-[#9CB3A8] whitespace-pre-line line-clamp-4">
-                    {bm.translation}
-                  </p>
-                )}
+                <div className="pt-2 border-t border-[#E8ECE8] dark:border-[#1D352B] flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[11px] text-[#5F736B] dark:text-[#869E93] truncate">
+                    {item.reference ?? ''}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopySaved(item)}
+                      aria-label={`Copy ${item.title}`}
+                      className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#4F635B] dark:text-[#9CB3A8] hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                    >
+                      {copiedId === item.id ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      <span>{copiedId === item.id ? 'Copied' : 'Copy'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleShareSaved(item)}
+                      aria-label={`Share ${item.title}`}
+                      className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#4F635B] dark:text-[#9CB3A8] hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      <span>Share</span>
+                    </button>
+                  </div>
+                </div>
               </SurfaceCard>
             ))}
           </div>

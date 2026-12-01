@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   createDefaultAdhanSettings,
   normalizeAdhanSettings,
@@ -11,11 +11,17 @@ import {
   schedulePrayerNotifications,
   type BrowserNotificationSupport,
 } from '../services/prayerNotifications';
+import {
+  createDefaultLearningProgress,
+  normalizeLearningProgress,
+} from '../utils/learningEngine';
 import type {
   AIChatMessage,
   AIConversation,
   AdhanSettings,
   BookmarkItem,
+  FavoriteItem,
+  LearningProgressState,
   MainTab,
   PrayerLogDay,
   PrayerTimesResponse,
@@ -60,6 +66,7 @@ const FALLBACK_PREFS: UserPreferences = {
   quranEnglishSize: 'md',
   quranTranslitSize: 'md',
   quranLayout: 'comfortable',
+  hijriAdjustment: 0,
 };
 
 interface NoorContextValue {
@@ -95,6 +102,10 @@ interface NoorContextValue {
   toggleBookmark: (item: BookmarkItem) => Promise<void>;
   isBookmarked: (id: string) => boolean;
 
+  favorites: FavoriteItem[];
+  toggleFavorite: (item: FavoriteItem) => Promise<void>;
+  isFavorited: (id: string) => boolean;
+
   readingProgress: ReadingProgress;
   updateReadingProgress: (progress: ReadingProgress) => Promise<void>;
 
@@ -106,7 +117,9 @@ interface NoorContextValue {
   ) => Promise<void>;
 
   tasbihItems: TasbihItem[];
-  updateTasbihItems: (items: TasbihItem[]) => Promise<void>;
+  updateTasbihItems: (
+    updater: TasbihItem[] | ((prev: TasbihItem[]) => TasbihItem[])
+  ) => Promise<void>;
 
   conversations: AIConversation[];
   setConversations: React.Dispatch<React.SetStateAction<AIConversation[]>>;
@@ -121,6 +134,13 @@ interface NoorContextValue {
 
   quizAttempts: QuizAttempt[];
   recordQuizAttempt: (attempt: QuizAttempt) => Promise<void>;
+
+  learningProgress: LearningProgressState;
+  updateLearningProgress: (
+    updater:
+      | LearningProgressState
+      | ((prev: LearningProgressState) => LearningProgressState)
+  ) => Promise<void>;
 }
 
 const NoorContext = createContext<NoorContextValue | null>(null);
@@ -164,6 +184,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   const [stateError, setStateError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<UserPreferences>(FALLBACK_PREFS);
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
+  const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
   const [readingProgress, setReadingProgress] = useState<ReadingProgress>({
     surahNumber: 1,
     ayahNumber: 1,
@@ -174,10 +195,15 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   const [prayerLogs, setPrayerLogs] = useState<Record<string, PrayerLogDay>>({});
   const [prayerLogError, setPrayerLogError] = useState<string | null>(null);
   const [tasbihItems, setTasbihItems] = useState<TasbihItem[]>([]);
+  const tasbihItemsRef = useRef<TasbihItem[]>([]);
   const [conversations, setConversations] = useState<AIConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string>('conv-default');
   const [chatMessages, setChatMessages] = useState<AIChatMessage[]>([]);
   const [quizAttempts, setQuizAttempts] = useState<QuizAttempt[]>([]);
+  const [learningProgress, setLearningProgress] = useState<LearningProgressState>(() =>
+    createDefaultLearningProgress()
+  );
+  const learningProgressRef = useRef<LearningProgressState>(learningProgress);
 
   const [prayerTimes, setPrayerTimes] = useState<PrayerTimesResponse | null>(null);
   const [prayerLoading, setPrayerLoading] = useState(false);
@@ -233,13 +259,18 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         if (!mounted) return;
         setPreferences(data.preferences);
         setBookmarks(data.bookmarks);
+        setFavorites(data.favorites ?? []);
         setReadingProgress(data.readingProgress);
         setPrayerLogs(data.prayerLogs);
+        tasbihItemsRef.current = data.tasbih;
         setTasbihItems(data.tasbih);
         setConversations(data.conversations ?? []);
         setActiveConversationId(data.activeConversationId ?? 'conv-default');
         setChatMessages(data.chatMessages);
         setQuizAttempts(data.quizAttempts);
+        const normalizedLearning = normalizeLearningProgress(data.learningProgress);
+        learningProgressRef.current = normalizedLearning;
+        setLearningProgress(normalizedLearning);
         await refreshPrayerTimesWith(data.preferences);
       } catch (err) {
         if (!mounted) return;
@@ -449,6 +480,35 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     [bookmarks]
   );
 
+  const isFavorited = useCallback(
+    (id: string) => favorites.some((f) => f.id === id),
+    [favorites]
+  );
+
+  const toggleFavorite = useCallback(
+    async (item: FavoriteItem) => {
+      const exists = favorites.some((f) => f.id === item.id);
+      if (exists) {
+        setFavorites((prev) => prev.filter((f) => f.id !== item.id));
+        try {
+          const updated = await api.removeFavorite(item.id);
+          setFavorites(updated);
+        } catch {
+          // optimistic kept
+        }
+      } else {
+        setFavorites((prev) => [item, ...prev]);
+        try {
+          const updated = await api.addFavorite(item);
+          setFavorites(updated);
+        } catch {
+          // optimistic kept
+        }
+      }
+    },
+    [favorites]
+  );
+
   const updateReadingProgress = useCallback(async (progress: ReadingProgress) => {
     setReadingProgress(progress);
     try {
@@ -490,14 +550,20 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     [prayerLogs]
   );
 
-  const updateTasbihItems = useCallback(async (items: TasbihItem[]) => {
-    setTasbihItems(items);
-    try {
-      await api.saveTasbih(items);
-    } catch {
-      // optimistic kept
-    }
-  }, []);
+  const updateTasbihItems = useCallback(
+    async (updater: TasbihItem[] | ((prev: TasbihItem[]) => TasbihItem[])) => {
+      const nextSnapshot =
+        typeof updater === 'function' ? updater(tasbihItemsRef.current) : updater;
+      tasbihItemsRef.current = nextSnapshot;
+      setTasbihItems(nextSnapshot);
+      try {
+        await api.saveTasbih(nextSnapshot);
+      } catch {
+        // optimistic kept
+      }
+    },
+    []
+  );
 
   const startNewConversation = useCallback(async () => {
     const res = await api.createConversation();
@@ -533,6 +599,29 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       // optimistic kept
     }
   }, []);
+
+  const updateLearningProgress = useCallback(
+    async (
+      updater:
+        | LearningProgressState
+        | ((prev: LearningProgressState) => LearningProgressState)
+    ) => {
+      const rawNext =
+        typeof updater === 'function' ? updater(learningProgressRef.current) : updater;
+      const nextSnapshot = normalizeLearningProgress(rawNext);
+      learningProgressRef.current = nextSnapshot;
+      setLearningProgress(nextSnapshot);
+      try {
+        const saved = await api.saveLearningProgress(nextSnapshot);
+        const normalizedSaved = normalizeLearningProgress(saved);
+        learningProgressRef.current = normalizedSaved;
+        setLearningProgress(normalizedSaved);
+      } catch {
+        // optimistic kept
+      }
+    },
+    []
+  );
 
   const openTool = useCallback((tool: ToolId) => {
     setActiveTool(tool);
@@ -583,6 +672,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         bookmarks,
         toggleBookmark,
         isBookmarked,
+        favorites,
+        toggleFavorite,
+        isFavorited,
         readingProgress,
         updateReadingProgress,
         prayerLogs,
@@ -602,6 +694,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         clearChat,
         quizAttempts,
         recordQuizAttempt,
+        learningProgress,
+        updateLearningProgress,
       }}
     >
       {children}

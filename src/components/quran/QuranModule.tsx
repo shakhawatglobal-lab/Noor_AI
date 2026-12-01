@@ -48,6 +48,7 @@ export function QuranModule() {
   const [surahDetail, setSurahDetail] = useState<SurahDetail | null>(null);
   const [loadingSurah, setLoadingSurah] = useState(false);
   const [surahError, setSurahError] = useState<string | null>(null);
+  const [surahRetryCount, setSurahRetryCount] = useState(0);
   const [jumpAyah, setJumpAyah] = useState('');
   const [showTafsirPanel, setShowTafsirPanel] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -87,6 +88,10 @@ export function QuranModule() {
     setIsAudioPlaying(false);
     if (audioRef.current) {
       audioRef.current.pause();
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
     }
 
     (async () => {
@@ -109,7 +114,7 @@ export function QuranModule() {
     return () => {
       cancelled = true;
     };
-  }, [activeSurahNumber]);
+  }, [activeSurahNumber, surahRetryCount]);
 
   // Debounced full-text verse search
   useEffect(() => {
@@ -202,6 +207,11 @@ export function QuranModule() {
     return () => {
       if (audioRef.current) {
         audioRef.current.pause();
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
+        audioRef.current.removeAttribute('src');
+        audioRef.current.load();
+        audioRef.current = null;
       }
     };
   }, []);
@@ -443,7 +453,7 @@ export function QuranModule() {
         {surahError && (
           <ErrorState
             message={surahError}
-            onRetry={() => setActiveSurahNumber(activeSurahNumber)}
+            onRetry={() => setSurahRetryCount((c) => c + 1)}
           />
         )}
 

@@ -1,315 +1,1175 @@
-import React, { useState } from 'react';
-import { Award, CheckCircle2, Sparkles, XCircle } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  BarChart3,
+  BookOpen,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  HelpCircle,
+  RotateCcw,
+  Scale,
+  Shuffle,
+  XCircle,
+} from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
+import { LEARNING_CATEGORIES, LEARNING_TOPICS } from '../../data/islamicLearning';
 import { CURATED_QUIZ_QUESTIONS } from '../../data/quizQuestions';
-import { api } from '../../services/api';
 import type {
-  QuizCategory,
-  QuizDifficulty,
+  AppLanguage,
+  LearningCategoryId,
+  LearningDifficulty,
   QuizQuestion,
+  QuizQuestionType,
 } from '../../types/noor';
-import { ErrorState, LoadingState, SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import {
+  computeLearningStats,
+  evaluateQuizAnswers,
+  getLocalizedCategory,
+  getLocalizedQuizQuestion,
+  getLocalizedTopic,
+  selectQuizQuestions,
+} from '../../utils/learningEngine';
+import { EmptyState, SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { LearningHubView } from './LearningHubView';
 
-const CATEGORIES: QuizCategory[] = [
-  'Islamic History',
-  'Quran',
-  'Hadith',
-  'Seerah',
-  'Basic Islamic Knowledge',
-];
+type HubTab = 'learn' | 'quiz' | 'progress';
 
-const DIFFICULTIES: QuizDifficulty[] = ['Beginner', 'Intermediate', 'Scholar'];
+const UI_COPY: Record<
+  AppLanguage,
+  {
+    hubTitle: string;
+    hubSubtitle: string;
+    tabLearn: string;
+    tabQuiz: string;
+    tabProgress: string;
+    subjectCategory: string;
+    allSubjects: string;
+    specificTopic: string;
+    allTopicsInSubject: string;
+    difficulty: string;
+    allLevels: string;
+    beginner: string;
+    intermediate: string;
+    advanced: string;
+    questionFormat: string;
+    allFormats: string;
+    mcqOnly: string;
+    booleanOnly: string;
+    questionCount: string;
+    allQuestions: string;
+    randomizeLabel: string;
+    startQuiz: string;
+    matchingCountLabel: string;
+    broadenedNote: string;
+    verifiedSourceLabel: string;
+    questionWord: string;
+    answeredWord: string;
+    scoreWord: string;
+    prevQuestion: string;
+    nextQuestion: string;
+    finishQuiz: string;
+    backToSetup: string;
+    sourceLabel: string;
+    scholarlyNote: string;
+    correctFeedback: string;
+    incorrectFeedback: string;
+    completedTitle: string;
+    savedNote: string;
+    correctLabel: string;
+    incorrectLabel: string;
+    unansweredLabel: string;
+    accuracyLabel: string;
+    retrySameSet: string;
+    newRandomQuiz: string;
+    returnToHub: string;
+    reviewAnswers: string;
+    yourAnswer: string;
+    correctAnswer: string;
+    notAnswered: string;
+    topicsDone: string;
+    lessonsActive: string;
+    quizzesDone: string;
+    avgScore: string;
+    categoryBreakdown: string;
+    recentHistory: string;
+    noHistory: string;
+    noHistoryDesc: string;
+    studyBtn: string;
+    quizBtn: string;
+    trueFalseBadge: string;
+    mcqBadge: string;
+  }
+> = {
+  en: {
+    hubTitle: 'Islamic Learning & Knowledge Hub',
+    hubSubtitle:
+      'Structured Quran & Hadith curriculum across 9 subjects with source-verified quizzes and persistent progress',
+    tabLearn: 'Learning Hub',
+    tabQuiz: 'Interactive Quiz',
+    tabProgress: 'Progress & History',
+    subjectCategory: 'Subject Category',
+    allSubjects: 'All 9 Subjects (Mixed)',
+    specificTopic: 'Lesson Focus (Optional)',
+    allTopicsInSubject: 'All Lessons in Selected Subject',
+    difficulty: 'Difficulty Level',
+    allLevels: 'All Levels',
+    beginner: 'Beginner',
+    intermediate: 'Intermediate',
+    advanced: 'Advanced',
+    questionFormat: 'Question Type',
+    allFormats: 'MCQ + True / False',
+    mcqOnly: 'Multiple Choice',
+    booleanOnly: 'True / False',
+    questionCount: 'Questions Per Quiz',
+    allQuestions: 'All',
+    randomizeLabel: 'Randomize question order',
+    startQuiz: 'Start Verified Quiz',
+    matchingCountLabel: 'verified questions available for this selection',
+    broadenedNote:
+      'Exact difficulty filter had no matches for this lesson, so verified questions from adjacent levels in the same subject are included.',
+    verifiedSourceLabel: 'Verified Quran & Hadith Bank',
+    questionWord: 'Question',
+    answeredWord: 'Answered',
+    scoreWord: 'Score',
+    prevQuestion: 'Previous',
+    nextQuestion: 'Next Question',
+    finishQuiz: 'Finish & View Summary',
+    backToSetup: 'Exit to Quiz Setup',
+    sourceLabel: 'Primary Source',
+    scholarlyNote: 'Scholarly Context & Differences',
+    correctFeedback: 'Correct answer',
+    incorrectFeedback: 'Incorrect answer',
+    completedTitle: 'Quiz Completed',
+    savedNote: 'Your score and breakdown have been saved to your local SQLite history.',
+    correctLabel: 'Correct',
+    incorrectLabel: 'Incorrect',
+    unansweredLabel: 'Unanswered',
+    accuracyLabel: 'Accuracy',
+    retrySameSet: 'Retry Same Questions',
+    newRandomQuiz: 'New Randomized Quiz',
+    returnToHub: 'Browse Learning Hub',
+    reviewAnswers: 'Question-by-Question Review',
+    yourAnswer: 'Your answer',
+    correctAnswer: 'Correct answer',
+    notAnswered: 'Not answered',
+    topicsDone: 'Lessons Completed',
+    lessonsActive: 'Lessons In Progress',
+    quizzesDone: 'Quizzes Completed',
+    avgScore: 'Average Quiz Accuracy',
+    categoryBreakdown: 'Progress Across All 9 Islamic Subjects',
+    recentHistory: 'Quiz Attempt History',
+    noHistory: 'No quiz attempts recorded yet',
+    noHistoryDesc: 'Complete any verified quiz to track your accuracy and category mastery.',
+    studyBtn: 'Study',
+    quizBtn: 'Quiz',
+    trueFalseBadge: 'True / False',
+    mcqBadge: 'Multiple Choice',
+  },
+  bn: {
+    hubTitle: 'ইসলামিক শিক্ষা ও কুইজ কেন্দ্র',
+    hubSubtitle:
+      'কুরআন ও হাদীস-ভিত্তিক ৯টি বিষয়ের পাঠ্যক্রম, যাচাইকৃত কুইজ এবং স্থায়ী অগ্রগতি সংরক্ষণ',
+    tabLearn: 'শিক্ষা কেন্দ্র',
+    tabQuiz: 'ইন্টারেক্টিভ কুইজ',
+    tabProgress: 'অগ্রগতি ও ইতিহাস',
+    subjectCategory: 'বিষয় নির্বাচন',
+    allSubjects: 'সকল ৯টি বিষয় (মিশ্র)',
+    specificTopic: 'নির্দিষ্ট পাঠ (ঐচ্ছিক)',
+    allTopicsInSubject: 'নির্বাচিত বিষয়ের সকল পাঠ',
+    difficulty: 'কঠিনতার স্তর',
+    allLevels: 'সকল স্তর',
+    beginner: 'প্রাথমিক',
+    intermediate: 'মধ্যম',
+    advanced: 'উচ্চতর',
+    questionFormat: 'প্রশ্নের ধরন',
+    allFormats: 'বহুনির্বাচনী ও সত্য/মিথ্যা',
+    mcqOnly: 'বহুনির্বাচনী (MCQ)',
+    booleanOnly: 'সত্য / মিথ্যা',
+    questionCount: 'প্রশ্ন সংখ্যা',
+    allQuestions: 'সবগুলো',
+    randomizeLabel: 'প্রশ্নের ক্রম এলোমেলো (Randomize) করুন',
+    startQuiz: 'যাচাইকৃত কুইজ শুরু করুন',
+    matchingCountLabel: 'টি যাচাইকৃত প্রশ্ন এই নির্বাচনে পাওয়া গেছে',
+    broadenedNote:
+      'নির্বাচিত স্তরে সরাসরি প্রশ্ন না থাকায় একই বিষয়ের অন্যান্য স্তরের যাচাইকৃত প্রশ্ন অন্তর্ভুক্ত করা হয়েছে।',
+    verifiedSourceLabel: 'যাচাইকৃত কুরআন ও হাদীস প্রশ্নভান্ডার',
+    questionWord: 'প্রশ্ন',
+    answeredWord: 'উত্তর দেওয়া',
+    scoreWord: 'স্কোর',
+    prevQuestion: 'পূর্ববর্তী',
+    nextQuestion: 'পরবর্তী প্রশ্ন',
+    finishQuiz: 'সমাপ্ত করুন ও ফলাফল দেখুন',
+    backToSetup: 'কুইজ সেটআপে ফিরুন',
+    sourceLabel: 'মূল সূত্র',
+    scholarlyNote: 'আলেমদের মতভেদ ও প্রাসঙ্গিক টীকা',
+    correctFeedback: 'সঠিক উত্তর',
+    incorrectFeedback: 'ভুল উত্তর',
+    completedTitle: 'কুইজ সম্পন্ন হয়েছে',
+    savedNote: 'আপনার ফলাফল ও বিশ্লেষণ লোকাল ডাটাবেসে সংরক্ষিত হয়েছে।',
+    correctLabel: 'সঠিক',
+    incorrectLabel: 'ভুল',
+    unansweredLabel: 'অনুত্তরিত',
+    accuracyLabel: 'নির্ভুলতা',
+    retrySameSet: 'একই প্রশ্নে আবার চেষ্টা করুন',
+    newRandomQuiz: 'নতুন এলোমেলো কুইজ',
+    returnToHub: 'শিক্ষা কেন্দ্রে ফিরুন',
+    reviewAnswers: 'প্রশ্নভিত্তিক পূর্ণ পর্যালোচনা',
+    yourAnswer: 'আপনার উত্তর',
+    correctAnswer: 'সঠিক উত্তর',
+    notAnswered: 'উত্তর দেওয়া হয়নি',
+    topicsDone: 'সম্পন্ন পাঠ',
+    lessonsActive: 'চলমান পাঠ',
+    quizzesDone: 'সম্পন্ন কুইজ',
+    avgScore: 'গড় কুইজ নির্ভুলতা',
+    categoryBreakdown: '৯টি ইসলামিক বিষয়ের অগ্রগতি',
+    recentHistory: 'কুইজের ইতিহাস',
+    noHistory: 'এখনো কোনো কুইজের রেকর্ড নেই',
+    noHistoryDesc: 'আপনার অগ্রগতি ও দক্ষতা দেখতে যেকোনো যাচাইকৃত কুইজে অংশ নিন।',
+    studyBtn: 'পাঠ পড়ুন',
+    quizBtn: 'কুইজ',
+    trueFalseBadge: 'সত্য / মিথ্যা',
+    mcqBadge: 'বহুনির্বাচনী',
+  },
+  ar: {
+    hubTitle: 'مركز التعلم والمعرفة الإسلامية',
+    hubSubtitle:
+      'منهج علمي موثق في ٩ علوم إسلامية مع اختبارات معتمدة بالمصادر وحفظ مستمر للتقدم',
+    tabLearn: 'مركز التعلم',
+    tabQuiz: 'الاختبار التفاعلي',
+    tabProgress: 'التقدم والسجل',
+    subjectCategory: 'القسم العلمي',
+    allSubjects: 'جميع الأقسام التسعة (متنوع)',
+    specificTopic: 'درس محدد (اختياري)',
+    allTopicsInSubject: 'جميع دروس القسم المختار',
+    difficulty: 'مستوى الصعوبة',
+    allLevels: 'جميع المستويات',
+    beginner: 'مبتدئ',
+    intermediate: 'متوسط',
+    advanced: 'متقدم',
+    questionFormat: 'نوع الأسئلة',
+    allFormats: 'اختيار من متعدد + صح/خطأ',
+    mcqOnly: 'اختيار من متعدد',
+    booleanOnly: 'صح أو خطأ',
+    questionCount: 'عدد الأسئلة',
+    allQuestions: 'الكل',
+    randomizeLabel: 'ترتيب الأسئلة عشوائياً',
+    startQuiz: 'ابدأ الاختبار الموثق',
+    matchingCountLabel: 'سؤالاً موثقاً متاحاً لهذا الاختيار',
+    broadenedNote:
+      'تم توسيع الاختيار ليشمل أسئلة موثقة من مستويات مجاورة في نفس القسم.',
+    verifiedSourceLabel: 'بنك أسئلة موثق من القرآن والسنة',
+    questionWord: 'السؤال',
+    answeredWord: 'المجاب عنه',
+    scoreWord: 'النتيجة',
+    prevQuestion: 'السابق',
+    nextQuestion: 'السؤال التالي',
+    finishQuiz: 'إنهاء وعرض النتيجة',
+    backToSetup: 'العودة لإعداد الاختبار',
+    sourceLabel: 'المصدر الموثق',
+    scholarlyNote: 'السياق العلمي والاختلاف المعتبر',
+    correctFeedback: 'إجابة صحيحة',
+    incorrectFeedback: 'إجابة غير صحيحة',
+    completedTitle: 'تم إكمال الاختبار',
+    savedNote: 'تم حفظ نتيجتك وتفاصيل الإجابات في السجل المحلي.',
+    correctLabel: 'صحيحة',
+    incorrectLabel: 'خاطئة',
+    unansweredLabel: 'غير مجاب',
+    accuracyLabel: 'نسبة الدقة',
+    retrySameSet: 'إعادة نفس الأسئلة',
+    newRandomQuiz: 'اختبار عشوائي جديد',
+    returnToHub: 'تصفح مركز التعلم',
+    reviewAnswers: 'مراجعة الأسئلة والإجابات',
+    yourAnswer: 'إجابتك',
+    correctAnswer: 'الإجابة الصحيحة',
+    notAnswered: 'لم يُجب عنه',
+    topicsDone: 'الدروس المكتملة',
+    lessonsActive: 'دروس قيد الدراسة',
+    quizzesDone: 'الاختبارات المكتملة',
+    avgScore: 'متوسط الدقة في الاختبارات',
+    categoryBreakdown: 'التقدم في الأقسام العلمية التسعة',
+    recentHistory: 'سجل الاختبارات السابقة',
+    noHistory: 'لا توجد محاولات اختبار مسجلة بعد',
+    noHistoryDesc: 'أكمل أي اختبار موثق لمتابعة دقتك وتقدمك العلمي.',
+    studyBtn: 'دراسة',
+    quizBtn: 'اختبار',
+    trueFalseBadge: 'صح / خطأ',
+    mcqBadge: 'اختيار من متعدد',
+  },
+};
+
+function getDifficultyLabel(level: string, lang: AppLanguage): string {
+  const t = UI_COPY[lang];
+  if (level === 'Beginner') return t.beginner;
+  if (level === 'Intermediate') return t.intermediate;
+  if (level === 'Advanced') return t.advanced;
+  return t.allLevels;
+}
 
 export function QuizTool() {
-  const { preferences, quizAttempts, recordQuizAttempt } = useNoor();
-  const [category, setCategory] = useState<QuizCategory>('Quran');
-  const [difficulty, setDifficulty] = useState<QuizDifficulty>('Beginner');
+  const {
+    preferences,
+    quizAttempts,
+    recordQuizAttempt,
+    learningProgress,
+  } = useNoor();
+  const lang = preferences.language;
+  const copy = UI_COPY[lang];
+  const isRtl = lang === 'ar';
+
+  const [activeTab, setActiveTab] = useState<HubTab>('learn');
+
+  // Quiz setup state
+  const [categoryId, setCategoryId] = useState<LearningCategoryId | 'all'>('all');
+  const [topicId, setTopicId] = useState<string>('');
+  const [difficulty, setDifficulty] = useState<LearningDifficulty | 'All'>('All');
+  const [questionType, setQuestionType] = useState<QuizQuestionType | 'all'>('all');
+  const [questionCount, setQuestionCount] = useState<number>(5);
+  const [randomizeOrder, setRandomizeOrder] = useState<boolean>(true);
+
+  // Active quiz session state
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [score, setScore] = useState(0);
+  const [answersByQuestionId, setAnswersByQuestionId] = useState<Record<string, number>>({});
   const [finished, setFinished] = useState(false);
-  const [loadingAi, setLoadingAi] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
+  const [usedBroadenedPool, setUsedBroadenedPool] = useState(false);
+  const attemptRecordedRef = useRef(false);
 
-  const startCuratedQuiz = () => {
-    setAiError(null);
-    const matching = CURATED_QUIZ_QUESTIONS.filter(
-      (q) => q.category === category && q.difficulty === difficulty
-    );
-    const fallbackCategory = CURATED_QUIZ_QUESTIONS.filter(
-      (q) => q.category === category
-    );
-    const pool =
-      matching.length >= 2
-        ? matching
-        : fallbackCategory.length >= 2
-          ? fallbackCategory
-          : CURATED_QUIZ_QUESTIONS.slice(0, 5);
+  const topicsForSelectedCategory = useMemo(() => {
+    if (categoryId === 'all') return [];
+    return LEARNING_TOPICS.filter((t) => t.categoryId === categoryId);
+  }, [categoryId]);
 
-    setQuestions(pool);
+  const previewSelection = useMemo(
+    () =>
+      selectQuizQuestions({
+        questions: CURATED_QUIZ_QUESTIONS,
+        categoryId,
+        topicId: topicId || undefined,
+        difficulty,
+        questionType,
+        randomize: false,
+        limit: 0,
+      }),
+    [categoryId, topicId, difficulty, questionType]
+  );
+
+  const evaluation = useMemo(
+    () => evaluateQuizAnswers(questions, answersByQuestionId),
+    [questions, answersByQuestionId]
+  );
+
+  const stats = useMemo(
+    () => computeLearningStats(LEARNING_TOPICS, learningProgress, quizAttempts),
+    [learningProgress, quizAttempts]
+  );
+
+  const startQuiz = (opts?: {
+    overrideCategoryId?: LearningCategoryId | 'all';
+    overrideTopicId?: string;
+    overrideDifficulty?: LearningDifficulty | 'All';
+    overrideType?: QuizQuestionType | 'all';
+  }) => {
+    const nextCat = opts?.overrideCategoryId ?? categoryId;
+    const nextTopic = opts?.overrideTopicId !== undefined ? opts.overrideTopicId : topicId;
+    const nextDiff = opts?.overrideDifficulty ?? difficulty;
+    const nextType = opts?.overrideType ?? questionType;
+
+    const { selected, usedFallbackPool } = selectQuizQuestions({
+      questions: CURATED_QUIZ_QUESTIONS,
+      categoryId: nextCat,
+      topicId: nextTopic || undefined,
+      difficulty: nextDiff,
+      questionType: nextType,
+      randomize: randomizeOrder,
+      limit: questionCount,
+    });
+
+    setQuestions(selected);
     setCurrentIndex(0);
-    setSelectedOption(null);
-    setScore(0);
+    setAnswersByQuestionId({});
     setFinished(false);
+    setUsedBroadenedPool(usedFallbackPool);
+    attemptRecordedRef.current = false;
   };
 
-  const startAiQuiz = async () => {
-    setAiError(null);
-    setLoadingAi(true);
-    try {
-      const res = await api.generateQuiz({
-        category,
-        difficulty,
-        language: preferences.language,
-      });
-      setQuestions(res.questions);
-      setCurrentIndex(0);
-      setSelectedOption(null);
-      setScore(0);
-      setFinished(false);
-    } catch (err) {
-      setAiError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to generate AI-assisted quiz right now.'
-      );
-    } finally {
-      setLoadingAi(false);
-    }
+  const launchQuizFromHub = (opts: {
+    categoryId?: LearningCategoryId | 'all';
+    topicId?: string;
+    difficulty?: LearningDifficulty | 'All';
+  }) => {
+    const nextCat = opts.categoryId ?? 'all';
+    const nextTopic = opts.topicId ?? '';
+    const nextDiff = opts.difficulty ?? 'All';
+    setCategoryId(nextCat);
+    setTopicId(nextTopic);
+    setDifficulty(nextDiff);
+    setQuestionType('all');
+    setActiveTab('quiz');
+    startQuiz({
+      overrideCategoryId: nextCat,
+      overrideTopicId: nextTopic,
+      overrideDifficulty: nextDiff,
+      overrideType: 'all',
+    });
   };
 
-  const handleSelectAnswer = (idx: number) => {
-    if (selectedOption !== null) return;
-    setSelectedOption(idx);
-    const currentQ = questions[currentIndex];
-    if (idx === currentQ.correctIndex) {
-      setScore((s) => s + 1);
-    }
+  const retrySameQuestions = () => {
+    setAnswersByQuestionId({});
+    setCurrentIndex(0);
+    setFinished(false);
+    attemptRecordedRef.current = false;
   };
 
-  const handleNext = () => {
-    const next = currentIndex + 1;
-    if (next >= questions.length) {
-      setFinished(true);
-      void recordQuizAttempt({
-        id: `quiz-${Date.now()}`,
-        category,
-        difficulty,
-        score,
-        total: questions.length,
-        isAiGenerated: Boolean(questions[0]?.isAiGenerated),
-        createdAt: new Date().toISOString(),
-      });
-    } else {
-      setCurrentIndex(next);
-      setSelectedOption(null);
-    }
+  const resetQuizSession = () => {
+    setQuestions([]);
+    setAnswersByQuestionId({});
+    setCurrentIndex(0);
+    setFinished(false);
+    setUsedBroadenedPool(false);
+    attemptRecordedRef.current = false;
+  };
+
+  const handleSelectAnswer = (questionId: string, optionIdx: number) => {
+    setAnswersByQuestionId((prev) => {
+      if (prev[questionId] !== undefined) return prev;
+      return { ...prev, [questionId]: optionIdx };
+    });
+  };
+
+  const handleFinishQuiz = () => {
+    setFinished(true);
+    if (attemptRecordedRef.current || questions.length === 0) return;
+    attemptRecordedRef.current = true;
+
+    const summary = evaluateQuizAnswers(questions, answersByQuestionId);
+    const catMeta =
+      categoryId !== 'all'
+        ? LEARNING_CATEGORIES.find((c) => c.id === categoryId)
+        : undefined;
+    const topicMeta = topicId ? LEARNING_TOPICS.find((t) => t.id === topicId) : undefined;
+
+    void recordQuizAttempt({
+      id: `quiz-${Date.now()}`,
+      category: catMeta ? catMeta.titleEn : 'All Islamic Subjects',
+      categoryId,
+      topicId: topicId || undefined,
+      topicTitle: topicMeta ? topicMeta.titleEn : undefined,
+      difficulty,
+      score: summary.score,
+      total: summary.total,
+      correctCount: summary.correctCount,
+      incorrectCount: summary.incorrectCount,
+      isAiGenerated: false,
+      createdAt: new Date().toISOString(),
+    });
   };
 
   const currentQ = questions[currentIndex];
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
-        title="Islamic Knowledge Quiz"
-        subtitle="Curated verified questions and AI-assisted study sets with source citations"
-      />
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-6">
+      <SectionHeader title={copy.hubTitle} subtitle={copy.hubSubtitle} />
 
-      {/* Setup Card */}
-      <SurfaceCard className="p-5 sm:p-6 space-y-5">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
-              Topic Category
-            </label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as QuizCategory)}
-              className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm"
+      {/* Top Segmented Navigation Tabs */}
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#EEF3EF] dark:bg-[#132820] border border-[#DCE2DC] dark:border-[#1D352B]">
+        {(
+          [
+            { id: 'learn', label: copy.tabLearn, icon: BookOpen },
+            { id: 'quiz', label: copy.tabQuiz, icon: HelpCircle },
+            { id: 'progress', label: copy.tabProgress, icon: BarChart3 },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                active
+                  ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
+                  : 'text-[#4F635B] dark:text-[#9CB3A8] hover:text-[#0D261E] dark:hover:text-[#ECF3EF]'
+              }`}
             >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
-              Difficulty Level
-            </label>
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820] min-h-[44px]">
-              {DIFFICULTIES.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setDifficulty(d)}
-                  className={`rounded-lg text-xs font-medium cursor-pointer ${
-                    difficulty === d
-                      ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
-                      : 'text-[#4F635B] dark:text-[#9CB3A8]'
-                  }`}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+      {/* TAB 1: STRUCTURED ISLAMIC LEARNING HUB */}
+      {activeTab === 'learn' && <LearningHubView onLaunchQuiz={launchQuizFromHub} />}
 
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={startCuratedQuiz}
-            className="min-h-[44px] px-4 rounded-xl bg-[#0D4A38] hover:bg-[#09382A] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-medium cursor-pointer"
-          >
-            Start Verified Quiz
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void startAiQuiz()}
-            disabled={loadingAi}
-            className="min-h-[44px] px-4 rounded-xl border border-[#0D4A38] dark:border-emerald-500 text-[#0D4A38] dark:text-emerald-300 hover:bg-[#EEF3EF] dark:hover:bg-[#173026] text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer"
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>Generate AI-Assisted Quiz (5 Questions)</span>
-          </button>
-        </div>
-      </SurfaceCard>
-
-      {loadingAi && <LoadingState message="Generating source-cited quiz via Gemini..." />}
-      {aiError && <ErrorState message={aiError} onRetry={() => void startAiQuiz()} />}
-
-      {/* Active Quiz Card */}
-      {!loadingAi && questions.length > 0 && !finished && currentQ && (
-        <SurfaceCard className="p-6 space-y-5">
-          <div className="flex items-center justify-between text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-            <span>
-              {currentQ.category} · {currentQ.difficulty}
-              {currentQ.isAiGenerated ? ' · AI-Assisted' : ' · Verified Bank'}
-            </span>
-            <span className="font-mono-num font-semibold">
-              Question {currentIndex + 1} / {questions.length} · Score {score}
-            </span>
-          </div>
-
-          <h3 className="font-display text-lg sm:text-xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-            {currentQ.question}
-          </h3>
-
-          <div className="space-y-2.5">
-            {currentQ.options.map((opt, idx) => {
-              const answered = selectedOption !== null;
-              const isCorrect = idx === currentQ.correctIndex;
-              const isChosen = idx === selectedOption;
-
-              let style =
-                'border-[#DCE2DC] dark:border-[#1D352B] hover:border-[#0D4A38] dark:hover:border-emerald-500 bg-white dark:bg-[#0B1914]';
-              if (answered) {
-                if (isCorrect) {
-                  style =
-                    'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200';
-                } else if (isChosen) {
-                  style =
-                    'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200';
-                } else {
-                  style = 'border-[#E4E8E3] dark:border-[#1D352B] opacity-60';
-                }
-              }
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  disabled={answered}
-                  onClick={() => handleSelectAnswer(idx)}
-                  className={`w-full min-h-[48px] px-4 py-3 rounded-xl border text-left text-sm flex items-center justify-between gap-3 transition-colors cursor-pointer ${style}`}
-                >
-                  <span>{opt}</span>
-                  {answered && isCorrect && (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                  )}
-                  {answered && isChosen && !isCorrect && (
-                    <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {selectedOption !== null && (
-            <div className="pt-4 border-t border-[#E4E8E3] dark:border-[#1D352B] space-y-3">
-              <p className="text-sm text-[#243B32] dark:text-[#D1DFD8]">
-                {currentQ.explanation}
-              </p>
-              <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
-                Source: {currentQ.sourceReference}
-              </p>
-              <button
-                type="button"
-                onClick={handleNext}
-                className="min-h-[44px] px-5 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-sm font-medium cursor-pointer"
-              >
-                {currentIndex + 1 >= questions.length
-                  ? 'Finish Quiz'
-                  : 'Next Question'}
-              </button>
-            </div>
-          )}
-        </SurfaceCard>
-      )}
-
-      {/* Result Card */}
-      {finished && (
-        <SurfaceCard className="p-6 sm:p-8 text-center space-y-4">
-          <div className="mx-auto h-12 w-12 rounded-2xl bg-[#EEF3EF] dark:bg-[#173026] text-[#0D4A38] dark:text-emerald-300 flex items-center justify-center">
-            <Award className="h-6 w-6" />
-          </div>
-          <h3 className="font-display text-2xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-            Quiz Completed
-          </h3>
-          <p className="font-mono-num text-3xl font-bold text-[#0D4A38] dark:text-emerald-300">
-            {score} / {questions.length}
-          </p>
-          <p className="text-sm text-[#4F635B] dark:text-[#9CB3A8]">
-            Your result has been saved to your profile history.
-          </p>
-          <button
-            type="button"
-            onClick={startCuratedQuiz}
-            className="min-h-[44px] px-5 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-sm font-medium cursor-pointer"
-          >
-            Play Again
-          </button>
-        </SurfaceCard>
-      )}
-
-      {/* Past Attempts */}
-      {quizAttempts.length > 0 && (
-        <SurfaceCard className="p-5 space-y-3">
-          <h3 className="text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-            Recent Quiz History
-          </h3>
-          <div className="divide-y divide-[#E4E8E3] dark:divide-[#1D352B]">
-            {quizAttempts.slice(0, 5).map((a) => (
-              <div
-                key={a.id}
-                className="py-2.5 flex items-center justify-between text-xs"
-              >
-                <span className="text-[#243B32] dark:text-[#D1DFD8]">
-                  {a.category} · {a.difficulty}
-                  {a.isAiGenerated ? ' · AI' : ''}
+      {/* TAB 2: INTERACTIVE VERIFIED QUIZ SYSTEM */}
+      {activeTab === 'quiz' && (
+        <div className="space-y-6">
+          {/* Setup Card (shown before starting or when user exits session) */}
+          {questions.length === 0 && (
+            <SurfaceCard className="p-5 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+                <span className="font-semibold text-[#0D4A38] dark:text-emerald-300">
+                  {copy.verifiedSourceLabel}
                 </span>
-                <span className="font-mono-num font-semibold text-[#0D4A38] dark:text-emerald-300">
-                  {a.score}/{a.total}
+                <span className="font-mono-num">
+                  {previewSelection.selected.length} {copy.matchingCountLabel}
                 </span>
               </div>
-            ))}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+                    {copy.subjectCategory}
+                  </label>
+                  <select
+                    value={categoryId}
+                    onChange={(e) => {
+                      const nextCat = e.target.value as LearningCategoryId | 'all';
+                      setCategoryId(nextCat);
+                      setTopicId('');
+                    }}
+                    className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm text-[#0D261E] dark:text-[#ECF3EF]"
+                  >
+                    <option value="all">{copy.allSubjects}</option>
+                    {LEARNING_CATEGORIES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {getLocalizedCategory(c, lang).title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+                    {copy.specificTopic}
+                  </label>
+                  <select
+                    value={topicId}
+                    disabled={categoryId === 'all'}
+                    onChange={(e) => setTopicId(e.target.value)}
+                    className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm text-[#0D261E] dark:text-[#ECF3EF] disabled:opacity-50"
+                  >
+                    <option value="">{copy.allTopicsInSubject}</option>
+                    {topicsForSelectedCategory.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {getLocalizedTopic(t, lang).title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+                    {copy.difficulty}
+                  </label>
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820] min-h-[44px]">
+                    {(
+                      [
+                        { id: 'All', label: copy.allLevels },
+                        { id: 'Beginner', label: copy.beginner },
+                        { id: 'Intermediate', label: copy.intermediate },
+                        { id: 'Advanced', label: copy.advanced },
+                      ] as const
+                    ).map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setDifficulty(d.id)}
+                        className={`rounded-lg text-xs font-medium cursor-pointer ${
+                          difficulty === d.id
+                            ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
+                            : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+                    {copy.questionFormat}
+                  </label>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820] min-h-[44px]">
+                    {(
+                      [
+                        { id: 'all', label: copy.allFormats },
+                        { id: 'mcq', label: copy.mcqOnly },
+                        { id: 'boolean', label: copy.booleanOnly },
+                      ] as const
+                    ).map((ft) => (
+                      <button
+                        key={ft.id}
+                        type="button"
+                        onClick={() => setQuestionType(ft.id)}
+                        className={`rounded-lg text-xs font-medium px-1 cursor-pointer truncate ${
+                          questionType === ft.id
+                            ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
+                            : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                        }`}
+                      >
+                        {ft.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-[#E4E8E3] dark:border-[#1D352B]">
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8]">
+                      {copy.questionCount}:
+                    </span>
+                    <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820]">
+                      {[5, 10, 0].map((cnt) => (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() => setQuestionCount(cnt)}
+                          className={`min-h-[34px] px-3 rounded-lg text-xs font-medium font-mono-num cursor-pointer ${
+                            questionCount === cnt
+                              ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
+                              : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                          }`}
+                        >
+                          {cnt === 0 ? copy.allQuestions : cnt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setRandomizeOrder((v) => !v)}
+                    className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-2 cursor-pointer ${
+                      randomizeOrder
+                        ? 'border-[#0D4A38] dark:border-emerald-500 bg-[#EEF3EF]/80 dark:bg-[#173026] text-[#0D4A38] dark:text-emerald-300'
+                        : 'border-[#DCE2DC] dark:border-[#1D352B] text-[#4F635B] dark:text-[#9CB3A8]'
+                    }`}
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    <span>{copy.randomizeLabel}</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={previewSelection.selected.length === 0}
+                  onClick={() => startQuiz()}
+                  className="min-h-[44px] px-5 rounded-xl bg-[#0D4A38] hover:bg-[#09382A] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-medium disabled:opacity-40 cursor-pointer shrink-0"
+                >
+                  {copy.startQuiz}
+                </button>
+              </div>
+            </SurfaceCard>
+          )}
+
+          {/* Active Question Card */}
+          {questions.length > 0 && !finished && currentQ && (() => {
+            const locQ = getLocalizedQuizQuestion(currentQ, lang);
+            const selectedIdx = answersByQuestionId[currentQ.id];
+            const isAnswered = selectedIdx !== undefined;
+            const catMeta = currentQ.categoryId
+              ? LEARNING_CATEGORIES.find((c) => c.id === currentQ.categoryId)
+              : undefined;
+            const catLabel = catMeta
+              ? getLocalizedCategory(catMeta, lang).title
+              : currentQ.category;
+            const answeredCount = evaluation.correctCount + evaluation.incorrectCount;
+
+            return (
+              <SurfaceCard className="p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+                  <span>
+                    {catLabel} · {getDifficultyLabel(currentQ.difficulty, lang)} ·{' '}
+                    {(currentQ.type ?? 'mcq') === 'boolean'
+                      ? copy.trueFalseBadge
+                      : copy.mcqBadge}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono-num font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                      {copy.questionWord} {currentIndex + 1}/{questions.length} ·{' '}
+                      {copy.answeredWord} {answeredCount}/{questions.length} ·{' '}
+                      {copy.scoreWord} {evaluation.score}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={resetQuizSession}
+                      className="text-xs text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer"
+                    >
+                      {copy.backToSetup}
+                    </button>
+                  </div>
+                </div>
+
+                {usedBroadenedPool && (
+                  <p className="text-xs text-amber-800 dark:text-amber-200 rounded-xl border border-amber-300/60 dark:border-amber-700/40 bg-amber-50/70 dark:bg-amber-950/20 px-3.5 py-2">
+                    {copy.broadenedNote}
+                  </p>
+                )}
+
+                {/* Question Step Indicators */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {questions.map((q, idx) => {
+                    const ans = answersByQuestionId[q.id];
+                    const hasAns = ans !== undefined;
+                    const wasRight = hasAns && ans === q.correctIndex;
+                    const isCurrent = idx === currentIndex;
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => setCurrentIndex(idx)}
+                        aria-label={`${copy.questionWord} ${idx + 1}`}
+                        className={`min-h-[36px] min-w-[36px] px-2 rounded-lg font-mono-num text-xs font-semibold border cursor-pointer transition-colors ${
+                          isCurrent
+                            ? 'border-[#0D4A38] dark:border-emerald-400 bg-[#0D4A38] dark:bg-emerald-600 text-white'
+                            : hasAns
+                              ? wasRight
+                                ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                                : 'border-rose-400/60 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
+                              : 'border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0B1914] text-[#4F635B] dark:text-[#9CB3A8]'
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <h3
+                  className={`font-display text-lg sm:text-xl font-semibold text-[#0D261E] dark:text-[#ECF3EF] ${
+                    lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
+                  }`}
+                >
+                  {locQ.question}
+                </h3>
+
+                <div
+                  className={`grid gap-2.5 ${
+                    (currentQ.type ?? 'mcq') === 'boolean'
+                      ? 'grid-cols-1 sm:grid-cols-2'
+                      : 'grid-cols-1'
+                  }`}
+                >
+                  {locQ.options.map((opt, idx) => {
+                    const isCorrect = idx === currentQ.correctIndex;
+                    const isChosen = idx === selectedIdx;
+
+                    let style =
+                      'border-[#DCE2DC] dark:border-[#1D352B] hover:border-[#0D4A38] dark:hover:border-emerald-500 bg-white dark:bg-[#0B1914]';
+                    if (isAnswered) {
+                      if (isCorrect) {
+                        style =
+                          'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200';
+                      } else if (isChosen) {
+                        style =
+                          'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200';
+                      } else {
+                        style = 'border-[#E4E8E3] dark:border-[#1D352B] opacity-60';
+                      }
+                    }
+
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={isAnswered}
+                        onClick={() => handleSelectAnswer(currentQ.id, idx)}
+                        className={`w-full min-h-[48px] px-4 py-3 rounded-xl border text-start text-sm flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                          lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
+                        } ${style}`}
+                      >
+                        <span>{opt}</span>
+                        {isAnswered && isCorrect && (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        )}
+                        {isAnswered && isChosen && !isCorrect && (
+                          <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Immediate Answer Feedback, Explanation, Source & Scholarly Note */}
+                {isAnswered && (
+                  <div className="pt-4 border-t border-[#E4E8E3] dark:border-[#1D352B] space-y-3">
+                    <p
+                      className={`text-xs font-semibold ${
+                        selectedIdx === currentQ.correctIndex
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {selectedIdx === currentQ.correctIndex
+                        ? copy.correctFeedback
+                        : copy.incorrectFeedback}
+                    </p>
+                    <p
+                      className={`text-sm leading-relaxed text-[#243B32] dark:text-[#D1DFD8] ${
+                        lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
+                      }`}
+                    >
+                      {locQ.explanation}
+                    </p>
+                    <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
+                      {copy.sourceLabel}: {currentQ.sourceReference}
+                    </p>
+                    {locQ.scholarlyDifferenceNote && (
+                      <div className="rounded-xl border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/70 dark:bg-amber-950/20 p-3 space-y-1">
+                        <p className="text-xs font-semibold text-amber-900 dark:text-amber-200 inline-flex items-center gap-1.5">
+                          <Scale className="h-3.5 w-3.5" />
+                          <span>{copy.scholarlyNote}</span>
+                        </p>
+                        <p
+                          className={`text-xs leading-relaxed text-amber-950/90 dark:text-amber-100/90 ${
+                            lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
+                          }`}
+                        >
+                          {locQ.scholarlyDifferenceNote}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Navigation Controls */}
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    disabled={currentIndex === 0}
+                    onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                    className="min-h-[44px] px-4 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                  >
+                    {isRtl ? (
+                      <ChevronRight className="h-4 w-4" />
+                    ) : (
+                      <ChevronLeft className="h-4 w-4" />
+                    )}
+                    <span>{copy.prevQuestion}</span>
+                  </button>
+
+                  {currentIndex + 1 < questions.length ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))
+                      }
+                      className="min-h-[44px] px-5 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>{copy.nextQuestion}</span>
+                      {isRtl ? (
+                        <ChevronLeft className="h-4 w-4" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4" />
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleFinishQuiz}
+                      className="min-h-[44px] px-5 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-xs sm:text-sm font-medium cursor-pointer"
+                    >
+                      {copy.finishQuiz}
+                    </button>
+                  )}
+                </div>
+              </SurfaceCard>
+            );
+          })()}
+
+          {/* Quiz Completion Summary & Full Review */}
+          {questions.length > 0 && finished && (
+            <div className="space-y-6">
+              <SurfaceCard className="p-6 sm:p-8 text-center space-y-5">
+                <div className="mx-auto h-12 w-12 rounded-2xl bg-[#EEF3EF] dark:bg-[#173026] text-[#0D4A38] dark:text-emerald-300 flex items-center justify-center">
+                  <Award className="h-6 w-6" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="font-display text-2xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                    {copy.completedTitle}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#4F635B] dark:text-[#9CB3A8]">
+                    {copy.savedNote}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto text-left">
+                  <div className="rounded-xl border border-[#E4E8E3] dark:border-[#1D352B] p-3.5">
+                    <p className="text-[11px] text-[#4F635B] dark:text-[#9CB3A8]">
+                      {copy.accuracyLabel}
+                    </p>
+                    <p className="mt-0.5 font-mono-num text-xl font-bold text-[#0D4A38] dark:text-emerald-300">
+                      {evaluation.score}/{evaluation.total} ({evaluation.percentage}%)
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E4E8E3] dark:border-[#1D352B] p-3.5">
+                    <p className="text-[11px] text-[#4F635B] dark:text-[#9CB3A8]">
+                      {copy.correctLabel}
+                    </p>
+                    <p className="mt-0.5 font-mono-num text-xl font-bold text-emerald-700 dark:text-emerald-300">
+                      {evaluation.correctCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E4E8E3] dark:border-[#1D352B] p-3.5">
+                    <p className="text-[11px] text-[#4F635B] dark:text-[#9CB3A8]">
+                      {copy.incorrectLabel}
+                    </p>
+                    <p className="mt-0.5 font-mono-num text-xl font-bold text-rose-600 dark:text-rose-300">
+                      {evaluation.incorrectCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E4E8E3] dark:border-[#1D352B] p-3.5">
+                    <p className="text-[11px] text-[#4F635B] dark:text-[#9CB3A8]">
+                      {copy.unansweredLabel}
+                    </p>
+                    <p className="mt-0.5 font-mono-num text-xl font-bold text-[#4F635B] dark:text-[#9CB3A8]">
+                      {evaluation.unansweredCount}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={retrySameQuestions}
+                    className="min-h-[44px] px-4 rounded-xl border border-[#0D4A38] dark:border-emerald-500 text-[#0D4A38] dark:text-emerald-300 text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    <span>{copy.retrySameSet}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startQuiz()}
+                    className="min-h-[44px] px-4 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Shuffle className="h-4 w-4" />
+                    <span>{copy.newRandomQuiz}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetQuizSession}
+                    className="min-h-[44px] px-4 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-sm font-medium text-[#4F635B] dark:text-[#9CB3A8] cursor-pointer"
+                  >
+                    {copy.backToSetup}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('learn')}
+                    className="min-h-[44px] px-4 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-sm font-medium text-[#4F635B] dark:text-[#9CB3A8] cursor-pointer"
+                  >
+                    {copy.returnToHub}
+                  </button>
+                </div>
+              </SurfaceCard>
+
+              {/* Question-by-Question Review */}
+              <SurfaceCard className="p-5 sm:p-6 space-y-4">
+                <h4 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                  {copy.reviewAnswers}
+                </h4>
+                <div className="divide-y divide-[#E4E8E3] dark:divide-[#1D352B]">
+                  {questions.map((q, idx) => {
+                    const res = evaluation.results[idx];
+                    const locQ = getLocalizedQuizQuestion(q, lang);
+                    const userChoiceLabel =
+                      res?.chosenIndex !== null && res?.chosenIndex !== undefined
+                        ? locQ.options[res.chosenIndex]
+                        : copy.notAnswered;
+                    const rightChoiceLabel = locQ.options[q.correctIndex];
+                    return (
+                      <div key={q.id} className="py-4 first:pt-0 last:pb-0 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <p
+                            className={`text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF] ${
+                              lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
+                            }`}
+                          >
+                            <span className="font-mono-num mr-1.5">{idx + 1}.</span>
+                            {locQ.question}
+                          </p>
+                          {res?.isCorrect ? (
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                          ) : (
+                            <XCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                          )}
+                        </div>
+                        <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+                          {copy.yourAnswer}:{' '}
+                          <span
+                            className={`font-medium ${
+                              res?.isCorrect
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : 'text-rose-700 dark:text-rose-300'
+                            }`}
+                          >
+                            {userChoiceLabel}
+                          </span>
+                          {!res?.isCorrect && (
+                            <>
+                              {' · '}
+                              {copy.correctAnswer}:{' '}
+                              <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                                {rightChoiceLabel}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                        <p
+                          className={`text-xs leading-relaxed text-[#243B32] dark:text-[#D1DFD8] ${
+                            lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
+                          }`}
+                        >
+                          {locQ.explanation}
+                        </p>
+                        <p className="text-[11px] font-medium text-[#0D4A38] dark:text-emerald-300">
+                          {copy.sourceLabel}: {q.sourceReference}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </SurfaceCard>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: PROGRESS & QUIZ HISTORY */}
+      {activeTab === 'progress' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <SurfaceCard className="p-5">
+              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">{copy.topicsDone}</p>
+              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0D261E] dark:text-[#ECF3EF]">
+                {stats.completedTopicsCount}/{stats.totalTopics}
+              </p>
+            </SurfaceCard>
+            <SurfaceCard className="p-5">
+              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">{copy.lessonsActive}</p>
+              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0D261E] dark:text-[#ECF3EF]">
+                {stats.inProgressTopicsCount}
+              </p>
+            </SurfaceCard>
+            <SurfaceCard className="p-5">
+              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">{copy.quizzesDone}</p>
+              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0D261E] dark:text-[#ECF3EF]">
+                {stats.quizzesCompleted}
+              </p>
+            </SurfaceCard>
+            <SurfaceCard className="p-5">
+              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">{copy.avgScore}</p>
+              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0D4A38] dark:text-emerald-300">
+                {stats.averageQuizAccuracyPct}%
+              </p>
+            </SurfaceCard>
           </div>
-        </SurfaceCard>
+
+          <SurfaceCard className="p-5 sm:p-6 space-y-4">
+            <h3 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+              {copy.categoryBreakdown}
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {LEARNING_CATEGORIES.map((cat) => {
+                const loc = getLocalizedCategory(cat, lang);
+                const cStat = stats.categoryStats[cat.id] ?? {
+                  total: 3,
+                  completed: 0,
+                  percentage: 0,
+                };
+                return (
+                  <div
+                    key={cat.id}
+                    className="rounded-xl border border-[#E4E8E3] dark:border-[#1D352B] p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF] truncate ${
+                          lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
+                        }`}
+                      >
+                        {loc.title}
+                      </span>
+                      <span className="font-mono-num text-xs font-semibold text-[#0D4A38] dark:text-emerald-300 shrink-0">
+                        {cStat.completed}/{cStat.total}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[#EEF3EF] dark:bg-[#132820] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#0D4A38] dark:bg-emerald-500"
+                        style={{ width: `${cStat.percentage}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('learn')}
+                        className="min-h-[36px] flex-1 rounded-lg border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium text-[#243B32] dark:text-[#D1DFD8] cursor-pointer"
+                      >
+                        {copy.studyBtn}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          launchQuizFromHub({ categoryId: cat.id, difficulty: 'All' })
+                        }
+                        className="min-h-[36px] flex-1 rounded-lg bg-[#EEF3EF] dark:bg-[#173026] text-xs font-medium text-[#0D4A38] dark:text-emerald-300 cursor-pointer"
+                      >
+                        {copy.quizBtn}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </SurfaceCard>
+
+          <SurfaceCard className="p-5 sm:p-6 space-y-4">
+            <h3 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+              {copy.recentHistory}
+            </h3>
+            {quizAttempts.length === 0 ? (
+              <EmptyState title={copy.noHistory} description={copy.noHistoryDesc} />
+            ) : (
+              <div className="divide-y divide-[#E4E8E3] dark:divide-[#1D352B]">
+                {quizAttempts.slice(0, 20).map((a) => {
+                  const pct = a.total > 0 ? Math.round((a.score / a.total) * 100) : 0;
+                  const catMeta = a.categoryId
+                    ? LEARNING_CATEGORIES.find((c) => c.id === a.categoryId)
+                    : undefined;
+                  const displayCategory = catMeta
+                    ? getLocalizedCategory(catMeta, lang).title
+                    : a.category;
+                  return (
+                    <div
+                      key={a.id}
+                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <p className="font-medium text-[#0D261E] dark:text-[#ECF3EF]">
+                          {displayCategory}
+                          {a.topicTitle ? ` · ${a.topicTitle}` : ''} ·{' '}
+                          {getDifficultyLabel(a.difficulty, lang)}
+                        </p>
+                        <p className="text-[11px] text-[#5F736B] dark:text-[#869E93]">
+                          {new Date(a.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                      <span className="font-mono-num text-sm font-semibold text-[#0D4A38] dark:text-emerald-300 shrink-0">
+                        {a.score}/{a.total} ({pct}%)
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </SurfaceCard>
+        </div>
       )}
     </div>
   );

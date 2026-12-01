@@ -43,13 +43,13 @@ const TOOLS_LIST: Array<{
   {
     id: 'dua',
     title: 'Daily Duas',
-    subtitle: 'Morning, evening, sleep, travel, protection, family & prayer supplications',
+    subtitle: 'Verified Quranic & Prophetic supplications across 19 daily categories',
     icon: HeartHandshake,
   },
   {
     id: 'hadith',
     title: 'Hadith Library',
-    subtitle: 'Verified narrations from Bukhari, Muslim, Tirmidhi & Riyad as-Salihin',
+    subtitle: 'Verified narrations from Kutub as-Sittah & Riyad as-Salihin with scholar grading',
     icon: BookMarked,
   },
   {
@@ -60,8 +60,8 @@ const TOOLS_LIST: Array<{
   },
   {
     id: 'quiz',
-    title: 'Islamic Quiz',
-    subtitle: 'Curated and AI-assisted study quizzes across Seerah, Quran & Fiqh',
+    title: 'Islamic Learning & Quiz',
+    subtitle: '9 structured Islamic subjects, verified Quran & Hadith lessons, and quizzes',
     icon: HelpCircle,
   },
   {

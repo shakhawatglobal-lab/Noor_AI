@@ -5,10 +5,20 @@ import {
   createDefaultAdhanSettings,
   normalizeAdhanSettings,
 } from '../src/data/adhanCatalog.ts';
+import {
+  mergeWithVerifiedTasbihPresets,
+  VERIFIED_TASBIH_PRESETS,
+} from '../src/data/tasbihPresets.ts';
+import {
+  createDefaultLearningProgress,
+  normalizeLearningProgress,
+} from '../src/utils/learningEngine.ts';
 import type {
   AIChatMessage,
   AIConversation,
   BookmarkItem,
+  FavoriteItem,
+  LearningProgressState,
   PrayerLogDay,
   QuizAttempt,
   ReadingProgress,
@@ -26,6 +36,7 @@ const db = new DatabaseSync(DB_PATH);
 
 db.exec(`
   PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 5000;
 
   CREATE TABLE IF NOT EXISTS user_preferences (
     id TEXT PRIMARY KEY,
@@ -34,6 +45,13 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS bookmarks (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS favorites (
     id TEXT PRIMARY KEY,
     type TEXT NOT NULL,
     payload TEXT NOT NULL,
@@ -89,6 +107,12 @@ db.exec(`
     payload TEXT NOT NULL,
     created_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS learning_progress (
+    id TEXT PRIMARY KEY,
+    payload TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
 `);
 
 // Seamless migration: ensure conversation_id column exists on pre-Phase-3 chat_messages tables
@@ -96,6 +120,16 @@ try {
   const cols = db.prepare('PRAGMA table_info(chat_messages)').all() as Array<{ name: string }>;
   if (!cols.some((c) => c.name === 'conversation_id')) {
     db.exec("ALTER TABLE chat_messages ADD COLUMN conversation_id TEXT NOT NULL DEFAULT 'conv-default'");
+  }
+} catch {
+  // ignore if already present
+}
+
+// Seamless migration: ensure sort_order exists on tasbih_items so item order is preserved across saves
+try {
+  const cols = db.prepare('PRAGMA table_info(tasbih_items)').all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === 'sort_order')) {
+    db.exec('ALTER TABLE tasbih_items ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
   }
 } catch {
   // ignore if already present
@@ -135,50 +169,12 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   quranEnglishSize: 'md',
   quranTranslitSize: 'md',
   quranLayout: 'comfortable',
+  hijriAdjustment: 0,
 };
 
-export const DEFAULT_TASBIH: TasbihItem[] = [
-  {
-    id: 'subhanallah',
-    label: 'SubhanAllah',
-    arabic: 'سُبْحَانَ اللَّهِ',
-    bengali: 'সুবহানাল্লাহ',
-    meaning: 'Glory be to Allah',
-    count: 0,
-    target: 33,
-    totalLifetime: 0,
-  },
-  {
-    id: 'alhamdulillah',
-    label: 'Alhamdulillah',
-    arabic: 'الْحَمْدُ لِلَّهِ',
-    bengali: 'আলহামদুলিল্লাহ',
-    meaning: 'All praise is due to Allah',
-    count: 0,
-    target: 33,
-    totalLifetime: 0,
-  },
-  {
-    id: 'allahuakbar',
-    label: 'Allahu Akbar',
-    arabic: 'اللَّهُ أَكْبَرُ',
-    bengali: 'আল্লাহু আকবার',
-    meaning: 'Allah is the Greatest',
-    count: 0,
-    target: 34,
-    totalLifetime: 0,
-  },
-  {
-    id: 'astaghfirullah',
-    label: 'Astaghfirullah',
-    arabic: 'أَسْتَغْفِرُ اللَّهَ',
-    bengali: 'আস্তাগফিরুল্লাহ',
-    meaning: 'I seek forgiveness from Allah',
-    count: 0,
-    target: 100,
-    totalLifetime: 0,
-  },
-];
+export const DEFAULT_TASBIH: TasbihItem[] = VERIFIED_TASBIH_PRESETS.map((item) => ({
+  ...item,
+}));
 
 export const DEFAULT_PROGRESS: ReadingProgress = {
   surahNumber: 1,
@@ -263,6 +259,34 @@ export function deleteBookmark(id: string): BookmarkItem[] {
   return getBookmarks();
 }
 
+export function getFavorites(): FavoriteItem[] {
+  const rows = db
+    .prepare('SELECT payload FROM favorites ORDER BY created_at DESC')
+    .all() as { payload: string }[];
+  return rows
+    .map((r) => {
+      try {
+        return JSON.parse(r.payload) as FavoriteItem;
+      } catch {
+        return null;
+      }
+    })
+    .filter((item): item is FavoriteItem => item !== null);
+}
+
+export function upsertFavorite(item: FavoriteItem): FavoriteItem[] {
+  db.prepare(
+    `INSERT INTO favorites (id, type, payload, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET payload = excluded.payload`
+  ).run(item.id, item.type, JSON.stringify(item), item.createdAt);
+  return getFavorites();
+}
+
+export function deleteFavorite(id: string): FavoriteItem[] {
+  db.prepare('DELETE FROM favorites WHERE id = ?').run(id);
+  return getFavorites();
+}
+
 export function getReadingProgress(): ReadingProgress {
   const row = db
     .prepare('SELECT payload FROM reading_progress WHERE id = ?')
@@ -308,12 +332,12 @@ export function savePrayerLogDay(day: PrayerLogDay): Record<string, PrayerLogDay
 
 export function getTasbihItems(): TasbihItem[] {
   const rows = db
-    .prepare('SELECT payload FROM tasbih_items ORDER BY updated_at ASC')
+    .prepare('SELECT payload FROM tasbih_items ORDER BY sort_order ASC, updated_at ASC')
     .all() as { payload: string }[];
   if (rows.length === 0) {
     return DEFAULT_TASBIH;
   }
-  return rows
+  const parsed = rows
     .map((r) => {
       try {
         return JSON.parse(r.payload) as TasbihItem;
@@ -322,18 +346,30 @@ export function getTasbihItems(): TasbihItem[] {
       }
     })
     .filter((x): x is TasbihItem => x !== null);
+  return mergeWithVerifiedTasbihPresets(parsed);
 }
 
 export function saveTasbihItems(items: TasbihItem[]): TasbihItem[] {
   const now = new Date().toISOString();
-  db.exec('DELETE FROM tasbih_items');
-  const stmt = db.prepare(
-    'INSERT INTO tasbih_items (id, payload, updated_at) VALUES (?, ?, ?)'
-  );
-  for (const item of items) {
-    stmt.run(item.id, JSON.stringify(item), now);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.exec('DELETE FROM tasbih_items');
+    const stmt = db.prepare(
+      'INSERT INTO tasbih_items (id, payload, updated_at, sort_order) VALUES (?, ?, ?, ?)'
+    );
+    items.forEach((item, idx) => {
+      stmt.run(item.id, JSON.stringify(item), now, idx);
+    });
+    db.exec('COMMIT');
+    return items;
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ignore rollback error
+    }
+    throw err;
   }
-  return items;
 }
 
 export function listConversations(): AIConversation[] {
@@ -397,8 +433,19 @@ export function updateConversationTitleIfDefault(conversationId: string, questio
 }
 
 export function deleteConversation(conversationId: string): AIConversation[] {
-  db.prepare('DELETE FROM chat_messages WHERE conversation_id = ?').run(conversationId);
-  db.prepare('DELETE FROM chat_conversations WHERE id = ?').run(conversationId);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('DELETE FROM chat_messages WHERE conversation_id = ?').run(conversationId);
+    db.prepare('DELETE FROM chat_conversations WHERE id = ?').run(conversationId);
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ignore rollback error
+    }
+    throw err;
+  }
   return listConversations();
 }
 
@@ -424,12 +471,23 @@ export function appendChatMessages(
   conversationId = 'conv-default'
 ): AIChatMessage[] {
   ensureConversation(conversationId);
-  const stmt = db.prepare(
-    `INSERT INTO chat_messages (id, conversation_id, payload, created_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET payload = excluded.payload`
-  );
-  for (const msg of messages) {
-    stmt.run(msg.id, conversationId, JSON.stringify({ ...msg, conversationId }), msg.createdAt);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const stmt = db.prepare(
+      `INSERT INTO chat_messages (id, conversation_id, payload, created_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET payload = excluded.payload`
+    );
+    for (const msg of messages) {
+      stmt.run(msg.id, conversationId, JSON.stringify({ ...msg, conversationId }), msg.createdAt);
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ignore rollback error
+    }
+    throw err;
   }
   return getChatMessages(conversationId);
 }
@@ -466,7 +524,7 @@ export function logAiUsage(entry: {
 
 export function getQuizAttempts(): QuizAttempt[] {
   const rows = db
-    .prepare('SELECT payload FROM quiz_attempts ORDER BY created_at DESC LIMIT 30')
+    .prepare('SELECT payload FROM quiz_attempts ORDER BY created_at DESC LIMIT 100')
     .all() as { payload: string }[];
   return rows
     .map((r) => {
@@ -481,7 +539,33 @@ export function getQuizAttempts(): QuizAttempt[] {
 
 export function saveQuizAttempt(attempt: QuizAttempt): QuizAttempt[] {
   db.prepare(
-    'INSERT INTO quiz_attempts (id, payload, created_at) VALUES (?, ?, ?)'
+    `INSERT INTO quiz_attempts (id, payload, created_at) VALUES (?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET payload = excluded.payload`
   ).run(attempt.id, JSON.stringify(attempt), attempt.createdAt);
   return getQuizAttempts();
+}
+
+export function getLearningProgress(): LearningProgressState {
+  const row = db
+    .prepare('SELECT payload FROM learning_progress WHERE id = ?')
+    .get('default') as { payload: string } | undefined;
+  if (!row) return createDefaultLearningProgress();
+  try {
+    return normalizeLearningProgress(
+      JSON.parse(row.payload) as Partial<LearningProgressState>
+    );
+  } catch {
+    return createDefaultLearningProgress();
+  }
+}
+
+export function saveLearningProgress(
+  progress: LearningProgressState
+): LearningProgressState {
+  const normalized = normalizeLearningProgress(progress);
+  db.prepare(
+    `INSERT INTO learning_progress (id, payload, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`
+  ).run('default', JSON.stringify(normalized), normalized.updatedAt);
+  return normalized;
 }

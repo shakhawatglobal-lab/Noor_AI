@@ -77,6 +77,7 @@ export function HomeDashboard() {
     bookmarks,
     toggleBookmark,
     isBookmarked,
+    learningProgress,
   } = useNoor();
 
   const [aiQuestion, setAiQuestion] = useState('');
@@ -150,7 +151,15 @@ export function HomeDashboard() {
     }
   }, [now, activeTimezone]);
 
-  const hijri = useMemo(() => getHijriDate(now), [now]);
+  const hijri = useMemo(
+    () =>
+      getHijriDate(
+        now,
+        preferences.hijriAdjustment ?? 0,
+        activeTimezone
+      ),
+    [now, preferences.hijriAdjustment, activeTimezone]
+  );
 
   const dayIndex = Number(todayKey.slice(-2)) || now.getDate();
   const dailyVerse = DAILY_VERSES[dayIndex % DAILY_VERSES.length];
@@ -196,8 +205,8 @@ export function HomeDashboard() {
     },
     {
       id: 'quiz' as const,
-      label: 'Islamic Quiz',
-      sub: 'Test knowledge',
+      label: 'Learn & Quiz',
+      sub: `${learningProgress.completedTopicIds.length}/27 lessons`,
       icon: HelpCircle,
       action: () => openTool('quiz'),
     },

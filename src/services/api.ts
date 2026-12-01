@@ -4,6 +4,13 @@ import type {
   AppLanguage,
   BookmarkItem,
   CalculationMethodId,
+  DuaCategory,
+  DuaItem,
+  FavoriteItem,
+  HadithCategory,
+  HadithCollection,
+  HadithItem,
+  LearningProgressState,
   MadhabId,
   PrayerLogDay,
   PrayerTimesResponse,
@@ -34,6 +41,7 @@ export interface KnowledgeSourceSummary {
 export interface HydratedState {
   preferences: UserPreferences;
   bookmarks: BookmarkItem[];
+  favorites: FavoriteItem[];
   readingProgress: ReadingProgress;
   prayerLogs: Record<string, PrayerLogDay>;
   tasbih: TasbihItem[];
@@ -41,6 +49,7 @@ export interface HydratedState {
   activeConversationId: string;
   chatMessages: AIChatMessage[];
   quizAttempts: QuizAttempt[];
+  learningProgress: LearningProgressState;
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -77,6 +86,43 @@ export const api = {
     requestJson<BookmarkItem[]>(`/api/bookmarks/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+
+  addFavorite: (item: FavoriteItem) =>
+    requestJson<FavoriteItem[]>('/api/favorites', {
+      method: 'POST',
+      body: JSON.stringify(item),
+    }),
+
+  removeFavorite: (id: string) =>
+    requestJson<FavoriteItem[]>(`/api/favorites/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  getDuas: (params?: { category?: string; q?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.category) qs.set('category', params.category);
+    if (params?.q) qs.set('q', params.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return requestJson<{
+      categories: DuaCategory[];
+      totalCount: number;
+      items: DuaItem[];
+    }>(`/api/duas${suffix}`);
+  },
+
+  getHadiths: (params?: { collection?: string; category?: string; q?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.collection) qs.set('collection', params.collection);
+    if (params?.category) qs.set('category', params.category);
+    if (params?.q) qs.set('q', params.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return requestJson<{
+      collections: HadithCollection[];
+      categories: HadithCategory[];
+      totalCount: number;
+      items: HadithItem[];
+    }>(`/api/hadiths${suffix}`);
+  },
 
   saveReadingProgress: (progress: ReadingProgress) =>
     requestJson<ReadingProgress>('/api/reading-progress', {
@@ -186,5 +232,11 @@ export const api = {
     requestJson<QuizAttempt[]>('/api/quiz/attempts', {
       method: 'POST',
       body: JSON.stringify(attempt),
+    }),
+
+  saveLearningProgress: (progress: LearningProgressState) =>
+    requestJson<LearningProgressState>('/api/learning-progress', {
+      method: 'PUT',
+      body: JSON.stringify(progress),
     }),
 };

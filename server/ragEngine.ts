@@ -1,5 +1,6 @@
 import { VERIFIED_DUAS } from '../src/data/duas.ts';
 import { VERIFIED_HADITHS } from '../src/data/hadiths.ts';
+import { normalizeArabicForSearch } from '../src/data/libraryValidation.ts';
 import { SURAHS_META } from '../src/data/surahs.ts';
 import type {
   AISourceCitationMeta,
@@ -112,10 +113,10 @@ export function classifyIntentAndSensitivity(
   if (/(tafsir|exegesis|asbab al-nuzul|তফসীর|তাফসীর|تفسير)/i.test(combined)) {
     return { intent: 'tafsir', sensitiveCategory: 'none' };
   }
-  if (/(hadith|bukhari|muslim|tirmidhi|abu dawud|riyad|sahih|daif|isnad|হাদিস|বুখারী|মুসলিম|حديث|البخاري|مسلم)/i.test(combined)) {
+  if (/(hadith|bukhari|muslim|tirmidhi|abu dawud|abi dawud|nasai|nasa'i|ibn majah|riyad|sahih|daif|isnad|হাদিস|বুখারী|মুসলিম|ইবনে মাজাহ|নাসাঈ|حديث|البخاري|مسلم|الترمذي|النسائي)/i.test(combined)) {
     return { intent: 'hadith', sensitiveCategory: 'none' };
   }
-  if (/(dua|supplication|dhikr|tasbih|দোয়া|জিকির|তাসবীহ|دعاء|ذكر|أذكار)/i.test(combined)) {
+  if (/(dua|supplication|dhikr|tasbih|istighfar|iftar|laylatul qadr|দোয়া|দোয়া|জিকির|তাসবীহ|ইফতার|ইস্তিগফার|دعاء|ذكر|أذكار|استغفار)/i.test(combined)) {
     return { intent: 'dua', sensitiveCategory: 'none' };
   }
   if (/(madhab|hanafi|shafi|maliki|hanbali|fiqh|halal|haram|makruh|fard|wajib|qasr|zakat|fasting|wudu|ফতোয়া|মাজহাব|হানাফি|শাফেয়ী|কসর|যাকাত|রোজা|অজু|مذهب|فقه|حنفي|شافعي|قصر|زكاة)/i.test(combined)) {
@@ -180,9 +181,9 @@ function extractExplicitReferences(question: string): {
     }
   }
 
-  // Match explicit Hadith collection + number e.g. Bukhari 1, Sahih Muslim 2564, Tirmidhi 9999
+  // Match explicit Hadith collection + number e.g. Bukhari 1, Sahih Muslim 2564, Sunan an-Nasa'i 4995, Ibn Majah 224
   const hadithPattern =
-    /\b(bukhari|muslim|tirmidhi|abu dawud|dawud|nasai|ibn majah|riyad(?: as-salihin)?)\s*(?:#|no\.?|number)?\s*(\d{1,5})\b/gi;
+    /\b(bukhari|muslim|tirmidhi|abu dawud|abi dawud|dawud|an-nasa'?i|nasa'?i|ibn majah|riyad(?: as-salihin)?)\s*(?:#|no\.?|number)?\s*(\d{1,5})\b/gi;
   let hMatch: RegExpExecArray | null;
   while ((hMatch = hadithPattern.exec(question)) !== null) {
     hadithRefs.push({ collection: hMatch[1], number: hMatch[2] });
@@ -385,13 +386,27 @@ export async function retrieveIslamicSources(params: {
     }
   }
 
+  const normalizedArabicQuestion = normalizeArabicForSearch(params.question);
+
   // 4. Hadith Retrieval & Explicit Hadith Request Verification
+  const normalizeCollectionName = (s: string) =>
+    s.toLowerCase().replace(/['’`]/g, '').replace(/\s+/g, ' ').trim();
+
   for (const hReq of hadithRefs) {
-    const matched = VERIFIED_HADITHS.find(
-      (h) =>
-        h.collection.toLowerCase().includes(hReq.collection.toLowerCase()) &&
-        h.hadithNumber.includes(hReq.number)
-    );
+    const reqCol = normalizeCollectionName(hReq.collection);
+    const matched = VERIFIED_HADITHS.find((h) => {
+      const hCol = normalizeCollectionName(h.collection);
+      const colMatch =
+        hCol.includes(reqCol) ||
+        (reqCol.includes('dawud') && hCol.includes('dawud')) ||
+        (reqCol.includes('nasai') && hCol.includes('nasai'));
+      const exactNum =
+        h.hadithNumber === hReq.number ||
+        (h.crossReferences &&
+          normalizeCollectionName(h.crossReferences).includes(reqCol) &&
+          new RegExp(`\\b${hReq.number}\\b`).test(h.crossReferences));
+      return (colMatch && h.hadithNumber === hReq.number) || Boolean(exactNum);
+    });
     if (matched) {
       hadiths.push({
         hadith: matched,
@@ -415,10 +430,17 @@ export async function retrieveIslamicSources(params: {
     intent === 'general'
   ) {
     const scoredHadiths = VERIFIED_HADITHS.map((h) => {
-      const hay = `${h.collection} ${h.category} ${h.english} ${h.bengali} ${h.note}`.toLowerCase();
+      const hay = `${h.collection} ${h.book} ${h.chapter} ${h.category} ${h.hadithNumber} ${h.narrator} ${h.english} ${h.bengali} ${h.note}`.toLowerCase();
+      const normArabic = normalizeArabicForSearch(h.arabic);
       let score = 0;
       for (const tok of tokens) {
         if (tok.length >= 3 && hay.includes(tok)) score += 2;
+      }
+      if (
+        normalizedArabicQuestion.length >= 4 &&
+        normArabic.includes(normalizedArabicQuestion)
+      ) {
+        score += 8;
       }
       return { h, score };
     })
@@ -438,25 +460,39 @@ export async function retrieveIslamicSources(params: {
     }
   }
 
-  // 5. Dua Retrieval when intent involves Dua/Dhikr/Protection/Travel/Sleep
-  if (intent === 'dua' || intent === 'worship' || intent === 'fiqh') {
+  // 5. Dua Retrieval when intent involves Dua/Dhikr/Worship/Quran/General matching verified catalog
+  if (
+    intent === 'dua' ||
+    intent === 'worship' ||
+    intent === 'fiqh' ||
+    intent === 'quran' ||
+    intent === 'general'
+  ) {
+    const minScore = intent === 'dua' || intent === 'worship' ? 3 : 4;
     const scoredDuas = VERIFIED_DUAS.map((d) => {
-      const hay = `${d.category} ${d.title} ${d.titleBengali} ${d.english} ${d.bengali}`.toLowerCase();
+      const hay = `${d.category} ${d.title} ${d.titleBengali} ${d.source} ${d.reference} ${d.contextOfUse} ${d.transliteration} ${d.english} ${d.bengali}`.toLowerCase();
+      const normArabic = normalizeArabicForSearch(d.arabic);
       let score = 0;
       for (const tok of tokens) {
         if (tok.length >= 3 && hay.includes(tok)) score += 2;
       }
+      if (
+        normalizedArabicQuestion.length >= 4 &&
+        normArabic.includes(normalizedArabicQuestion)
+      ) {
+        score += 8;
+      }
       return { d, score };
     })
-      .filter((x) => x.score >= 3)
+      .filter((x) => x.score >= minScore)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 2);
+      .slice(0, 3);
 
     for (const { d } of scoredDuas) {
       duas.push({
         dua: d,
         sourceId: 'src-dua-curated',
-        sourceTitle: `${d.title} (${d.source})`,
+        sourceTitle: `${d.title} (${d.reference})`,
       });
       trackSource('src-dua-curated');
     }
@@ -519,7 +555,7 @@ export function assembleRagContext(retrieval: RetrievalResult): string {
       `[RETRIEVED_VERIFIED_HADITH]\n${retrieval.hadiths
         .map(
           (h) =>
-            `SOURCE_ID=${h.sourceId} | COLLECTION=${h.hadith.collection} | NUMBER=${h.hadith.hadithNumber} | GRADING=${h.hadith.authenticity} | NARRATOR=${h.hadith.narrator}\nARABIC: ${h.hadith.arabic}\nEN: ${h.hadith.english}\nBN: ${h.hadith.bengali}`
+            `SOURCE_ID=${h.sourceId} | COLLECTION=${h.hadith.collection} | NUMBER=${h.hadith.hadithNumber} | BOOK=${h.hadith.book} | GRADING=${h.hadith.authenticity} (${h.hadith.gradingScholarOrSource}) | VERIFICATION=${h.hadith.verificationStatus} | NARRATOR=${h.hadith.narrator}\nARABIC: ${h.hadith.arabic}\nEN: ${h.hadith.english}\nBN: ${h.hadith.bengali}`
         )
         .join('\n---\n')}`
     );
@@ -530,7 +566,7 @@ export function assembleRagContext(retrieval: RetrievalResult): string {
       `[RETRIEVED_VERIFIED_DUAS]\n${retrieval.duas
         .map(
           (d) =>
-            `SOURCE_ID=${d.sourceId} | TITLE=${d.dua.title} | SOURCE=${d.dua.source}\nARABIC: ${d.dua.arabic}\nTRANSLIT: ${d.dua.transliteration}\nEN: ${d.dua.english}\nBN: ${d.dua.bengali}`
+            `SOURCE_ID=${d.sourceId} | TITLE=${d.dua.title} | VERIFICATION=${d.dua.verificationStatus} | SOURCE=${d.dua.source} | REFERENCE=${d.dua.reference} | CONTEXT=${d.dua.contextOfUse}\nARABIC: ${d.dua.arabic}\nTRANSLIT: ${d.dua.transliteration}\nEN: ${d.dua.english}\nBN: ${d.dua.bengali}`
         )
         .join('\n---\n')}`
     );

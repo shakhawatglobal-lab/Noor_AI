@@ -138,28 +138,52 @@ export function validateAndGroundCitations(
   // 2. Validate every Hadith citation against retrieved & local verified Hadith records
   const validatedHadith: AIHadithReference[] = (raw.hadithReferences ?? []).map(
     (ref) => {
-      const lowerCol = ref.collectionAndNumber.toLowerCase();
+      const normalizeCol = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/['’`]/g, '')
+          .replace(/^sahih al-|^sahih |^jami at-|^sunan abi |^sunan an-|^sunan /, '')
+          .trim();
+
+      const lowerCol = ref.collectionAndNumber
+        .toLowerCase()
+        .replace(/['’`]/g, '');
       const allVerifiedPool = [
         ...retrieval.hadiths.map((r) => r.hadith),
         ...VERIFIED_HADITHS,
       ];
 
       const matched = allVerifiedPool.find((h) => {
-        const colBase = h.collection.toLowerCase().replace(/^sahih al-|^sahih |^jami' at-|^sunan abi /, '');
+        const colBase = normalizeCol(h.collection);
+        const hColFull = h.collection.toLowerCase().replace(/['’`]/g, '');
         const hasCollection =
-          lowerCol.includes(h.collection.toLowerCase()) ||
-          lowerCol.includes(colBase);
+          lowerCol.includes(hColFull) ||
+          lowerCol.includes(colBase) ||
+          (colBase === 'nasai' && lowerCol.includes('nasai')) ||
+          (colBase === 'abu dawud' && lowerCol.includes('dawud'));
         const primaryNum = h.hadithNumber.split(' ')[0];
         const hasNumber = new RegExp(`\\b${primaryNum}\\b`).test(
           ref.collectionAndNumber
         );
-        return hasCollection && hasNumber;
+        if (hasCollection && hasNumber) return true;
+        if (h.crossReferences) {
+          const crossLower = h.crossReferences.toLowerCase().replace(/['’`]/g, '');
+          const nums = ref.collectionAndNumber.match(/\b\d+\b/g) ?? [];
+          return nums.some(
+            (n) =>
+              new RegExp(`\\b${n}\\b`).test(crossLower) &&
+              ((lowerCol.includes('bukhari') && crossLower.includes('bukhari')) ||
+                (lowerCol.includes('muslim') && crossLower.includes('muslim')) ||
+                (lowerCol.includes('tirmidhi') && crossLower.includes('tirmidhi')))
+          );
+        }
+        return false;
       });
 
       if (matched) {
         return {
           collectionAndNumber: `${matched.collection} #${matched.hadithNumber}`,
-          gradingOrStatus: `${matched.authenticity} · Verified in Noor AI Corpus`,
+          gradingOrStatus: `${matched.authenticity} · ${matched.gradingScholarOrSource}`,
           arabicText: matched.arabic,
           narrator: matched.narrator,
           sourceTitle: `${matched.collection} #${matched.hadithNumber}`,

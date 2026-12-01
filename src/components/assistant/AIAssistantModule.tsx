@@ -14,6 +14,7 @@ import {
 import { useNoor } from '../../context/NoorContext';
 import { api } from '../../services/api';
 import type { AppLanguage, CitationVerificationStatus } from '../../types/noor';
+import { copyToClipboard, shareIslamicText } from '../../utils/shareUtils';
 import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
 
 const SUGGESTED_QUESTIONS = [
@@ -142,27 +143,64 @@ export function AIAssistantModule() {
   };
 
   const handleCopy = async (id: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const res = await copyToClipboard(text);
+    if (res.ok) {
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
-    } catch {
-      // ignore clipboard restriction
+    } else if (res.error) {
+      setError(res.error);
     }
   };
 
   const handleShare = async (msgContent: string) => {
     const shareText = `${msgContent}\n\n— Shared from Noor AI`;
+    const res = await shareIslamicText({ title: 'Noor AI Answer', text: shareText });
+    if (res.ok && res.method === 'clipboard') {
+      setShareNote('Answer copied to clipboard for sharing.');
+      setTimeout(() => setShareNote(null), 2500);
+    } else if (!res.ok && res.method === 'failed' && res.error) {
+      setError(res.error);
+    }
+  };
+
+  const handleStartNewConversation = async () => {
+    setError(null);
+    setLastFailedQuestion(null);
     try {
-      if (navigator.share) {
-        await navigator.share({ title: 'Noor AI Answer', text: shareText });
-      } else {
-        await navigator.clipboard.writeText(shareText);
-        setShareNote('Answer copied to clipboard for sharing.');
-        setTimeout(() => setShareNote(null), 2500);
-      }
-    } catch {
-      // user cancelled share
+      await startNewConversation();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to start a new conversation right now.'
+      );
+    }
+  };
+
+  const handleClearChat = async () => {
+    setError(null);
+    setLastFailedQuestion(null);
+    try {
+      await clearChat();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to clear conversation history.');
+    }
+  };
+
+  const handleSelectConversation = async (id: string) => {
+    setError(null);
+    setLastFailedQuestion(null);
+    try {
+      await selectConversation(id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load conversation.');
+    }
+  };
+
+  const handleRemoveConversation = async (id: string) => {
+    setError(null);
+    try {
+      await removeConversation(id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete conversation.');
     }
   };
 
@@ -175,11 +213,7 @@ export function AIAssistantModule() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setError(null);
-                setLastFailedQuestion(null);
-                void startNewConversation();
-              }}
+              onClick={() => void handleStartNewConversation()}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] px-3 py-1.5 text-xs font-medium text-[#0D4A38] dark:text-emerald-300 hover:border-[#0D4A38] dark:hover:border-emerald-500 cursor-pointer"
             >
               <MessageSquarePlus className="h-4 w-4" />
@@ -187,11 +221,7 @@ export function AIAssistantModule() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setError(null);
-                setLastFailedQuestion(null);
-                void clearChat();
-              }}
+              onClick={() => void handleClearChat()}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] px-3 py-1.5 text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8] hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
             >
               <Trash2 className="h-4 w-4" />
@@ -217,11 +247,7 @@ export function AIAssistantModule() {
               >
                 <button
                   type="button"
-                  onClick={() => {
-                    setError(null);
-                    setLastFailedQuestion(null);
-                    void selectConversation(conv.id);
-                  }}
+                  onClick={() => void handleSelectConversation(conv.id)}
                   className={`min-h-[44px] px-3 text-xs font-medium max-w-[190px] truncate cursor-pointer ${
                     isActive
                       ? 'text-[#0D261E] dark:text-emerald-300'
@@ -234,7 +260,7 @@ export function AIAssistantModule() {
                 {conversations.length > 1 && (
                   <button
                     type="button"
-                    onClick={() => void removeConversation(conv.id)}
+                    onClick={() => void handleRemoveConversation(conv.id)}
                     aria-label={`Delete conversation ${conv.title}`}
                     className="min-h-[44px] min-w-[36px] pr-2 flex items-center justify-center text-[#60736B] dark:text-[#869E93] hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
                   >

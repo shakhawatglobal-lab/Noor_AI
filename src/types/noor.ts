@@ -106,6 +106,7 @@ export interface UserPreferences {
   quranEnglishSize: 'sm' | 'md' | 'lg';
   quranTranslitSize: 'sm' | 'md' | 'lg';
   quranLayout: QuranLayoutMode;
+  hijriAdjustment?: -1 | 0 | 1;
 }
 
 export interface SurahMeta {
@@ -187,6 +188,20 @@ export interface BookmarkItem {
   createdAt: string;
 }
 
+export type FavoriteType = 'dua' | 'hadith' | 'ayah';
+
+export interface FavoriteItem {
+  id: string;
+  type: FavoriteType;
+  itemId: string;
+  title: string;
+  subtitle: string;
+  arabic?: string;
+  translation?: string;
+  reference?: string;
+  createdAt: string;
+}
+
 export interface ReadingProgress {
   surahNumber: number;
   ayahNumber: number;
@@ -252,24 +267,100 @@ export interface AIChatMessage {
   createdAt: string;
 }
 
+export type DuaCategory =
+  | 'Morning'
+  | 'Evening'
+  | 'Upon Waking'
+  | 'Sleep'
+  | 'Prayer'
+  | 'After Salah'
+  | 'Before Eating'
+  | 'After Eating'
+  | 'Entering & Leaving Home'
+  | 'Entering & Leaving Mosque'
+  | 'Travel'
+  | 'Protection'
+  | 'Forgiveness & Repentance'
+  | 'Illness & Healing'
+  | 'Guidance & Istikhara'
+  | 'Knowledge'
+  | 'Family'
+  | 'Ramadan & Fasting'
+  | 'Daily life';
+
+export type DuaVerificationStatus =
+  | 'quranic'
+  | 'authentic_hadith'
+  | 'recognized_source'
+  | 'general_supplication'
+  | 'partially_verified'
+  | 'unverified';
+
 export interface DuaItem {
   id: string;
-  category: 'Morning' | 'Evening' | 'Sleep' | 'Travel' | 'Protection' | 'Family' | 'Prayer' | 'Daily life';
+  category: DuaCategory;
   title: string;
   titleBengali: string;
+  titleArabic: string;
   arabic: string;
   transliteration: string;
+  transliterationBengali?: string;
   english: string;
   bengali: string;
   source: string;
+  reference: string;
+  contextOfUse: string;
+  contextOfUseBengali?: string;
+  verificationStatus: DuaVerificationStatus;
+  sourceType: 'quran' | 'hadith' | 'classical_compilation';
+  provenance: string;
+  audioRef?: string;
 }
+
+export type HadithCollection =
+  | 'Sahih al-Bukhari'
+  | 'Sahih Muslim'
+  | "Jami' at-Tirmidhi"
+  | 'Sunan Abi Dawud'
+  | "Sunan an-Nasa'i"
+  | 'Sunan Ibn Majah'
+  | 'Riyad as-Salihin';
+
+export type HadithCategory =
+  | 'Faith & Sincerity'
+  | 'Prayer & Worship'
+  | 'Character & Manners'
+  | 'Charity & Kindness'
+  | 'Knowledge'
+  | 'Family & Community'
+  | 'Dua & Dhikr'
+  | 'Repentance & Patience';
+
+export type HadithAuthenticityGrade =
+  | 'Sahih (Authentic)'
+  | 'Hasan (Sound)'
+  | 'Hasan Sahih'
+  | 'Weak (Daif)'
+  | 'Grade Not Verified';
+
+export type HadithVerificationStatus =
+  | 'verified_primary'
+  | 'verified_secondary_compilation'
+  | 'partially_verified'
+  | 'unverified';
 
 export interface HadithItem {
   id: string;
-  collection: 'Sahih al-Bukhari' | 'Sahih Muslim' | 'Riyad as-Salihin' | "Jami' at-Tirmidhi" | 'Sunan Abi Dawud';
+  collection: HadithCollection;
+  book: string;
+  chapter: string;
   hadithNumber: string;
-  category: 'Faith & Sincerity' | 'Prayer & Worship' | 'Character & Manners' | 'Charity & Kindness' | 'Knowledge' | 'Family & Community';
-  authenticity: 'Sahih (Authentic)' | 'Hasan (Sound)';
+  crossReferences?: string;
+  category: HadithCategory;
+  authenticity: HadithAuthenticityGrade;
+  gradingScholarOrSource: string;
+  verificationStatus: HadithVerificationStatus;
+  provenance: string;
   narrator: string;
   arabic: string;
   english: string;
@@ -283,38 +374,148 @@ export interface TasbihItem {
   arabic: string;
   bengali: string;
   meaning: string;
+  transliteration?: string;
+  source?: string;
+  reference?: string;
+  recommendedCount?: number;
+  recommendedCountNote?: string;
+  isPreset?: boolean;
   count: number;
   target: number;
   totalLifetime: number;
+  sessionsCompleted?: number;
+  lastCompletedAt?: string;
+}
+
+export interface TasbihSessionRecord {
+  id: string;
+  dhikrId: string;
+  label: string;
+  arabic: string;
+  count: number;
+  target: number;
+  completedAt: string;
+}
+
+export type LearningCategoryId =
+  | 'aqeedah'
+  | 'salah'
+  | 'quran'
+  | 'hadith'
+  | 'seerah'
+  | 'manners'
+  | 'ramadan'
+  | 'zakat_hajj'
+  | 'history';
+
+export type LearningDifficulty = 'Beginner' | 'Intermediate' | 'Advanced';
+
+export interface LearningCategoryMeta {
+  id: LearningCategoryId;
+  titleEn: string;
+  titleBn: string;
+  titleAr: string;
+  subtitleEn: string;
+  subtitleBn: string;
+  subtitleAr: string;
+}
+
+export interface LearningTopicSection {
+  headingEn: string;
+  headingBn: string;
+  headingAr: string;
+  bodyEn: string;
+  bodyBn: string;
+  bodyAr: string;
+  arabicQuote?: string;
+  quoteSource?: string;
+}
+
+export interface LearningTopic {
+  id: string;
+  categoryId: LearningCategoryId;
+  difficulty: LearningDifficulty;
+  estimatedMinutes: number;
+  titleEn: string;
+  titleBn: string;
+  titleAr: string;
+  summaryEn: string;
+  summaryBn: string;
+  summaryAr: string;
+  keyTakeawaysEn: string[];
+  keyTakeawaysBn: string[];
+  keyTakeawaysAr: string[];
+  sections: LearningTopicSection[];
+  primarySources: string[];
+  scholarlyDifferenceNoteEn?: string;
+  scholarlyDifferenceNoteBn?: string;
+  scholarlyDifferenceNoteAr?: string;
+}
+
+export interface TopicProgressRecord {
+  topicId: string;
+  status: 'not_started' | 'in_progress' | 'completed';
+  lastSectionIndex: number;
+  totalSections: number;
+  lastVisitedAt: string;
+  completedAt?: string;
+}
+
+export interface LearningProgressState {
+  completedTopicIds: string[];
+  topicProgress: Record<string, TopicProgressRecord>;
+  lastTopicId?: string;
+  updatedAt: string;
 }
 
 export type QuizCategory =
+  | LearningCategoryId
   | 'Islamic History'
   | 'Quran'
   | 'Hadith'
   | 'Seerah'
   | 'Basic Islamic Knowledge';
 
-export type QuizDifficulty = 'Beginner' | 'Intermediate' | 'Scholar';
+export type QuizDifficulty = LearningDifficulty | 'Scholar';
+
+export type QuizQuestionType = 'mcq' | 'boolean';
 
 export interface QuizQuestion {
   id: string;
+  categoryId?: LearningCategoryId;
   category: QuizCategory;
+  topicId?: string;
   difficulty: QuizDifficulty;
+  type?: QuizQuestionType;
   question: string;
+  questionBn?: string;
+  questionAr?: string;
   options: string[];
+  optionsBn?: string[];
+  optionsAr?: string[];
   correctIndex: number;
   explanation: string;
+  explanationBn?: string;
+  explanationAr?: string;
   sourceReference: string;
+  scholarlyDifferenceNote?: string;
+  scholarlyDifferenceNoteBn?: string;
+  scholarlyDifferenceNoteAr?: string;
   isAiGenerated?: boolean;
 }
 
 export interface QuizAttempt {
   id: string;
   category: string;
+  categoryId?: LearningCategoryId | 'all';
+  topicId?: string;
+  topicTitle?: string;
   difficulty: string;
   score: number;
   total: number;
+  correctCount?: number;
+  incorrectCount?: number;
   isAiGenerated: boolean;
   createdAt: string;
 }
+
