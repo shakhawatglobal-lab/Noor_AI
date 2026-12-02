@@ -519,3 +519,46 @@ export interface QuizAttempt {
   createdAt: string;
 }
 
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  authProvider: 'email' | 'google';
+  avatarUrl?: string;
+  hasPassword?: boolean;
+  createdAt: string;
+}
+
+export type AuthMergeStrategy = 'keep_guest' | 'keep_account' | 'latest';
+
+export interface UserAccountSnapshot {
+  preferences: UserPreferences;
+  bookmarks: BookmarkItem[];
+  favorites: FavoriteItem[];
+  readingProgress: ReadingProgress;
+  prayerLogs: Record<string, PrayerLogDay>;
+  tasbih: TasbihItem[];
+  quizAttempts: QuizAttempt[];
+  learningProgress: LearningProgressState;
+  conversations?: AIConversation[];
+}
+
+export interface GuestMergeSummary {
+  guestBookmarksCount: number;
+  guestFavoritesCount: number;
+  guestPrayerDaysCount: number;
+  guestTasbihLifetime: number;
+  guestQuizCount: number;
+  guestCompletedTopicsCount: number;
+  hasMeaningfulGuestData: boolean;
+}
+
+export type SyncStatusMode = 'synced' | 'offline_local' | 'syncing' | 'sync_error';
+
+export interface AuthConfigResponse {
+  googleOAuthConfigured: boolean;
+  callbackUrl: string;
+  passwordResetEmailConfigured: boolean;
+}
+
+

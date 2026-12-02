@@ -1,17 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
+  BookOpen,
   Check,
   Copy,
+  HeartHandshake,
   MessageSquarePlus,
+  Mic,
+  MicOff,
   RotateCcw,
   Send,
   Share2,
   Sparkles,
   Trash2,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
+import { getTranslations } from '../../i18n/translations';
 import { api } from '../../services/api';
 import type { AppLanguage, CitationVerificationStatus } from '../../types/noor';
 import { copyToClipboard, shareIslamicText } from '../../utils/shareUtils';
@@ -31,7 +37,7 @@ function formatVerificationLabel(status?: CitationVerificationStatus): {
   if (status === 'verified_retrieved') {
     return {
       label: 'Verified · Retrieved',
-      toneClass: 'text-[#0D4A38] dark:text-emerald-300',
+      toneClass: 'text-emerald-700 dark:text-emerald-300',
     };
   }
   if (status === 'valid_reference_unverified_text') {
@@ -46,7 +52,7 @@ function formatVerificationLabel(status?: CitationVerificationStatus): {
   };
 }
 
-function formatSourceStatusLabel(status: string): string {
+function formatSourceStatusLabel(status?: string): string {
   if (status === 'verified_primary') return 'Verified Primary';
   if (status === 'verified_translation') return 'Verified Translation';
   if (status === 'reviewed_reference') return 'Reviewed Reference';
@@ -55,6 +61,10 @@ function formatSourceStatusLabel(status: string): string {
 
 export function AIAssistantModule() {
   const {
+    preferences,
+    isOnline,
+    setActiveTab,
+    openTool,
     conversations,
     setConversations,
     activeConversationId,
@@ -70,6 +80,7 @@ export function AIAssistantModule() {
     toggleBookmark,
     isBookmarked,
   } = useNoor();
+  const t = getTranslations(preferences.language);
 
   const [input, setInput] = useState('');
   const [aiLanguage, setAiLanguage] = useState<AppLanguage | 'auto'>('auto');
@@ -78,25 +89,153 @@ export function AIAssistantModule() {
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
+  const [isListening, setIsListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const voiceBaseInputRef = useRef<string>('');
+  const safeConversations = Array.isArray(conversations) ? conversations : [];
+  const safeMessages = Array.isArray(chatMessages) ? chatMessages : [];
+
+  const speechCtor =
+    typeof window !== 'undefined'
+      ? ((window as unknown as {
+          SpeechRecognition?: new () => SpeechRecognitionInstance;
+          webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+        }).SpeechRecognition ??
+          (window as unknown as {
+            webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+          }).webkitSpeechRecognition)
+      : undefined;
+
+  const stopVoiceDictation = () => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.onresult = null;
+        recognitionRef.current.onerror = null;
+        recognitionRef.current.onend = null;
+        recognitionRef.current.stop();
+      } catch {
+        // ignore stop errors
+      }
+      recognitionRef.current = null;
+    }
+    setIsListening(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      stopVoiceDictation();
+    };
+  }, []);
+
+  const getVoiceLangTag = (): string => {
+    const resolved = aiLanguage === 'auto' ? preferences.language : aiLanguage;
+    if (resolved === 'bn') return 'bn-BD';
+    if (resolved === 'ar') return 'ar-SA';
+    return 'en-US';
+  };
+
+  const toggleVoiceDictation = () => {
+    setVoiceNote(null);
+
+    if (isListening) {
+      stopVoiceDictation();
+      return;
+    }
+
+    if (!speechCtor) {
+      setVoiceNote(
+        'Voice input is not supported in this browser. Try Chrome, Edge, or Safari, or type your question.'
+      );
+      return;
+    }
+
+    try {
+      const recognition = new speechCtor();
+      recognition.lang = getVoiceLangTag();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      voiceBaseInputRef.current = input.trim();
+
+      recognition.onstart = () => {
+        setIsListening(true);
+      };
+
+      recognition.onresult = (event) => {
+        let finalSegment = '';
+        let interimSegment = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          const transcript = res[0]?.transcript ?? '';
+          if (res.isFinal) {
+            finalSegment += transcript + ' ';
+          } else {
+            interimSegment += transcript;
+          }
+        }
+        const combinedVoice = `${finalSegment}${interimSegment}`.trim();
+        const base = voiceBaseInputRef.current;
+        setInput(base && combinedVoice ? `${base} ${combinedVoice}` : combinedVoice || base);
+      };
+
+      recognition.onerror = (event) => {
+        const errCode = event?.error ?? '';
+        if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+          setVoiceNote(
+            'Microphone access was denied. Allow microphone permission in your browser to dictate questions.'
+          );
+        } else if (errCode === 'audio-capture') {
+          setVoiceNote('No active microphone found on this device.');
+        } else if (errCode === 'no-speech') {
+          setVoiceNote('No speech detected. Tap the microphone and speak clearly.');
+        } else if (errCode !== 'aborted') {
+          setVoiceNote('Voice dictation stopped. You can tap the microphone again or edit the text.');
+        }
+        stopVoiceDictation();
+      };
+
+      recognition.onend = () => {
+        recognitionRef.current = null;
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch {
+      stopVoiceDictation();
+      setVoiceNote('Unable to start microphone dictation on this device.');
+    }
+  };
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [chatMessages, loading]);
+  }, [safeMessages.length, loading]);
 
   const sendQuestion = async (questionText: string) => {
     const trimmed = questionText.trim();
     if (!trimmed || loading) return;
 
+    stopVoiceDictation();
+
+    if (!isOnline) {
+      setError(t.assistant.offlineBannerTitle);
+      setLastFailedQuestion(trimmed);
+      return;
+    }
+
     setError(null);
+    setVoiceNote(null);
     setLastFailedQuestion(null);
     setLoading(true);
     setInput('');
 
     const optimisticUserId = `temp-u-${Date.now()}`;
     setChatMessages((prev) => [
-      ...prev,
+      ...(Array.isArray(prev) ? prev : []),
       {
         id: optimisticUserId,
         conversationId: activeConversationId,
@@ -113,17 +252,24 @@ export function AIAssistantModule() {
         language: aiLanguage,
         conversationId: activeConversationId,
       });
-      setChatMessages(res.messages);
-      if (res.conversations) setConversations(res.conversations);
-      if (res.activeConversationId) setActiveConversationId(res.activeConversationId);
+      setChatMessages(Array.isArray(res?.messages) ? res.messages : []);
+      if (Array.isArray(res?.conversations)) setConversations(res.conversations);
+      if (res?.activeConversationId) setActiveConversationId(res.activeConversationId);
     } catch (err) {
-      setChatMessages((prev) => prev.filter((m) => m.id !== optimisticUserId));
-      setLastFailedQuestion(trimmed);
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to reach Noor AI assistant right now.'
+      setChatMessages((prev) =>
+        (Array.isArray(prev) ? prev : []).filter((m) => m.id !== optimisticUserId)
       );
+      setLastFailedQuestion(trimmed);
+      const rawMessage = err instanceof Error ? err.message : '';
+      if (rawMessage.includes('503') || rawMessage.toLowerCase().includes('unavailable')) {
+        setError(
+          'Noor AI model service is temporarily busy (503). Your question is saved — tap Retry in a moment.'
+        );
+      } else {
+        setError(
+          rawMessage || 'Unable to reach Noor AI assistant right now. Please try again.'
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -133,7 +279,12 @@ export function AIAssistantModule() {
     if (prefilledAiPrompt) {
       const q = prefilledAiPrompt;
       clearPrefilledAiPrompt();
-      void sendQuestion(q);
+      if (isOnline) {
+        void sendQuestion(q);
+      } else {
+        setInput(q);
+        setError(t.assistant.offlineBannerTitle);
+      }
     }
   }, [prefilledAiPrompt]);
 
@@ -164,6 +315,10 @@ export function AIAssistantModule() {
   };
 
   const handleStartNewConversation = async () => {
+    if (!isOnline) {
+      setError(t.assistant.offlineBannerTitle);
+      return;
+    }
     setError(null);
     setLastFailedQuestion(null);
     try {
@@ -176,6 +331,10 @@ export function AIAssistantModule() {
   };
 
   const handleClearChat = async () => {
+    if (!isOnline) {
+      setError(t.assistant.offlineBannerTitle);
+      return;
+    }
     setError(null);
     setLastFailedQuestion(null);
     try {
@@ -207,22 +366,24 @@ export function AIAssistantModule() {
   return (
     <div className="space-y-5 max-w-4xl mx-auto">
       <SectionHeader
-        title="Islamic AI Assistant"
-        subtitle="Source-grounded in verified Quran & Hadith · Educational guidance, not a formal fatwa"
+        title={t.assistant.title}
+        subtitle={t.assistant.subtitle}
         action={
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void handleStartNewConversation()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] px-3 py-1.5 text-xs font-medium text-[#0D4A38] dark:text-emerald-300 hover:border-[#0D4A38] dark:hover:border-emerald-500 cursor-pointer"
+              disabled={!isOnline}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3 py-1.5 text-xs font-medium text-teal-700 dark:text-cyan-300 hover:border-cyan-400/50 disabled:opacity-50 cursor-pointer"
             >
               <MessageSquarePlus className="h-4 w-4" />
-              <span>New chat</span>
+              <span>{t.assistant.newChat}</span>
             </button>
             <button
               type="button"
               onClick={() => void handleClearChat()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] px-3 py-1.5 text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8] hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+              disabled={!isOnline}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3 py-1.5 text-xs font-medium text-[#436468] dark:text-[#8FB4B8] hover:text-rose-500 disabled:opacity-50 cursor-pointer"
             >
               <Trash2 className="h-4 w-4" />
               <span className="hidden sm:inline">Clear chat</span>
@@ -231,18 +392,56 @@ export function AIAssistantModule() {
         }
       />
 
+      {/* Offline Mode Protective Notice (keeps existing messages readable & offline tools 1 click away) */}
+      {!isOnline && (
+        <SurfaceCard className="p-4 border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="h-9 w-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0">
+              <WifiOff className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-[#071A1E] dark:text-amber-100">
+                {t.assistant.offlineBannerTitle}
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[#436468] dark:text-amber-200/80">
+                {t.assistant.offlineBannerBody}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('quran')}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 text-xs font-semibold text-teal-800 dark:text-cyan-200 cursor-pointer"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>{t.nav.quran}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openTool('dua')}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 cursor-pointer"
+            >
+              <HeartHandshake className="h-3.5 w-3.5" />
+              <span>{t.home.duaLabel} &amp; {t.home.hadithLabel}</span>
+            </button>
+          </div>
+        </SurfaceCard>
+      )}
+
       {/* Conversation Switcher */}
-      {conversations.length > 0 && (
+      {safeConversations.length > 0 && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {conversations.map((conv) => {
+          {safeConversations.map((conv) => {
+            if (!conv?.id) return null;
             const isActive = conv.id === activeConversationId;
             return (
               <div
                 key={conv.id}
                 className={`inline-flex items-center rounded-xl border transition-colors shrink-0 ${
                   isActive
-                    ? 'border-[#0D4A38] dark:border-emerald-500 bg-[#EEF3EF] dark:bg-[#132820]'
-                    : 'border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019]'
+                    ? 'border-cyan-500/50 bg-teal-500/10 dark:bg-[#0D2B35]'
+                    : 'border-teal-500/15 dark:border-cyan-500/20 bg-white/90 dark:bg-[#07181E]'
                 }`}
               >
                 <button
@@ -250,19 +449,19 @@ export function AIAssistantModule() {
                   onClick={() => void handleSelectConversation(conv.id)}
                   className={`min-h-[44px] px-3 text-xs font-medium max-w-[190px] truncate cursor-pointer ${
                     isActive
-                      ? 'text-[#0D261E] dark:text-emerald-300'
-                      : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                      ? 'text-teal-700 dark:text-cyan-300'
+                      : 'text-[#436468] dark:text-[#8FB4B8]'
                   }`}
-                  title={conv.title}
+                  title={conv.title || 'Conversation'}
                 >
-                  {conv.title}
+                  {conv.title || 'Conversation'}
                 </button>
-                {conversations.length > 1 && (
+                {safeConversations.length > 1 && (
                   <button
                     type="button"
                     onClick={() => void handleRemoveConversation(conv.id)}
-                    aria-label={`Delete conversation ${conv.title}`}
-                    className="min-h-[44px] min-w-[36px] pr-2 flex items-center justify-center text-[#60736B] dark:text-[#869E93] hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                    aria-label={`Delete conversation ${conv.title || ''}`}
+                    className="min-h-[44px] min-w-[36px] pr-2 flex items-center justify-center text-[#5A7A7E] dark:text-[#7FA4A8] hover:text-rose-500 cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -275,7 +474,7 @@ export function AIAssistantModule() {
 
       {/* Language Selector & Share Toast */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820] self-start">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23] border border-teal-500/15 dark:border-cyan-500/20 self-start">
           {(
             [
               { id: 'auto', label: 'Auto Detect' },
@@ -290,8 +489,8 @@ export function AIAssistantModule() {
               onClick={() => setAiLanguage(lang.id)}
               className={`min-h-[38px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                 aiLanguage === lang.id
-                  ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
-                  : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                  ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
+                  : 'text-[#436468] dark:text-[#8FB4B8]'
               }`}
             >
               {lang.label}
@@ -300,7 +499,7 @@ export function AIAssistantModule() {
         </div>
 
         {shareNote && (
-          <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
             {shareNote}
           </p>
         )}
@@ -312,49 +511,60 @@ export function AIAssistantModule() {
           <button
             key={q}
             type="button"
+            disabled={!isOnline || loading}
             onClick={() => void sendQuestion(q)}
-            className="text-left min-h-[44px] rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] px-3.5 py-2 text-xs text-[#243B32] dark:text-[#C5D8CE] hover:border-[#0D4A38] dark:hover:border-emerald-500 transition-colors cursor-pointer"
+            className="text-left min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3.5 py-2 text-xs text-[#233F43] dark:text-[#CBE3E6] hover:border-cyan-400/50 disabled:opacity-55 transition-colors cursor-pointer"
           >
             {q}
           </button>
         ))}
       </div>
 
-      {/* Chat Thread */}
+      {/* Chat Thread (defensive field guards prevent any runtime render crashes) */}
       <div className="space-y-4">
-        {chatMessages.map((msg) => {
+        {safeMessages.map((msg, msgIndex) => {
+          if (!msg || typeof msg !== 'object') return null;
+          const safeId = typeof msg.id === 'string' && msg.id ? msg.id : `msg-${msgIndex}`;
+          const safeContent = typeof msg.content === 'string' ? msg.content : '';
           const isUser = msg.role === 'user';
-          const bmId = `ai-${msg.id}`;
+          const bmId = `ai-${safeId}`;
           const bookmarked = isBookmarked(bmId);
           const isArabicText =
-            /[\u0600-\u06FF]{8,}/.test(msg.content) && !/[a-zA-Z]{6,}/.test(msg.content);
+            /[\u0600-\u06FF]{8,}/.test(safeContent) && !/[a-zA-Z]{6,}/.test(safeContent);
 
           if (isUser) {
             return (
-              <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[85%] rounded-2xl rounded-br-md bg-[#0D4A38] dark:bg-emerald-700 px-4 py-3 text-sm text-white">
-                  <p className="whitespace-pre-wrap">{msg.content}</p>
+              <div key={safeId} className="flex justify-end">
+                <div className="max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-emerald-600 to-cyan-600 px-4 py-3 text-sm text-white shadow-md shadow-cyan-950/20">
+                  <p className="whitespace-pre-wrap">{safeContent}</p>
                 </div>
               </div>
             );
           }
 
+          const quranRefs = Array.isArray(msg.quranReferences) ? msg.quranReferences : [];
+          const hadithRefs = Array.isArray(msg.hadithReferences) ? msg.hadithReferences : [];
+          const sourcesUsed = Array.isArray(msg.sourcesUsed) ? msg.sourcesUsed : [];
+          const followUps = Array.isArray(msg.suggestedFollowUps)
+            ? msg.suggestedFollowUps
+            : [];
+
           return (
-            <SurfaceCard key={msg.id} className="p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#0D4A38] dark:text-emerald-300">
+            <SurfaceCard key={safeId} className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#436468] dark:text-[#8FB4B8]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-cyan-300">
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>Noor AI · Educational Response</span>
                 </span>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => void handleCopy(msg.id, msg.content)}
+                    onClick={() => void handleCopy(safeId, safeContent)}
                     aria-label="Copy answer"
-                    className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                    className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 cursor-pointer"
                   >
-                    {copiedId === msg.id ? (
-                      <Check className="h-4 w-4 text-emerald-600" />
+                    {copiedId === safeId ? (
+                      <Check className="h-4 w-4 text-emerald-500" />
                     ) : (
                       <Copy className="h-4 w-4" />
                     )}
@@ -366,32 +576,32 @@ export function AIAssistantModule() {
                         id: bmId,
                         type: 'ai_answer',
                         title:
-                          msg.content.slice(0, 72) + (msg.content.length > 72 ? '...' : ''),
+                          safeContent.slice(0, 72) + (safeContent.length > 72 ? '...' : ''),
                         subtitle: 'Noor AI Answer',
-                        translation: msg.content,
+                        translation: safeContent,
                         reference:
-                          msg.quranReferences?.[0]?.surahAndAyah ||
-                          msg.hadithReferences?.[0]?.collectionAndNumber ||
+                          quranRefs[0]?.surahAndAyah ||
+                          hadithRefs[0]?.collectionAndNumber ||
                           'Educational Guidance',
                         createdAt: new Date().toISOString(),
                       })
                     }
                     aria-label="Bookmark answer"
-                    className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                    className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 cursor-pointer"
                   >
                     <Bookmark
                       className={`h-4 w-4 ${
                         bookmarked
-                          ? 'fill-[#0D4A38] text-[#0D4A38] dark:fill-emerald-400 dark:text-emerald-400'
+                          ? 'fill-teal-700 text-teal-700 dark:fill-cyan-400 dark:text-cyan-400'
                           : ''
                       }`}
                     />
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleShare(msg.content)}
+                    onClick={() => void handleShare(safeContent)}
                     aria-label="Share answer"
-                    className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                    className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 cursor-pointer"
                   >
                     <Share2 className="h-4 w-4" />
                   </button>
@@ -401,24 +611,24 @@ export function AIAssistantModule() {
               {/* Primary Direct Answer */}
               <div
                 dir={isArabicText ? 'rtl' : 'auto'}
-                className={`text-[15px] leading-relaxed text-[#142A21] dark:text-[#E2ECE7] whitespace-pre-wrap ${
+                className={`text-[15px] leading-relaxed text-[#071A1E] dark:text-[#E6F7F8] whitespace-pre-wrap ${
                   isArabicText ? 'font-arabic text-xl' : ''
                 }`}
               >
-                {msg.content}
+                {safeContent}
               </div>
 
               {/* Contextual Explanation */}
-              {msg.explanation &&
+              {typeof msg.explanation === 'string' &&
                 msg.explanation.trim().length > 0 &&
-                msg.explanation.trim() !== msg.content.trim() && (
-                  <div className="pt-3 border-t border-[#E8ECE8] dark:border-[#1D352B] space-y-1">
-                    <p className="text-xs font-semibold text-[#0D4A38] dark:text-emerald-300">
-                      Context & Explanation
+                msg.explanation.trim() !== safeContent.trim() && (
+                  <div className="pt-3 border-t border-teal-500/10 dark:border-cyan-500/15 space-y-1">
+                    <p className="text-xs font-semibold text-teal-700 dark:text-cyan-300">
+                      Context &amp; Explanation
                     </p>
                     <p
                       dir="auto"
-                      className="text-xs sm:text-[13px] leading-relaxed text-[#395047] dark:text-[#B4C8BE] whitespace-pre-wrap"
+                      className="text-xs sm:text-[13px] leading-relaxed text-[#2F4D51] dark:text-[#A4C5C9] whitespace-pre-wrap"
                     >
                       {msg.explanation}
                     </p>
@@ -426,22 +636,23 @@ export function AIAssistantModule() {
                 )}
 
               {/* Verified Quran Citations */}
-              {msg.quranReferences && msg.quranReferences.length > 0 && (
-                <div className="pt-3 border-t border-[#E8ECE8] dark:border-[#1D352B] space-y-2.5">
-                  <p className="text-xs font-semibold text-[#0D4A38] dark:text-emerald-300">
+              {quranRefs.length > 0 && (
+                <div className="pt-3 border-t border-teal-500/10 dark:border-cyan-500/15 space-y-2.5">
+                  <p className="text-xs font-semibold text-teal-700 dark:text-cyan-300">
                     Quran Evidence
                   </p>
                   <div className="space-y-2.5">
-                    {msg.quranReferences.map((ref, idx) => {
+                    {quranRefs.map((ref, idx) => {
+                      if (!ref || typeof ref !== 'object') return null;
                       const vMeta = formatVerificationLabel(ref.verificationStatus);
                       return (
                         <div
                           key={idx}
-                          className="rounded-xl bg-[#FAF8F3] dark:bg-[#0A1913] border border-[#E5EAE5] dark:border-[#1A3127] p-3 space-y-1.5"
+                          className="rounded-xl bg-teal-50/50 dark:bg-[#041218] border border-teal-500/15 dark:border-cyan-500/20 p-3 space-y-1.5"
                         >
                           <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                            <span className="font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-                              {ref.surahAndAyah}
+                            <span className="font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                              {ref.surahAndAyah || 'Quran Reference'}
                             </span>
                             <span className={`font-medium ${vMeta.toneClass}`}>
                               {vMeta.label}
@@ -450,18 +661,18 @@ export function AIAssistantModule() {
                           {ref.arabicText && (
                             <p
                               dir="rtl"
-                              className="font-arabic text-lg leading-loose text-[#0D261E] dark:text-[#ECF3EF] text-right pt-1"
+                              className="font-arabic text-lg leading-loose text-[#071A1E] dark:text-[#E6F7F8] text-right pt-1"
                             >
                               {ref.arabicText}
                             </p>
                           )}
                           {ref.translationText && (
-                            <p className="text-xs text-[#243B32] dark:text-[#C5D8CE] leading-relaxed">
+                            <p className="text-xs text-[#233F43] dark:text-[#CBE3E6] leading-relaxed">
                               “{ref.translationText}”
                             </p>
                           )}
                           {ref.summary && (
-                            <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8] leading-relaxed">
+                            <p className="text-xs text-[#436468] dark:text-[#8FB4B8] leading-relaxed">
                               {ref.summary}
                             </p>
                           )}
@@ -473,43 +684,46 @@ export function AIAssistantModule() {
               )}
 
               {/* Hadith References with Explicit Verification Grading */}
-              {msg.hadithReferences && msg.hadithReferences.length > 0 && (
-                <div className="pt-3 border-t border-[#E8ECE8] dark:border-[#1D352B] space-y-2.5">
-                  <p className="text-xs font-semibold text-[#0D4A38] dark:text-emerald-300">
-                    Hadith Evidence & Verification Status
+              {hadithRefs.length > 0 && (
+                <div className="pt-3 border-t border-teal-500/10 dark:border-cyan-500/15 space-y-2.5">
+                  <p className="text-xs font-semibold text-teal-700 dark:text-cyan-300">
+                    Hadith Evidence &amp; Verification Status
                   </p>
                   <div className="space-y-2.5">
-                    {msg.hadithReferences.map((ref, idx) => {
+                    {hadithRefs.map((ref, idx) => {
+                      if (!ref || typeof ref !== 'object') return null;
                       const vMeta = formatVerificationLabel(ref.verificationStatus);
                       return (
                         <div
                           key={idx}
-                          className="rounded-xl bg-[#FAF8F3] dark:bg-[#0A1913] border border-[#E5EAE5] dark:border-[#1A3127] p-3 space-y-1.5"
+                          className="rounded-xl bg-teal-50/50 dark:bg-[#041218] border border-teal-500/15 dark:border-cyan-500/20 p-3 space-y-1.5"
                         >
                           <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                            <span className="font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-                              {ref.collectionAndNumber}
+                            <span className="font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                              {ref.collectionAndNumber || 'Hadith Reference'}
                             </span>
                             <span className={`font-medium ${vMeta.toneClass}`}>
-                              {ref.gradingOrStatus}
+                              {ref.gradingOrStatus || vMeta.label}
                             </span>
                           </div>
                           {ref.narrator && (
-                            <p className="text-[11px] text-[#60736B] dark:text-[#869E93]">
+                            <p className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
                               Narrated by {ref.narrator}
                             </p>
                           )}
                           {ref.arabicText && (
                             <p
                               dir="rtl"
-                              className="font-arabic text-base leading-loose text-[#0D261E] dark:text-[#ECF3EF] text-right pt-0.5"
+                              className="font-arabic text-base leading-loose text-[#071A1E] dark:text-[#E6F7F8] text-right pt-0.5"
                             >
                               {ref.arabicText}
                             </p>
                           )}
-                          <p className="text-xs text-[#395047] dark:text-[#B4C8BE] leading-relaxed">
-                            {ref.summary}
-                          </p>
+                          {ref.summary && (
+                            <p className="text-xs text-[#2F4D51] dark:text-[#A4C5C9] leading-relaxed">
+                              {ref.summary}
+                            </p>
+                          )}
                         </div>
                       );
                     })}
@@ -518,9 +732,9 @@ export function AIAssistantModule() {
               )}
 
               {/* Differences Across Schools of Thought */}
-              {msg.madhabNotes && msg.madhabNotes.trim().length > 0 && (
-                <div className="pt-3 border-t border-[#E8ECE8] dark:border-[#1D352B] text-xs text-[#4F635B] dark:text-[#9CB3A8] leading-relaxed">
-                  <span className="font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+              {typeof msg.madhabNotes === 'string' && msg.madhabNotes.trim().length > 0 && (
+                <div className="pt-3 border-t border-teal-500/10 dark:border-cyan-500/15 text-xs text-[#436468] dark:text-[#8FB4B8] leading-relaxed">
+                  <span className="font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
                     Schools of Thought Perspective:{' '}
                   </span>
                   {msg.madhabNotes}
@@ -528,12 +742,13 @@ export function AIAssistantModule() {
               )}
 
               {/* Consulted Knowledge Sources */}
-              {msg.sourcesUsed && msg.sourcesUsed.length > 0 && (
-                <div className="pt-2.5 border-t border-[#E8ECE8] dark:border-[#1D352B] text-[11px] text-[#60736B] dark:text-[#869E93]">
-                  <span className="font-semibold text-[#395047] dark:text-[#B4C8BE]">
+              {sourcesUsed.length > 0 && (
+                <div className="pt-2.5 border-t border-teal-500/10 dark:border-cyan-500/15 text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
+                  <span className="font-semibold text-[#2F4D51] dark:text-[#A4C5C9]">
                     Sources Consulted:{' '}
                   </span>
-                  {msg.sourcesUsed
+                  {sourcesUsed
+                    .filter((s) => s && typeof s.title === 'string')
                     .map((s) => `${s.title} (${formatSourceStatusLabel(s.verificationStatus)})`)
                     .join(' · ')}
                 </div>
@@ -541,24 +756,27 @@ export function AIAssistantModule() {
 
               {/* Scholarly Reminder */}
               {msg.scholarlyDisclaimer && (
-                <p className="pt-2 border-t border-[#E8ECE8] dark:border-[#1D352B] text-[11px] text-[#60736B] dark:text-[#869E93]">
+                <p className="pt-2 border-t border-teal-500/10 dark:border-cyan-500/15 text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
                   {msg.scholarlyDisclaimer}
                 </p>
               )}
 
               {/* Follow-up prompts */}
-              {msg.suggestedFollowUps && msg.suggestedFollowUps.length > 0 && (
+              {followUps.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-1">
-                  {msg.suggestedFollowUps.map((f, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => void sendQuestion(f)}
-                      className="min-h-[40px] text-left text-xs font-medium text-[#0D4A38] dark:text-emerald-300 bg-[#EEF3EF] dark:bg-[#173026] hover:bg-[#DFECE2] dark:hover:bg-[#1F3F32] px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                    >
-                      {f}
-                    </button>
-                  ))}
+                  {followUps.map((f, idx) =>
+                    typeof f === 'string' && f.trim() ? (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={!isOnline || loading}
+                        onClick={() => void sendQuestion(f)}
+                        className="min-h-[40px] text-left text-xs font-medium text-teal-800 dark:text-cyan-200 bg-teal-500/10 dark:bg-cyan-500/15 hover:bg-teal-500/20 dark:hover:bg-cyan-500/25 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                      >
+                        {f}
+                      </button>
+                    ) : null
+                  )}
                 </div>
               )}
             </SurfaceCard>
@@ -567,24 +785,24 @@ export function AIAssistantModule() {
 
         {loading && (
           <SurfaceCard className="p-5 flex items-center gap-3">
-            <div className="h-5 w-5 rounded-full border-2 border-[#0D4A38]/20 border-t-[#0D4A38] dark:border-emerald-400/20 dark:border-t-emerald-400 animate-spin" />
-            <span className="text-sm text-[#4F635B] dark:text-[#9CB3A8]">
+            <div className="h-5 w-5 rounded-full border-2 border-cyan-500/20 border-t-cyan-500 animate-spin" />
+            <span className="text-sm text-[#436468] dark:text-[#8FB4B8]">
               Retrieving verified Islamic sources and validating citations...
             </span>
           </SurfaceCard>
         )}
 
         {error && (
-          <SurfaceCard className="p-4 border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-800 dark:text-rose-200">
+          <SurfaceCard className="p-4 border-rose-400/50 dark:border-rose-500/40 bg-rose-50/80 dark:bg-rose-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-800 dark:text-rose-200">
             <span>{error}</span>
             {lastFailedQuestion && (
               <button
                 type="button"
                 onClick={() => void sendQuestion(lastFailedQuestion)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-3 py-1.5 text-xs font-medium self-start sm:self-auto shrink-0 cursor-pointer"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 text-xs font-semibold self-start sm:self-auto shrink-0 cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>Retry</span>
+                <span>{t.assistant.retryLast}</span>
               </button>
             )}
           </SurfaceCard>
@@ -593,27 +811,112 @@ export function AIAssistantModule() {
         <div ref={bottomRef} />
       </div>
 
-      {/* Question Composer */}
-      <SurfaceCard className="p-3 sm:p-4 sticky bottom-20 lg:bottom-4 shadow-lg shadow-black/5">
-        <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
+      {/* Question Composer with Voice Dictation */}
+      <SurfaceCard className="p-3 sm:p-4 sticky bottom-20 lg:bottom-4 shadow-xl shadow-cyan-950/15 space-y-2">
+        {(isListening || voiceNote) && (
+          <div className="flex items-center justify-between gap-2 px-1 text-xs">
+            {isListening ? (
+              <span className="inline-flex items-center gap-2 font-medium text-cyan-700 dark:text-cyan-300">
+                <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+                <span>
+                  Listening ({getVoiceLangTag()})… Speak clearly, then tap Send or Stop.
+                </span>
+              </span>
+            ) : (
+              <span className="text-amber-700 dark:text-amber-300">{voiceNote}</span>
+            )}
+            {voiceNote && !isListening && (
+              <button
+                type="button"
+                onClick={() => setVoiceNote(null)}
+                className="text-[11px] underline text-[#5A7A7E] dark:text-[#8FB4B8] cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleVoiceDictation}
+            disabled={loading}
+            aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
+            title={
+              isListening
+                ? 'Stop listening'
+                : `Voice to text (${getVoiceLangTag()})`
+            }
+            className={`min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+              isListening
+                ? 'border-rose-500 bg-rose-500/15 text-rose-600 dark:text-rose-300 shadow-[0_0_16px_-2px_rgba(244,63,94,0.65)] animate-pulse'
+                : 'border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] text-teal-700 dark:text-cyan-300 hover:border-cyan-400/60'
+            }`}
+          >
+            {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+          </button>
+
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask anything about Quran, Hadith, Salah, Ramadan, or Islamic ethics..."
+            placeholder={
+              isListening
+                ? 'Listening… spoken words appear here'
+                : isOnline
+                  ? t.assistant.sendPlaceholder
+                  : t.assistant.offlineBannerTitle
+            }
+            disabled={!isOnline || loading}
             aria-label="Ask Noor AI"
-            className="flex-1 min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-4 text-sm text-[#0D261E] dark:text-[#ECF3EF] placeholder:text-[#788B83] focus:outline-none focus:ring-2 focus:ring-[#0D4A38] dark:focus:ring-emerald-400"
+            className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3.5 sm:px-4 text-sm text-[#071A1E] dark:text-[#E6F7F8] placeholder:text-[#6D8B8F] focus:outline-none focus:ring-2 focus:ring-cyan-500/60 disabled:opacity-60"
           />
+
           <button
             type="submit"
-            disabled={loading || !input.trim()}
-            className="min-h-[44px] px-4 rounded-xl bg-[#0D4A38] hover:bg-[#09382A] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+            disabled={!isOnline || loading || !input.trim()}
+            className="noor-btn-3d min-h-[44px] px-3.5 sm:px-4 rounded-xl text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-45 cursor-pointer shrink-0"
           >
-            <Send className="h-4 w-4" />
-            <span className="hidden sm:inline">Send</span>
+            <Send className="h-4 w-4 rtl:rotate-180" />
+            <span className="hidden sm:inline">{t.assistant.sendButton}</span>
           </button>
         </form>
       </SurfaceCard>
     </div>
   );
+}
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  length: number;
+  [index: number]: SpeechRecognitionAlternativeLike | undefined;
+}
+
+interface SpeechRecognitionEventLike {
+  results: {
+    length: number;
+    [index: number]: SpeechRecognitionResultLike;
+  };
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error?: string;
+}
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  start: () => void;
+  stop: () => void;
+  onstart: (() => void) | null;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
 }

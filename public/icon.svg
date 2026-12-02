@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#0D3B46" />
+      <stop offset="55%" stop-color="#06181F" />
+      <stop offset="100%" stop-color="#040B0E" />
+    </radialGradient>
+    <linearGradient id="neonRing" x1="16%" y1="14%" x2="84%" y2="86%">
+      <stop offset="0%" stop-color="#22D3EE" />
+      <stop offset="50%" stop-color="#14B8A6" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+    <linearGradient id="crescentGrad" x1="25%" y1="20%" x2="80%" y2="85%">
+      <stop offset="0%" stop-color="#E0F7FA" />
+      <stop offset="45%" stop-color="#22D3EE" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bgGlow)" />
+
+  <!-- Outer subtle circuit ring -->
+  <circle cx="256" cy="256" r="204" stroke="url(#neonRing)" stroke-opacity="0.32" stroke-width="3" />
+  <circle cx="256" cy="256" r="184" stroke="#22D3EE" stroke-opacity="0.14" stroke-width="1.5" stroke-dasharray="10 10" />
+
+  <!-- Islamic 8-point Rub el Hizb geometric lattice -->
+  <g filter="url(#glow)" opacity="0.9">
+    <rect x="136" y="136" width="240" height="240" rx="18" stroke="url(#neonRing)" stroke-width="6" fill="none" />
+    <rect x="136" y="136" width="240" height="240" rx="18" transform="rotate(45 256 256)" stroke="url(#neonRing)" stroke-width="6" fill="none" />
+  </g>
+
+  <!-- Inner sanctuary disc -->
+  <circle cx="256" cy="256" r="112" fill="#041016" fill-opacity="0.92" stroke="#14B8A6" stroke-opacity="0.45" stroke-width="2.5" />
+
+  <!-- Crescent moon -->
+  <path
+    d="M276 174C231.8 174 196 209.8 196 254C196 298.2 231.8 334 276 334C295.6 334 313.5 326.9 327.4 315.2C318.8 318.4 309.5 320.2 299.8 320.2C258.4 320.2 224.8 286.6 224.8 245.2C224.8 208.3 251.5 177.6 286.6 171.4C283.1 171.1 279.6 174 276 174Z"
+    fill="url(#crescentGrad)"
+    filter="url(#glow)"
+  />
+
+  <!-- Orbital star -->
+  <polygon
+    points="318,210 324,225 339,231 324,237 318,252 312,237 297,231 312,225"
+    fill="#E0F7FA"
+    filter="url(#glow)"
+  />
+</svg>

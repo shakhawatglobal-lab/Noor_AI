@@ -5,11 +5,34 @@ import http from 'http';
 import path from 'path';
 import { createServer as createViteServer, type Plugin } from 'vite';
 import {
+  clearSessionCookie,
+  createGoogleAuthorizationUrl,
+  exchangeGoogleCodeForProfile,
+  extractSessionToken,
+  generateSessionToken,
+  getGoogleCallbackUrl,
+  hashPassword,
+  hashSessionToken,
+  isGoogleOAuthConfigured,
+  isValidEmail,
+  mergeUserAccountSnapshots,
+  normalizeEmail,
+  setSessionCookie,
+  validatePasswordStrength,
+  verifyAndConsumeGoogleState,
+  verifyPassword,
+} from './server/auth.ts';
+import {
   appendChatMessages,
+  checkDatabaseIntegrity,
   clearChatMessages,
+  closeDatabase,
+  createEmailUser,
+  createUserSession,
   deleteBookmark,
   deleteConversation,
   deleteFavorite,
+  deleteUserSession,
   ensureConversation,
   getBookmarks,
   getChatMessages,
@@ -20,6 +43,10 @@ import {
   getQuizAttempts,
   getReadingProgress,
   getTasbihItems,
+  getUserByEmail,
+  getUserById,
+  getUserBySessionTokenHash,
+  getUserDataSnapshot,
   listConversations,
   saveLearningProgress,
   savePrayerLogDay,
@@ -27,9 +54,12 @@ import {
   saveQuizAttempt,
   saveReadingProgress,
   saveTasbihItems,
+  saveUserDataSnapshot,
   updateConversationTitleIfDefault,
+  updateUserPassword,
   upsertBookmark,
   upsertFavorite,
+  upsertGoogleUser,
 } from './server/db.ts';
 import {
   askIslamicAssistant,
@@ -38,7 +68,11 @@ import {
 } from './server/gemini.ts';
 import { listKnowledgeSources } from './server/knowledgeSources.ts';
 import { calculatePrayerTimes, validateCoordinates } from './server/prayers.ts';
-import { getSurahDetail, searchQuranVerses } from './server/quranService.ts';
+import {
+  getLocalCachedOrFallbackSurahs,
+  getSurahDetail,
+  searchQuranVerses,
+} from './server/quranService.ts';
 import { normalizeAdhanSettings } from './src/data/adhanCatalog.ts';
 import { DUA_CATEGORIES, VERIFIED_DUAS } from './src/data/duas.ts';
 import {
@@ -54,6 +88,8 @@ import {
 import { SURAHS_META } from './src/data/surahs.ts';
 import type {
   AIChatMessage,
+  AuthMergeStrategy,
+  AuthUser,
   BookmarkItem,
   BookmarkType,
   FavoriteItem,
@@ -65,6 +101,7 @@ import type {
   QuizDifficulty,
   ReadingProgress,
   TasbihItem,
+  UserAccountSnapshot,
   UserPreferences,
 } from './src/types/noor.ts';
 
@@ -125,14 +162,399 @@ function checkAiRateLimit(req: express.Request, res: express.Response): boolean 
   return true;
 }
 
+function resolveAuthUser(req: express.Request): AuthUser | null {
+  const token = extractSessionToken(req);
+  if (!token) return null;
+  return getUserBySessionTokenHash(hashSessionToken(token));
+}
+
+function requireAuth(
+  req: express.Request,
+  res: express.Response
+): AuthUser | null {
+  const user = resolveAuthUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Authentication required. Please sign in or continue as guest.' });
+    return null;
+  }
+  return user;
+}
+
+function safeJsonForInlineScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 async function startServer() {
+  const integrity = checkDatabaseIntegrity();
+  if (!integrity.ok) {
+    console.error('[SQLite] Startup integrity check reported issues:', integrity.details.join('; '));
+  }
+
   const app = express();
   app.disable('x-powered-by');
   const httpServer = http.createServer(app);
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'noor-ai' });
+  });
+
+  // Optional Authentication & Cloud Sync Endpoints
+  app.get('/api/auth/config', (req, res) => {
+    res.json({
+      googleOAuthConfigured: isGoogleOAuthConfigured(),
+      callbackUrl: getGoogleCallbackUrl(req),
+      passwordResetEmailConfigured: false,
+    });
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const user = resolveAuthUser(req);
+    res.json({
+      authenticated: Boolean(user),
+      user,
+    });
+  });
+
+  app.post('/api/auth/register', async (req, res) => {
+    try {
+      const email = normalizeEmail(req.body?.email);
+      const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : '';
+      const password = req.body?.password;
+
+      if (!isValidEmail(email)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+      if (!name || name.length < 2) {
+        res.status(400).json({ error: 'Please enter your name (at least 2 characters).' });
+        return;
+      }
+      const pwCheck = validatePasswordStrength(password);
+      if (!pwCheck.ok) {
+        res.status(400).json({ error: pwCheck.error });
+        return;
+      }
+      if (getUserByEmail(email)) {
+        res.status(409).json({
+          error: 'An account with this email already exists. Please sign in instead.',
+        });
+        return;
+      }
+
+      const { salt, hash } = await hashPassword(password);
+      const user = createEmailUser({
+        id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        email,
+        name,
+        passwordHash: hash,
+        passwordSalt: salt,
+      });
+
+      const token = generateSessionToken();
+      createUserSession(user.id, hashSessionToken(token));
+      setSessionCookie(res, req, token);
+      res.status(201).json({ user, token });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to register account.',
+      });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const email = normalizeEmail(req.body?.email);
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      if (!isValidEmail(email) || !password) {
+        res.status(400).json({ error: 'Email and password are required.' });
+        return;
+      }
+
+      const existing = getUserByEmail(email);
+      if (!existing) {
+        res.status(401).json({ error: 'Invalid email or password.' });
+        return;
+      }
+      if (!existing.passwordHash || !existing.passwordSalt) {
+        res.status(400).json({
+          error: 'This account uses Google Sign-In. Please continue with Google.',
+        });
+        return;
+      }
+
+      const valid = await verifyPassword(
+        password,
+        existing.passwordSalt,
+        existing.passwordHash
+      );
+      if (!valid) {
+        res.status(401).json({ error: 'Invalid email or password.' });
+        return;
+      }
+
+      const token = generateSessionToken();
+      createUserSession(existing.id, hashSessionToken(token));
+      setSessionCookie(res, req, token);
+
+      const user = getUserById(existing.id);
+      res.json({
+        user: user
+          ? {
+              id: user.id,
+              email: user.email,
+              name: user.name,
+              authProvider: user.authProvider,
+              avatarUrl: user.avatarUrl ?? undefined,
+              hasPassword: Boolean(user.passwordHash && user.passwordSalt),
+              createdAt: user.createdAt,
+            }
+          : null,
+        token,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to sign in.',
+      });
+    }
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const token = extractSessionToken(req);
+    if (token) {
+      deleteUserSession(hashSessionToken(token));
+    }
+    clearSessionCookie(res, req);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/auth/change-password', async (req, res) => {
+    const authUser = requireAuth(req, res);
+    if (!authUser) return;
+
+    try {
+      const fullUser = getUserById(authUser.id);
+      if (!fullUser) {
+        res.status(404).json({ error: 'Account record not found.' });
+        return;
+      }
+
+      const newPassword = req.body?.newPassword;
+      const pwCheck = validatePasswordStrength(newPassword);
+      if (!pwCheck.ok) {
+        res.status(400).json({ error: pwCheck.error });
+        return;
+      }
+
+      if (fullUser.passwordHash && fullUser.passwordSalt) {
+        const currentPassword =
+          typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+        const ok = await verifyPassword(
+          currentPassword,
+          fullUser.passwordSalt,
+          fullUser.passwordHash
+        );
+        if (!ok) {
+          res.status(401).json({ error: 'Current password is incorrect.' });
+          return;
+        }
+      }
+
+      const { salt, hash } = await hashPassword(newPassword);
+      updateUserPassword(fullUser.id, hash, salt);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to update password.',
+      });
+    }
+  });
+
+  app.post('/api/auth/password-reset/request', (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!isValidEmail(email)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    res.status(501).json({
+      error:
+        'Automated password-reset emails are not configured on this server (no external email provider configured). If you are signed in, you can change your password in Profile or sign in with Google.',
+    });
+  });
+
+  app.get('/api/auth/google/url', (req, res) => {
+    if (!isGoogleOAuthConfigured()) {
+      res.status(503).json({
+        error:
+          'Google Sign-In is not configured yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server to enable Google login.',
+        callbackUrl: getGoogleCallbackUrl(req),
+      });
+      return;
+    }
+    const url = createGoogleAuthorizationUrl(req);
+    res.json({ url });
+  });
+
+  app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
+    const state = typeof req.query.state === 'string' ? req.query.state : '';
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
+
+    if (oauthError) {
+      const safeErr = safeJsonForInlineScript({
+        type: 'OAUTH_AUTH_ERROR',
+        error: `Google sign-in was cancelled or denied (${oauthError}).`,
+      });
+      res.status(400).send(`<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;">
+        <p>${escapeHtml(`Google sign-in was cancelled (${oauthError}). You may close this window.`)}</p>
+        <script>
+          if (window.opener) { window.opener.postMessage(${safeErr}, window.location.origin); }
+          setTimeout(() => window.close(), 1200);
+        </script>
+      </body></html>`);
+      return;
+    }
+
+    const verifiedState = state ? verifyAndConsumeGoogleState(state) : null;
+    if (!verifiedState || !code) {
+      res.status(400).send(`<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;">
+        <p>Invalid or expired sign-in state. Please close this window and try again.</p>
+      </body></html>`);
+      return;
+    }
+
+    try {
+      const profile = await exchangeGoogleCodeForProfile(code, req);
+      const user = upsertGoogleUser({
+        id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        email: profile.email,
+        name: profile.name,
+        googleSub: profile.googleSub,
+        avatarUrl: profile.avatarUrl,
+      });
+
+      const token = generateSessionToken();
+      createUserSession(user.id, hashSessionToken(token));
+      setSessionCookie(res, req, token);
+
+      const payload = safeJsonForInlineScript({
+        type: 'OAUTH_AUTH_SUCCESS',
+        token,
+        user,
+      });
+      const targetOrigin = safeJsonForInlineScript(verifiedState.origin);
+      res.send(`<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;text-align:center;">
+        <h3>Noor AI — Sign-in verified</h3>
+        <p>Connecting your account...</p>
+        <script>
+          (function () {
+            var payload = ${payload};
+            var origin = ${targetOrigin};
+            if (window.opener) {
+              try {
+                window.opener.postMessage(payload, origin);
+              } catch (e) {
+                window.opener.postMessage(payload, window.location.origin);
+              }
+            }
+            window.close();
+          })();
+        </script>
+      </body></html>`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
+      const safeErr = safeJsonForInlineScript({ type: 'OAUTH_AUTH_ERROR', error: msg });
+      res.status(500).send(`<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;">
+        <p>${escapeHtml(msg)}</p>
+        <script>
+          if (window.opener) { window.opener.postMessage(${safeErr}, window.location.origin); }
+        </script>
+      </body></html>`);
+    }
+  });
+
+  app.get('/api/account/data', (req, res) => {
+    const authUser = requireAuth(req, res);
+    if (!authUser) return;
+    const record = getUserDataSnapshot(authUser.id);
+    res.json({
+      hasCloudData: Boolean(record),
+      snapshot: record?.snapshot ?? null,
+      updatedAt: record?.updatedAt ?? null,
+    });
+  });
+
+  app.put('/api/account/data', (req, res) => {
+    const authUser = requireAuth(req, res);
+    if (!authUser) return;
+    try {
+      const snapshot = req.body?.snapshot as UserAccountSnapshot | undefined;
+      if (!snapshot || typeof snapshot !== 'object') {
+        res.status(400).json({ error: 'Account snapshot payload is required.' });
+        return;
+      }
+      if (snapshot.preferences?.location) {
+        validateCoordinates(snapshot.preferences.location);
+      }
+      const saved = saveUserDataSnapshot(authUser.id, snapshot);
+      res.json({
+        snapshot: saved.snapshot,
+        updatedAt: saved.updatedAt,
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to sync account snapshot.',
+      });
+    }
+  });
+
+  app.post('/api/account/merge', (req, res) => {
+    const authUser = requireAuth(req, res);
+    if (!authUser) return;
+    try {
+      const guestSnapshot = req.body?.guestSnapshot as UserAccountSnapshot | undefined;
+      const rawStrategy = req.body?.strategy;
+      const strategy: AuthMergeStrategy =
+        rawStrategy === 'keep_guest' || rawStrategy === 'keep_account'
+          ? rawStrategy
+          : 'latest';
+      if (!guestSnapshot || typeof guestSnapshot !== 'object') {
+        res.status(400).json({ error: 'Guest data snapshot is required for merging.' });
+        return;
+      }
+      if (guestSnapshot.preferences?.location) {
+        validateCoordinates(guestSnapshot.preferences.location);
+      }
+
+      const existing = getUserDataSnapshot(authUser.id);
+      const merged = mergeUserAccountSnapshots(
+        guestSnapshot,
+        existing?.snapshot ?? null,
+        strategy
+      );
+      const saved = saveUserDataSnapshot(authUser.id, merged);
+      res.json({
+        snapshot: saved.snapshot,
+        updatedAt: saved.updatedAt,
+        hadExistingCloudData: Boolean(existing),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to merge guest data into account.',
+      });
+    }
   });
 
   app.get('/api/state', (_req, res) => {
@@ -170,6 +592,7 @@ async function startServer() {
         learningProgress,
       });
     } catch (err) {
+      console.error('[GET /api/state] Failed to load application state:', err);
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Failed to load state',
       });
@@ -581,6 +1004,18 @@ async function startServer() {
     res.json(SURAHS_META);
   });
 
+  app.get('/api/quran/offline-core', (_req, res) => {
+    try {
+      res.json({
+        surahs: getLocalCachedOrFallbackSurahs(),
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to load offline core Surahs',
+      });
+    }
+  });
+
   app.get('/api/quran/surah/:id', async (req, res) => {
     const num = Number(req.params.id);
     if (!Number.isInteger(num) || num < 1 || num > 114) {
@@ -883,6 +1318,21 @@ async function startServer() {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Noor AI server running on http://0.0.0.0:${PORT}`);
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[Server] Received ${signal}, checkpointing SQLite and closing...`);
+    closeDatabase();
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 startServer();

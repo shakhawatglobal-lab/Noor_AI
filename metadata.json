@@ -1,6 +1,6 @@
 {
   "name": "Noor AI",
   "description": "All-in-one Islamic companion featuring verified Quran reading, prayer times, Qibla compass, Dua, Hadith, Tasbih, Zakat calculator, Islamic calendar, and Gemini-powered Islamic AI assistant.",
-  "requestFramePermissions": ["geolocation"],
+  "requestFramePermissions": ["geolocation", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

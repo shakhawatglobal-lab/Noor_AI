@@ -11,13 +11,13 @@ export function SectionHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-end justify-between gap-4">
+    <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#0D261E] dark:text-[#ECF3EF] text-balance">
+        <h2 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#071A1E] dark:text-[#E6F7F8] text-balance">
           {title}
         </h2>
         {subtitle && (
-          <p className="mt-1 text-sm text-[#4F635B] dark:text-[#9CB3A8]">
+          <p className="mt-1 text-sm text-[#436468] dark:text-[#8FB4B8]">
             {subtitle}
           </p>
         )}
@@ -30,24 +30,29 @@ export function SectionHeader({
 export function SurfaceCard({
   children,
   className = '',
+  interactive = false,
 }: {
   children: React.ReactNode;
   className?: string;
+  interactive?: boolean;
 }) {
   return (
     <div
-      className={`rounded-2xl bg-white dark:bg-[#0F2019] border border-[#E4E8E3] dark:border-[#1D352B] ${className}`}
+      className={`noor-card ${interactive ? 'noor-card-interactive' : ''} ${className}`}
     >
       {children}
     </div>
   );
 }
 
-export function LoadingState({ message = 'Loading verified content...' }: { message?: string }) {
+export function LoadingState({ message = 'Initializing sanctuary modules...' }: { message?: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-      <div className="h-10 w-10 rounded-full border-2 border-[#0D4A38]/20 border-t-[#0D4A38] dark:border-emerald-400/20 dark:border-t-emerald-400 animate-spin" />
-      <p className="mt-4 text-sm font-medium text-[#4F635B] dark:text-[#9CB3A8]">
+      <div className="relative h-11 w-11">
+        <div className="absolute inset-0 rounded-full border-2 border-cyan-500/20 border-t-cyan-500 dark:border-cyan-400/20 dark:border-t-cyan-400 animate-spin" />
+        <div className="absolute inset-2 rounded-full border-2 border-emerald-500/20 border-b-emerald-500 dark:border-emerald-400/20 dark:border-b-emerald-400 animate-spin" style={{ animationDirection: 'reverse' }} />
+      </div>
+      <p className="mt-4 text-sm font-medium text-[#436468] dark:text-[#8FB4B8]">
         {message}
       </p>
     </div>
@@ -63,20 +68,20 @@ export function ErrorState({
 }) {
   return (
     <SurfaceCard className="p-6 text-center">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300">
+      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300">
         <AlertCircle className="h-5 w-5" />
       </div>
-      <h3 className="mt-3 text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+      <h3 className="mt-3 text-base font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
         Unable to complete request
       </h3>
-      <p className="mt-1 text-sm text-[#4F635B] dark:text-[#9CB3A8] max-w-md mx-auto">
+      <p className="mt-1 text-sm text-[#436468] dark:text-[#8FB4B8] max-w-md mx-auto">
         {message}
       </p>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0D4A38] px-4 py-2 text-sm font-medium text-white hover:bg-[#09382A] dark:bg-emerald-600 dark:hover:bg-emerald-500 transition-colors cursor-pointer"
+          className="noor-btn-3d mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-white cursor-pointer"
         >
           <RefreshCw className="h-4 w-4" />
           <span>Try again</span>
@@ -97,13 +102,13 @@ export function EmptyState({
 }) {
   return (
     <SurfaceCard className="p-8 text-center">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#EEF3EF] dark:bg-[#173026] text-[#0D4A38] dark:text-emerald-300">
+      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-500/25 bg-cyan-500/10 text-teal-700 dark:text-cyan-300">
         <BookOpen className="h-5 w-5" />
       </div>
-      <h3 className="mt-3 text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+      <h3 className="mt-3 text-base font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
         {title}
       </h3>
-      <p className="mt-1 text-sm text-[#4F635B] dark:text-[#9CB3A8] max-w-sm mx-auto">
+      <p className="mt-1 text-sm text-[#436468] dark:text-[#8FB4B8] max-w-sm mx-auto">
         {description}
       </p>
       {action && <div className="mt-4">{action}</div>}
@@ -127,7 +132,7 @@ export function ResilientImage({
   if (failed) {
     return (
       <div
-        className={`flex items-center justify-center bg-gradient-to-br from-[#0D4A38] via-[#0B3B2D] to-[#06241B] text-white/90 islamic-lattice ${className}`}
+        className={`flex items-center justify-center bg-gradient-to-br from-[#062830] via-[#041A21] to-[#040B0E] text-cyan-100 islamic-lattice ${className}`}
       >
         <span className="font-display text-lg font-medium tracking-tight px-4 text-center">
           {fallbackTitle}

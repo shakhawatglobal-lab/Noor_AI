@@ -269,6 +269,61 @@ export async function getSurahDetail(surahNumber: number): Promise<SurahDetail> 
   }
 }
 
+export function getLocalCachedOrFallbackSurahs(): SurahDetail[] {
+  const result: SurahDetail[] = [];
+  const seen = new Set<number>();
+
+  // First load any v2 cached Surahs from disk cleanly
+  try {
+    const files = fs.readdirSync(CACHE_DIR);
+    for (const file of files) {
+      const m = /^surah-(\d+)-v2\.json$/.exec(file);
+      if (!m) continue;
+      const num = Number(m[1]);
+      if (!Number.isInteger(num) || seen.has(num)) continue;
+      try {
+        const cached = JSON.parse(
+          fs.readFileSync(path.join(CACHE_DIR, file), 'utf-8')
+        ) as SurahDetail;
+        if (cached && Array.isArray(cached.ayahs) && cached.ayahs.length > 0) {
+          const attached = attachBengaliTransliteration(num, cached.ayahs);
+          result.push({
+            ...cached,
+            ayahs: attached.ayahs,
+            hasVerifiedBengaliTranslit: attached.hasVerifiedBengaliTranslit,
+            bengaliTranslitNote: attached.bengaliTranslitNote,
+          });
+          seen.add(num);
+        }
+      } catch {
+        // skip unreadable cache file
+      }
+    }
+  } catch {
+    // ignore fs read errors
+  }
+
+  // Ensure built-in verified fallback Surahs are included
+  for (const numStr of Object.keys(VERIFIED_FALLBACK)) {
+    const num = Number(numStr);
+    if (seen.has(num)) continue;
+    const meta = SURAHS_META.find((s) => s.number === num);
+    if (!meta) continue;
+    const attached = attachBengaliTransliteration(num, VERIFIED_FALLBACK[num]);
+    result.push({
+      meta,
+      ayahs: attached.ayahs,
+      source:
+        'Verified Offline Corpus · Uthmani Script · Saheeh International · English Transliteration',
+      hasVerifiedBengaliTranslit: attached.hasVerifiedBengaliTranslit,
+      bengaliTranslitNote: attached.bengaliTranslitNote,
+    });
+    seen.add(num);
+  }
+
+  return result.sort((a, b) => a.meta.number - b.meta.number);
+}
+
 export async function searchQuranVerses(query: string): Promise<{
   surahMatches: typeof SURAHS_META;
   ayahMatches: Array<{

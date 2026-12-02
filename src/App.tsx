@@ -1,50 +1,80 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AIAssistantModule } from './components/assistant/AIAssistantModule';
 import { HomeDashboard } from './components/home/HomeDashboard';
 import { NavigationShell } from './components/layout/NavigationShell';
+import { SplashScreen } from './components/layout/SplashScreen';
 import { ProfileModule } from './components/profile/ProfileModule';
 import { QuranModule } from './components/quran/QuranModule';
 import { IslamicToolsHub } from './components/tools/IslamicToolsHub';
-import { ErrorState, LoadingState } from './components/ui/CommonUI';
+import { LoadingState } from './components/ui/CommonUI';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { NoorProvider, useNoor } from './context/NoorContext';
+import { getTranslations } from './i18n/translations';
+import { initPwaServiceWorker } from './services/pwa';
 
 function NoorContent() {
-  const { activeTab, loadingState, stateError } = useNoor();
+  const { activeTab, loadingState, preferences, setActiveTab } = useNoor();
+  const [showSplash, setShowSplash] = useState(true);
+  const t = getTranslations(preferences.language);
+
+  useEffect(() => {
+    initPwaServiceWorker();
+  }, []);
+
+  if (showSplash) {
+    return <SplashScreen onFinish={() => setShowSplash(false)} />;
+  }
 
   if (loadingState) {
     return (
       <NavigationShell>
-        <LoadingState message="Preparing Noor AI sanctuary..." />
-      </NavigationShell>
-    );
-  }
-
-  if (stateError) {
-    return (
-      <NavigationShell>
-        <ErrorState
-          message={stateError}
-          onRetry={() => window.location.reload()}
-        />
+        <LoadingState message="Initializing Noor AI sanctuary..." />
       </NavigationShell>
     );
   }
 
   return (
     <NavigationShell>
-      {activeTab === 'home' && <HomeDashboard />}
-      {activeTab === 'quran' && <QuranModule />}
-      {activeTab === 'assistant' && <AIAssistantModule />}
-      {activeTab === 'tools' && <IslamicToolsHub />}
-      {activeTab === 'profile' && <ProfileModule />}
+      {activeTab === 'home' && (
+        <ErrorBoundary onReset={() => setActiveTab('home')}>
+          <HomeDashboard />
+        </ErrorBoundary>
+      )}
+      {activeTab === 'quran' && (
+        <ErrorBoundary onReset={() => setActiveTab('home')}>
+          <QuranModule />
+        </ErrorBoundary>
+      )}
+      {activeTab === 'assistant' && (
+        <ErrorBoundary
+          title={t.assistant.crashFallbackTitle}
+          description={t.assistant.crashFallbackBody}
+          resetLabel={t.assistant.resetView}
+          onReset={() => setActiveTab('assistant')}
+        >
+          <AIAssistantModule />
+        </ErrorBoundary>
+      )}
+      {activeTab === 'tools' && (
+        <ErrorBoundary onReset={() => setActiveTab('home')}>
+          <IslamicToolsHub />
+        </ErrorBoundary>
+      )}
+      {activeTab === 'profile' && (
+        <ErrorBoundary onReset={() => setActiveTab('home')}>
+          <ProfileModule />
+        </ErrorBoundary>
+      )}
     </NavigationShell>
   );
 }
 
 export default function App() {
   return (
-    <NoorProvider>
-      <NoorContent />
-    </NoorProvider>
+    <ErrorBoundary>
+      <NoorProvider>
+        <NoorContent />
+      </NoorProvider>
+    </ErrorBoundary>
   );
 }

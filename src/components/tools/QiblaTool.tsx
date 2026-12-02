@@ -1,10 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Coordinates, Qibla } from 'adhan';
-import { AlertTriangle, Compass, Info, MapPin, RotateCcw } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Compass,
+  Info,
+  MapPin,
+  RotateCcw,
+} from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
-import { ResilientImage, SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { getTranslations } from '../../i18n/translations';
+import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
 
-const QIBLA_IMAGE = '/src/assets/images/kaaba_qibla_horizon_1796078825783.jpg';
 const KAABA_LAT = 21.4225241;
 const KAABA_LNG = 39.8261818;
 
@@ -37,443 +44,518 @@ function bearingToCardinal(deg: number): string {
   return dirs[idx];
 }
 
-const QIBLA_COPY = {
-  en: {
-    title: 'Qibla Direction',
-    subtitle: 'Great-circle bearing toward the Sacred Kaaba in Makkah',
-    fromNorth: 'from True North',
-    aligned: 'Aligned toward the Qibla',
-    enableBtn: 'Enable Live Device Compass',
-    fallbackHeading: 'Manual North-Alignment & Calibration',
-    manualSliderLabel: 'Direction you are facing (manual fallback)',
-    resetNorth: 'Face True North (0°)',
-  },
-  bn: {
-    title: 'কিবলার দিকনির্দেশনা',
-    subtitle: 'পবিত্র কাবা শরীফ (মক্কা) অভিমুখে গ্রেট-সার্কেল কোণ',
-    fromNorth: 'প্রকৃত উত্তর থেকে',
-    aligned: 'কিবলার দিকে সঠিকভাবে মুখ করা হয়েছে',
-    enableBtn: 'লাইভ কম্পাস চালু করুন',
-    fallbackHeading: 'ম্যানুয়াল দিকনির্দেশনা ও ক্যালিব্রেশন',
-    manualSliderLabel: 'আপনি যে দিকে মুখ করে আছেন (ম্যানুয়াল)',
-    resetNorth: 'উত্তর দিকে সেট করুন (০°)',
-  },
-  ar: {
-    title: 'اتجاه القبلة',
-    subtitle: 'الاتجاه الدائري الأعظم نحو الكعبة المشرفة في مكة المكرمة',
-    fromNorth: 'من الشمال الحقيقي',
-    aligned: 'أنت متجه نحو القبلة',
-    enableBtn: 'تفعيل البوصلة المباشرة',
-    fallbackHeading: 'التوجيه اليدوي والمعايرة',
-    manualSliderLabel: 'الاتجاه الذي تواجهه حالياً (يدوي)',
-    resetNorth: 'الاتجاه نحو الشمال (٠°)',
-  },
-} as const;
-
 export function QiblaTool() {
-  const { preferences } = useNoor();
+  const { preferences, openTool } = useNoor();
   const lang = preferences.language ?? 'en';
-  const copy = QIBLA_COPY[lang];
+  const t = getTranslations(lang);
 
   const { qiblaBearing, distanceKm, isValidLocation } = useMemo(() => {
     const lat = preferences.location.latitude;
     const lng = preferences.location.longitude;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    const valid =
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lng >= -180 &&
+      lng <= 180;
+
+    if (!valid) {
       return { qiblaBearing: 0, distanceKm: 0, isValidLocation: false };
     }
-    const coords = new Coordinates(lat, lng);
-    const raw = Qibla(coords);
-    const bearing = Math.round(normalizeDegrees(raw) * 10) / 10;
+    const q = normalizeDegrees(Qibla(new Coordinates(lat, lng)));
     const dist = Math.round(haversineKm(lat, lng, KAABA_LAT, KAABA_LNG));
-    return { qiblaBearing: bearing, distanceKm: dist, isValidLocation: true };
+    return {
+      qiblaBearing: Number(q.toFixed(1)),
+      distanceKm: dist,
+      isValidLocation: true,
+    };
   }, [preferences.location.latitude, preferences.location.longitude]);
 
-  const atKaaba = isValidLocation && distanceKm < 1;
-
-  const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
+  const [compassHeading, setCompassHeading] = useState<number | null>(null);
   const [sensorStatus, setSensorStatus] = useState<
-    'idle' | 'active' | 'unsupported' | 'denied' | 'insecure'
+    'idle' | 'active' | 'denied' | 'unsupported'
   >('idle');
-  const [sensorIsRelative, setSensorIsRelative] = useState(false);
-  const [needsCalibration, setNeedsCalibration] = useState(false);
-  const [manualFacingDeg, setManualFacingDeg] = useState<number | null>(null);
+  const [compassAccuracy, setCompassAccuracy] = useState<number | null>(null);
+  const [manualFacing, setManualFacing] = useState<number>(0);
 
-  const cleanupOrientationRef = useRef<(() => void) | null>(null);
-  const hasAbsoluteRef = useRef(false);
+  const smoothRef = useRef<number | null>(null);
+  const cleanupSensorRef = useRef<(() => void) | null>(null);
+  const hasReceivedEventRef = useRef(false);
 
-  const attachOrientationListener = useCallback(() => {
-    if (cleanupOrientationRef.current) {
-      cleanupOrientationRef.current();
-      cleanupOrientationRef.current = null;
+  const attachSensorListeners = useCallback(() => {
+    if (cleanupSensorRef.current) {
+      cleanupSensorRef.current();
     }
-    hasAbsoluteRef.current = false;
+    hasReceivedEventRef.current = false;
 
-    const getScreenOffset = (): number => {
-      if (typeof window === 'undefined') return 0;
-      const angle = window.screen?.orientation?.angle;
-      return typeof angle === 'number' ? angle : 0;
-    };
+    const handler = (event: DeviceOrientationEvent) => {
+      const webkitHeading = (
+        event as DeviceOrientationEvent & {
+          webkitCompassHeading?: number;
+          webkitCompassAccuracy?: number;
+        }
+      ).webkitCompassHeading;
+      const webkitAccuracy = (
+        event as DeviceOrientationEvent & { webkitCompassAccuracy?: number }
+      ).webkitCompassAccuracy;
 
-    const handleAbsolute = (event: DeviceOrientationEvent) => {
-      const ev = event as DeviceOrientationEvent & {
-        webkitCompassHeading?: number;
-        webkitCompassAccuracy?: number;
-      };
-      if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
-        hasAbsoluteRef.current = true;
-        setSensorIsRelative(false);
-        setNeedsCalibration(
-          typeof ev.webkitCompassAccuracy === 'number' && ev.webkitCompassAccuracy > 25
-        );
-        const h = normalizeDegrees(ev.webkitCompassHeading + getScreenOffset());
-        setDeviceHeading((prev) => smoothAngle(prev, h));
-        setSensorStatus('active');
-        return;
-      }
-      if (typeof event.alpha === 'number' && Number.isFinite(event.alpha)) {
-        hasAbsoluteRef.current = true;
-        setSensorIsRelative(false);
-        const h = normalizeDegrees(360 - event.alpha + getScreenOffset());
-        setDeviceHeading((prev) => smoothAngle(prev, h));
-        setSensorStatus('active');
-      }
-    };
-
-    const handleStandard = (event: DeviceOrientationEvent) => {
-      const ev = event as DeviceOrientationEvent & {
-        webkitCompassHeading?: number;
-        webkitCompassAccuracy?: number;
-      };
-      if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
-        hasAbsoluteRef.current = true;
-        setSensorIsRelative(false);
-        setNeedsCalibration(
-          typeof ev.webkitCompassAccuracy === 'number' && ev.webkitCompassAccuracy > 25
-        );
-        const h = normalizeDegrees(ev.webkitCompassHeading + getScreenOffset());
-        setDeviceHeading((prev) => smoothAngle(prev, h));
-        setSensorStatus('active');
-        return;
+      let heading: number | null = null;
+      if (typeof webkitHeading === 'number' && !Number.isNaN(webkitHeading)) {
+        heading = webkitHeading;
+        if (typeof webkitAccuracy === 'number' && webkitAccuracy > 0) {
+          setCompassAccuracy(Math.round(webkitAccuracy));
+        }
+      } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
+        const isAbsolute =
+          event.absolute === true || event.type === 'deviceorientationabsolute';
+        if (isAbsolute || !hasReceivedEventRef.current) {
+          heading = normalizeDegrees(360 - event.alpha);
+        }
       }
 
-      // If an absolute stream is already active, ignore relative deviceorientation events
-      if (event.absolute) {
-        handleAbsolute(event);
-        return;
-      }
-      if (hasAbsoluteRef.current) return;
-
-      if (typeof event.alpha === 'number' && Number.isFinite(event.alpha)) {
-        setSensorIsRelative(true);
-        const h = normalizeDegrees(360 - event.alpha + getScreenOffset());
-        setDeviceHeading((prev) => smoothAngle(prev, h));
+      if (heading !== null) {
+        hasReceivedEventRef.current = true;
+        const smoothed = smoothAngle(smoothRef.current, heading);
+        smoothRef.current = smoothed;
+        setCompassHeading(Math.round(smoothed));
         setSensorStatus('active');
       }
     };
 
-    window.addEventListener('deviceorientationabsolute', handleAbsolute as EventListener, true);
-    window.addEventListener('deviceorientation', handleStandard, true);
+    window.addEventListener('deviceorientationabsolute', handler as EventListener, true);
+    window.addEventListener('deviceorientation', handler, true);
 
-    const cleanup = () => {
-      window.removeEventListener('deviceorientationabsolute', handleAbsolute as EventListener, true);
-      window.removeEventListener('deviceorientation', handleStandard, true);
+    const noDataTimer = window.setTimeout(() => {
+      if (!hasReceivedEventRef.current) {
+        setSensorStatus('unsupported');
+      }
+    }, 1800);
+
+    cleanupSensorRef.current = () => {
+      window.removeEventListener(
+        'deviceorientationabsolute',
+        handler as EventListener,
+        true
+      );
+      window.removeEventListener('deviceorientation', handler, true);
+      window.clearTimeout(noDataTimer);
     };
-    cleanupOrientationRef.current = cleanup;
-    return cleanup;
   }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) {
-      setSensorStatus('unsupported');
-      return;
+    const needsPermission =
+      typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof (
+        DeviceOrientationEvent as unknown as {
+          requestPermission?: () => Promise<string>;
+        }
+      ).requestPermission === 'function';
+
+    if (!needsPermission && typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
+      attachSensorListeners();
     }
-
-    if (!window.isSecureContext) {
-      setSensorStatus('insecure');
-      return;
-    }
-
-    const DOE = window.DeviceOrientationEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>;
-    };
-
-    if (typeof DOE.requestPermission === 'function') {
-      // iOS requires explicit user gesture
-      setSensorStatus('idle');
-      return () => {
-        cleanupOrientationRef.current?.();
-        cleanupOrientationRef.current = null;
-      };
-    }
-
-    attachOrientationListener();
-    const fallbackTimer = setTimeout(() => {
-      setSensorStatus((prev) => (prev === 'idle' ? 'unsupported' : prev));
-    }, 1500);
 
     return () => {
-      clearTimeout(fallbackTimer);
-      cleanupOrientationRef.current?.();
-      cleanupOrientationRef.current = null;
+      cleanupSensorRef.current?.();
     };
-  }, [attachOrientationListener]);
+  }, [attachSensorListeners]);
 
-  const handleEnableIOSCompass = async () => {
-    const DOE = window.DeviceOrientationEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>;
-    };
-    if (typeof DOE.requestPermission === 'function') {
-      try {
-        const res = await DOE.requestPermission();
-        if (res === 'granted') {
-          attachOrientationListener();
+  const requestCompassPermission = async () => {
+    try {
+      const DeviceOrientation = DeviceOrientationEvent as unknown as {
+        requestPermission?: () => Promise<string>;
+      };
+      if (typeof DeviceOrientation?.requestPermission === 'function') {
+        const result = await DeviceOrientation.requestPermission();
+        if (result === 'granted') {
+          attachSensorListeners();
         } else {
           setSensorStatus('denied');
         }
-      } catch {
-        setSensorStatus('denied');
+      } else if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
+        attachSensorListeners();
+      } else {
+        setSensorStatus('unsupported');
       }
+    } catch {
+      setSensorStatus('unsupported');
     }
   };
 
-  // Use manual override if user adjusts it; otherwise live sensor heading when active; otherwise 0 (True North up)
-  const effectiveHeading =
-    manualFacingDeg !== null
-      ? manualFacingDeg
-      : sensorStatus === 'active' && deviceHeading !== null
-        ? deviceHeading
-        : null;
+  const activeHeading = compassHeading !== null ? compassHeading : manualFacing;
+  const relativeAngle = normalizeDegrees(qiblaBearing - activeHeading);
+  const signedDelta = relativeAngle > 180 ? relativeAngle - 360 : relativeAngle;
+  const absDelta = Math.abs(Math.round(signedDelta));
+  const isFacingQibla = isValidLocation && absDelta <= 5;
+  const isHttpsOrLocalhost =
+    typeof window === 'undefined' ||
+    window.isSecureContext ||
+    window.location.hostname === 'localhost';
 
-  const needleRotation =
-    effectiveHeading !== null ? qiblaBearing - effectiveHeading : qiblaBearing;
-  const isAligned =
-    effectiveHeading !== null &&
-    Math.abs(((qiblaBearing - effectiveHeading + 540) % 360) - 180) <= 5;
+  const guidanceLabel = isFacingQibla
+    ? t.qibla.facingQibla
+    : signedDelta > 0
+      ? `${t.qibla.turnRight} ${absDelta}°`
+      : `${t.qibla.turnLeft} ${absDelta}°`;
 
   return (
-    <div className="space-y-6" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <SectionHeader title={copy.title} subtitle={copy.subtitle} />
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Interactive Compass Dial */}
-        <SurfaceCard className="lg:col-span-7 p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-5">
-          <div className="flex items-center gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-            <MapPin className="h-3.5 w-3.5 text-[#0D4A38] dark:text-emerald-400 shrink-0" />
+    <div className="space-y-6">
+      <SectionHeader
+        title={t.qibla.title}
+        subtitle={t.qibla.subtitle}
+        action={
+          <button
+            type="button"
+            onClick={() => openTool('prayer-times')}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-cyan-800/15 dark:border-cyan-400/25 bg-white/90 dark:bg-[#08161C] px-3.5 py-2 text-xs font-medium text-[#071A1E] dark:text-cyan-100 hover:border-cyan-500/50 transition-colors cursor-pointer"
+          >
+            <MapPin className="h-3.5 w-3.5 text-teal-700 dark:text-cyan-300" />
             <span>
-              {preferences.location.city} ({preferences.location.latitude.toFixed(3)}°,{' '}
-              {preferences.location.longitude.toFixed(3)}°) ·{' '}
-              <span className="font-mono-num">
-                {qiblaBearing}° {bearingToCardinal(qiblaBearing)}
-              </span>{' '}
-              · {distanceKm.toLocaleString()} km
+              {preferences.location.city}, {preferences.location.country}
+            </span>
+          </button>
+        }
+      />
+
+      {!isValidLocation && (
+        <SurfaceCard className="p-4 border-rose-400/40 bg-rose-50/70 dark:bg-rose-950/30">
+          <div className="flex items-center gap-2.5 text-sm text-rose-700 dark:text-rose-200">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>
+              Invalid coordinates stored ({preferences.location.latitude},{' '}
+              {preferences.location.longitude}). Update location in Prayer Times.
+            </span>
+          </div>
+        </SurfaceCard>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Futuristic Orbital Compass Dial */}
+        <SurfaceCard
+          className={`lg:col-span-7 p-6 sm:p-8 flex flex-col items-center relative overflow-hidden transition-all duration-300 ${
+            isFacingQibla
+              ? 'border-emerald-400/70 dark:border-emerald-400/75 shadow-[0_0_45px_-12px_rgba(16,185,129,0.55)]'
+              : ''
+          }`}
+        >
+          <div className="pointer-events-none absolute inset-0 islamic-lattice opacity-35" />
+
+          {/* Status Beacon Header */}
+          <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 mb-5">
+            <span
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold tracking-wide transition-colors ${
+                isFacingQibla
+                  ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shadow-[0_0_20px_-4px_rgba(16,185,129,0.5)]'
+                  : 'border-cyan-500/30 bg-cyan-500/10 text-teal-800 dark:text-cyan-200'
+              }`}
+            >
+              {isFacingQibla ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              ) : (
+                <Compass className="h-4 w-4 text-cyan-500" />
+              )}
+              <span>{guidanceLabel}</span>
             </span>
           </div>
 
-          {atKaaba && (
-            <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
-              Your coordinates are within 1 km of the Sacred Kaaba in Masjid al-Haram.
-            </p>
-          )}
+          {/* 3D Orbital SVG Dial */}
+          <div className="relative z-10 w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center select-none">
+            {/* Ambient Outer Halo */}
+            <div
+              className={`absolute inset-2 rounded-full transition-all duration-300 ${
+                isFacingQibla
+                  ? 'bg-emerald-400/15 shadow-[0_0_55px_rgba(16,185,129,0.38)]'
+                  : 'bg-cyan-400/10 shadow-[0_0_40px_rgba(34,211,238,0.18)]'
+              }`}
+            />
 
-          {/* SVG Precision Compass */}
-          <div className="relative h-64 w-64 sm:h-72 sm:w-72 flex items-center justify-center">
             <svg
-              viewBox="0 0 240 240"
-              className="h-full w-full"
-              aria-label={`Qibla compass pointing ${qiblaBearing} degrees`}
+              viewBox="0 0 320 320"
+              className="w-full h-full drop-shadow-[0_12px_24px_rgba(0,0,0,0.35)]"
+              aria-label="Futuristic Qibla Compass"
             >
+              <defs>
+                <radialGradient id="qiblaDialBg" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#0A2833" />
+                  <stop offset="72%" stopColor="#05141A" />
+                  <stop offset="100%" stopColor="#030A0E" />
+                </radialGradient>
+                <linearGradient id="qiblaNeedleGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#22D3EE" />
+                  <stop offset="55%" stopColor="#10B981" />
+                  <stop offset="100%" stopColor="#064E3B" />
+                </linearGradient>
+              </defs>
+
+              {/* Main Obsidian Disc */}
               <circle
-                cx="120"
-                cy="120"
-                r="108"
-                className="fill-[#FAF8F3] dark:fill-[#0A1812] stroke-[#D7DDD7] dark:stroke-[#244135]"
-                strokeWidth="2"
+                cx="160"
+                cy="160"
+                r="146"
+                fill="url(#qiblaDialBg)"
+                stroke={isFacingQibla ? '#34D399' : '#22D3EE'}
+                strokeOpacity={isFacingQibla ? '0.85' : '0.38'}
+                strokeWidth="2.5"
               />
               <circle
-                cx="120"
-                cy="120"
-                r="88"
+                cx="160"
+                cy="160"
+                r="118"
                 fill="none"
-                className="stroke-[#E4E8E3] dark:stroke-[#1B3228]"
-                strokeDasharray="3 5"
+                stroke="#22D3EE"
+                strokeOpacity="0.18"
+                strokeDasharray="4 6"
                 strokeWidth="1.5"
               />
+              <circle
+                cx="160"
+                cy="160"
+                r="76"
+                fill="none"
+                stroke="#10B981"
+                strokeOpacity="0.16"
+                strokeWidth="1"
+              />
 
-              {/* Rotate N/E/S/W ring opposite to device/manual heading so compass rose stays aligned to North */}
+              {/* Rotating Rose (N / E / S / W + Degree Ticks) */}
               <g
                 style={{
-                  transform: `rotate(${effectiveHeading !== null ? -effectiveHeading : 0}deg)`,
-                  transformOrigin: '120px 120px',
-                  transition: 'transform 140ms ease-out',
+                  transform: `rotate(${-activeHeading}deg)`,
+                  transformOrigin: '160px 160px',
+                  transition: 'transform 160ms ease-out',
                 }}
               >
-                <text x="120" y="28" textAnchor="middle" className="fill-[#0D4A38] dark:fill-emerald-300 text-[12px] font-bold">N</text>
-                <text x="214" y="124" textAnchor="middle" className="fill-[#60736B] dark:fill-[#869E93] text-[11px] font-medium">E</text>
-                <text x="120" y="220" textAnchor="middle" className="fill-[#60736B] dark:fill-[#869E93] text-[11px] font-medium">S</text>
-                <text x="26" y="124" textAnchor="middle" className="fill-[#60736B] dark:fill-[#869E93] text-[11px] font-medium">W</text>
+                {Array.from({ length: 36 }).map((_, idx) => {
+                  const deg = idx * 10;
+                  const major = deg % 90 === 0;
+                  const medium = deg % 30 === 0;
+                  const rOuter = 138;
+                  const rInner = major ? 123 : medium ? 129 : 133;
+                  const rad = ((deg - 90) * Math.PI) / 180;
+                  const x1 = 160 + rInner * Math.cos(rad);
+                  const y1 = 160 + rInner * Math.sin(rad);
+                  const x2 = 160 + rOuter * Math.cos(rad);
+                  const y2 = 160 + rOuter * Math.sin(rad);
+                  return (
+                    <line
+                      key={deg}
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke={deg === 0 ? '#F43F5E' : major ? '#22D3EE' : '#5EEAD4'}
+                      strokeOpacity={major ? 0.9 : 0.4}
+                      strokeWidth={major ? 2.5 : 1.2}
+                    />
+                  );
+                })}
+
+                <text
+                  x="160"
+                  y="44"
+                  textAnchor="middle"
+                  fill="#FDA4AF"
+                  fontSize="14"
+                  fontWeight="700"
+                >
+                  N
+                </text>
+                <text
+                  x="276"
+                  y="165"
+                  textAnchor="middle"
+                  fill="#A5F3FC"
+                  fontSize="13"
+                  fontWeight="600"
+                >
+                  E
+                </text>
+                <text
+                  x="160"
+                  y="286"
+                  textAnchor="middle"
+                  fill="#A5F3FC"
+                  fontSize="13"
+                  fontWeight="600"
+                >
+                  S
+                </text>
+                <text
+                  x="44"
+                  y="165"
+                  textAnchor="middle"
+                  fill="#A5F3FC"
+                  fontSize="13"
+                  fontWeight="600"
+                >
+                  W
+                </text>
               </g>
 
-              {/* Rotating Qibla Pointer */}
+              {/* Qibla Vector Arrow & Stylised Kaaba Marker */}
               <g
                 style={{
-                  transform: `rotate(${needleRotation}deg)`,
-                  transformOrigin: '120px 120px',
-                  transition: 'transform 140ms ease-out',
+                  transform: `rotate(${relativeAngle}deg)`,
+                  transformOrigin: '160px 160px',
+                  transition: 'transform 160ms ease-out',
                 }}
               >
+                {/* Glow Beam */}
                 <polygon
-                  points="120,34 130,120 120,108 110,120"
-                  className={
-                    isAligned
-                      ? 'fill-emerald-500'
-                      : 'fill-[#0D4A38] dark:fill-emerald-400'
-                  }
+                  points="160,30 172,155 160,145 148,155"
+                  fill="url(#qiblaNeedleGrad)"
+                  opacity="0.95"
                 />
-                <polygon
-                  points="120,200 127,120 120,130 113,120"
-                  className="fill-[#CBD5CE] dark:fill-[#264236]"
-                />
-                <circle
-                  cx="120"
-                  cy="120"
-                  r="8"
-                  className="fill-white dark:fill-[#0F2019] stroke-[#0D4A38] dark:stroke-emerald-400"
-                  strokeWidth="3"
-                />
+                {/* Tail Counterweight */}
+                <polygon points="160,248 166,166 154,166" fill="#1E4E56" opacity="0.7" />
+
+                {/* Stylised Kaaba Cube Beacon at Tip */}
+                <g transform="translate(148, 36)">
+                  <rect
+                    x="0"
+                    y="0"
+                    width="24"
+                    height="24"
+                    rx="4"
+                    fill="#090D10"
+                    stroke={isFacingQibla ? '#34D399' : '#22D3EE'}
+                    strokeWidth="2"
+                  />
+                  <rect x="0" y="6" width="24" height="3.5" fill="#FBBF24" />
+                </g>
               </g>
+
+              {/* Center Hub */}
+              <circle
+                cx="160"
+                cy="160"
+                r="14"
+                fill="#040B0E"
+                stroke={isFacingQibla ? '#34D399' : '#22D3EE'}
+                strokeWidth="3"
+              />
+              <circle
+                cx="160"
+                cy="160"
+                r="5"
+                fill={isFacingQibla ? '#34D399' : '#22D3EE'}
+              />
             </svg>
           </div>
 
-          <div className="space-y-2 max-w-md">
-            <p className="font-mono-num text-2xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-              {qiblaBearing}° {copy.fromNorth} ({bearingToCardinal(qiblaBearing)})
-            </p>
-
-            <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-              {manualFacingDeg !== null
-                ? isAligned
-                  ? `${copy.aligned} (manual facing ${manualFacingDeg}°)`
-                  : `Manual facing ${manualFacingDeg}° (${bearingToCardinal(manualFacingDeg)}) · Turn ${Math.round(((qiblaBearing - manualFacingDeg + 540) % 360) - 180)}°`
-                : sensorStatus === 'active'
-                  ? isAligned
-                    ? copy.aligned
-                    : `Live compass active · Heading ${Math.round(deviceHeading ?? 0)}°${sensorIsRelative ? ' (relative sensor)' : ''}`
-                  : sensorStatus === 'denied'
-                    ? 'Compass permission denied · Showing static True North chart (top = 0° North)'
-                    : sensorStatus === 'insecure'
-                      ? 'Live compass requires HTTPS · Showing static True North chart (top = 0° North)'
-                      : 'Sensor unavailable / desktop mode · Showing static True North chart (top = 0° North)'}
-            </p>
-
-            {(needsCalibration || sensorIsRelative) && manualFacingDeg === null && (
-              <p className="text-xs text-amber-700 dark:text-amber-300 flex items-center justify-center gap-1.5">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {sensorIsRelative
-                    ? 'This browser reported relative orientation instead of absolute magnetic north. Verify with the manual slider or a physical compass.'
-                    : 'Low magnetometer accuracy detected. Move your phone in a figure-8 motion away from metal cases or magnets.'}
-                </span>
-              </p>
-            )}
-
-            {sensorStatus === 'idle' && (
-              <button
-                type="button"
-                onClick={() => void handleEnableIOSCompass()}
-                className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 px-4 py-2 text-xs font-medium text-white cursor-pointer"
-              >
-                <Compass className="h-4 w-4" />
-                <span>{copy.enableBtn}</span>
-              </button>
-            )}
-          </div>
+          <p className="relative z-10 mt-4 text-xs text-center text-[#436468] dark:text-[#8FB4B8] max-w-sm">
+            {t.qibla.alignHint}
+          </p>
         </SurfaceCard>
 
-        {/* Kaaba Sanctuary Visual + Manual Fallback & Calibration Guidance */}
-        <div className="lg:col-span-5 flex flex-col gap-5">
-          <div className="relative h-48 rounded-2xl overflow-hidden border border-[#E4E8E3] dark:border-[#1D352B]">
-            <ResilientImage
-              src={QIBLA_IMAGE}
-              alt="Sacred Mosque courtyard and Kaaba at Makkah"
-              fallbackTitle="Masjid al-Haram · Makkah"
-              className="h-full w-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent flex items-end p-5">
-              <div className="text-white">
-                <p className="text-xs text-emerald-200">21.4225° N, 39.8262° E</p>
-                <p className="font-display text-lg font-semibold">
-                  Masjid al-Haram, Makkah
+        {/* Precision Metrics + Sensor Control + Manual Fallback */}
+        <div className="lg:col-span-5 space-y-4">
+          <SurfaceCard className="p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-cyan-300">
+                  {t.qibla.bearingFromNorth}
+                </p>
+                <div className="mt-1 flex items-baseline gap-2.5">
+                  <span className="font-mono-num text-4xl font-bold text-[#071A1E] dark:text-white">
+                    {qiblaBearing}°
+                  </span>
+                  <span className="text-sm font-semibold text-teal-700 dark:text-cyan-300">
+                    {bearingToCardinal(qiblaBearing)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="text-right">
+                <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">Makkah Distance</p>
+                <p className="font-mono-num text-lg font-semibold text-[#071A1E] dark:text-cyan-100 mt-0.5">
+                  {distanceKm.toLocaleString()} km
                 </p>
               </div>
             </div>
-          </div>
 
-          <SurfaceCard className="p-5 flex-1 space-y-4">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-              <Info className="h-4 w-4 text-[#0D4A38] dark:text-emerald-400 shrink-0" />
-              <span>{copy.fallbackHeading}</span>
+            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-cyan-900/10 dark:border-cyan-400/15 text-xs">
+              <div className="rounded-xl border border-cyan-900/10 dark:border-cyan-400/15 bg-[#F4FAF8] dark:bg-[#051218] p-3">
+                <p className="text-[#436468] dark:text-[#8FB4B8]">Current Heading</p>
+                <p className="font-mono-num text-base font-bold text-[#071A1E] dark:text-cyan-100 mt-0.5">
+                  {activeHeading}° ({bearingToCardinal(activeHeading)})
+                </p>
+              </div>
+              <div className="rounded-xl border border-cyan-900/10 dark:border-cyan-400/15 bg-[#F4FAF8] dark:bg-[#051218] p-3">
+                <p className="text-[#436468] dark:text-[#8FB4B8]">Sensor Status</p>
+                <p className="text-sm font-semibold text-teal-700 dark:text-emerald-300 mt-0.5">
+                  {sensorStatus === 'active'
+                    ? t.qibla.liveCompassActive
+                    : sensorStatus === 'denied'
+                      ? 'Permission Denied'
+                      : sensorStatus === 'unsupported'
+                        ? 'Manual Fallback'
+                        : 'Ready'}
+                </p>
+              </div>
             </div>
 
-            {/* Manual North-Alignment Fallback Control */}
-            <div className="space-y-2 p-3.5 rounded-xl bg-[#FAF8F3] dark:bg-[#0A1812] border border-[#E4E8E3] dark:border-[#1D352B]">
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="manual-qibla-heading"
-                  className="text-xs font-medium text-[#0D261E] dark:text-[#ECF3EF]"
-                >
-                  {copy.manualSliderLabel}
-                </label>
-                <span className="font-mono-num text-xs font-semibold text-[#0D4A38] dark:text-emerald-300">
-                  {manualFacingDeg !== null
-                    ? `${manualFacingDeg}° (${bearingToCardinal(manualFacingDeg)})`
-                    : 'Auto / North (0°)'}
-                </span>
-              </div>
-              <input
-                id="manual-qibla-heading"
-                type="range"
-                min={0}
-                max={359}
-                value={manualFacingDeg ?? 0}
-                onChange={(e) => setManualFacingDeg(Number(e.target.value))}
-                className="w-full accent-[#0D4A38] dark:accent-emerald-400 cursor-pointer"
-              />
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[#5F736B] dark:text-[#869E93]">
-                <button
-                  type="button"
-                  onClick={() => setManualFacingDeg(0)}
-                  className="hover:underline cursor-pointer"
-                >
-                  {copy.resetNorth}
-                </button>
-                {manualFacingDeg !== null && (
-                  <button
-                    type="button"
-                    onClick={() => setManualFacingDeg(null)}
-                    className="inline-flex items-center gap-1 text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    <span>Use sensor / reset</span>
-                  </button>
+            <button
+              type="button"
+              onClick={() => void requestCompassPermission()}
+              className="noor-btn-3d w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white cursor-pointer"
+            >
+              <Compass className="h-4 w-4" />
+              <span>{t.qibla.enableCompass}</span>
+            </button>
+
+            {compassAccuracy !== null && (
+              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+                Estimated sensor accuracy: ±{compassAccuracy}°
+              </p>
+            )}
+          </SurfaceCard>
+
+          <SurfaceCard className="p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#071A1E] dark:text-cyan-50">
+                {t.qibla.manualDialLabel}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setCompassHeading(null);
+                  setManualFacing(0);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 dark:text-cyan-300 hover:underline cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>0° North</span>
+              </button>
+            </div>
+
+            <input
+              type="range"
+              min={0}
+              max={359}
+              value={compassHeading ?? manualFacing}
+              onChange={(e) => {
+                setCompassHeading(null);
+                setManualFacing(Number(e.target.value));
+              }}
+              className="w-full accent-cyan-500 cursor-pointer"
+            />
+
+            <div className="flex items-start gap-2 rounded-xl border border-cyan-900/10 dark:border-cyan-400/15 bg-[#F4FAF8] dark:bg-[#051218] p-3 text-xs text-[#436468] dark:text-[#8FB4B8]">
+              <Info className="h-4 w-4 text-cyan-500 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p>{t.qibla.recalibrateHint}.</p>
+                {!isHttpsOrLocalhost && (
+                  <p className="text-amber-600 dark:text-amber-300">
+                    Live orientation sensors require HTTPS on mobile browsers.
+                  </p>
                 )}
               </div>
             </div>
-
-            <ul className="space-y-2 text-xs leading-relaxed text-[#4F635B] dark:text-[#9CB3A8]">
-              <li>
-                1. Hold your device flat and move it in a figure-8 motion if the compass drifts. Magnetic phone cases, desks, and speakers can distort readings.
-              </li>
-              <li>
-                2. On desktop or without a magnetometer, align True North (using a map, street grid, or sun direction) and use the manual slider above to see the Qibla needle relative to your facing angle.
-              </li>
-              <li>
-                3. Calculated bearing: <span className="font-mono-num font-semibold">{qiblaBearing}° {bearingToCardinal(qiblaBearing)}</span> clockwise from True North.
-              </li>
-            </ul>
           </SurfaceCard>
         </div>
       </div>
     </div>
   );
 }
-

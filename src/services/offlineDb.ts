@@ -1,0 +1,339 @@
+import type {
+  AuthUser,
+  SurahDetail,
+  TasbihSessionRecord,
+  UserAccountSnapshot,
+} from '../types/noor';
+
+const DB_NAME = 'noor-ai-offline-v1';
+const DB_VERSION = 1;
+const STORE_KV = 'kv';
+const STORE_SURAHS = 'surahs';
+const STORE_TASBIH_SESSIONS = 'tasbih_sessions';
+
+const LS_PREFIX = 'noor_offline_fallback:';
+const memoryFallback = new Map<string, unknown>();
+
+export interface StoredAuthSession {
+  token: string;
+  user: AuthUser;
+  savedAt: string;
+}
+
+export interface StoredLocalStateEnvelope {
+  snapshot: UserAccountSnapshot;
+  updatedAt: string;
+  dirtySync?: boolean;
+}
+
+function openDb(): Promise<IDBDatabase | null> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = window.indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_KV)) {
+          db.createObjectStore(STORE_KV);
+        }
+        if (!db.objectStoreNames.contains(STORE_SURAHS)) {
+          db.createObjectStore(STORE_SURAHS, { keyPath: 'meta.number' });
+        }
+        if (!db.objectStoreNames.contains(STORE_TASBIH_SESSIONS)) {
+          db.createObjectStore(STORE_TASBIH_SESSIONS, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function lsGet<T>(key: string): T | null {
+  memoryFallback.has(key);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(`${LS_PREFIX}${key}`);
+      if (raw) return JSON.parse(raw) as T;
+    }
+  } catch {
+    // ignore storage restriction
+  }
+  return (memoryFallback.get(key) as T | undefined) ?? null;
+}
+
+function lsSet<T>(key: string, value: T): void {
+  memoryFallback.set(key, value);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(`${LS_PREFIX}${key}`, JSON.stringify(value));
+    }
+  } catch {
+    // quota exceeded or disabled
+  }
+}
+
+function lsDelete(key: string): void {
+  memoryFallback.delete(key);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(`${LS_PREFIX}${key}`);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+async function kvGet<T>(key: string): Promise<T | null> {
+  const db = await openDb();
+  if (!db) return lsGet<T>(key);
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, 'readonly');
+      const store = tx.objectStore(STORE_KV);
+      const req = store.get(key);
+      req.onsuccess = () => {
+        db.close();
+        if (req.result !== undefined) {
+          resolve(req.result as T);
+        } else {
+          resolve(lsGet<T>(key));
+        }
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(lsGet<T>(key));
+      };
+    } catch {
+      db.close();
+      resolve(lsGet<T>(key));
+    }
+  });
+}
+
+async function kvSet<T>(key: string, value: T): Promise<void> {
+  lsSet(key, value);
+  const db = await openDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, 'readwrite');
+      tx.objectStore(STORE_KV).put(value, key);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+async function kvDelete(key: string): Promise<void> {
+  lsDelete(key);
+  const db = await openDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, 'readwrite');
+      tx.objectStore(STORE_KV).delete(key);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+export const offlineDb = {
+  // Guest local state (persists independently across reloads & logouts)
+  getGuestSnapshot(): Promise<StoredLocalStateEnvelope | null> {
+    return kvGet<StoredLocalStateEnvelope>('guest_state_v1');
+  },
+  saveGuestSnapshot(envelope: StoredLocalStateEnvelope): Promise<void> {
+    return kvSet('guest_state_v1', envelope);
+  },
+
+  // Account-specific offline cache
+  getAccountSnapshot(userId: string): Promise<StoredLocalStateEnvelope | null> {
+    return kvGet<StoredLocalStateEnvelope>(`account_state_v1:${userId}`);
+  },
+  saveAccountSnapshot(userId: string, envelope: StoredLocalStateEnvelope): Promise<void> {
+    return kvSet(`account_state_v1:${userId}`, envelope);
+  },
+
+  // Auth session cache so signed-in offline sessions remember the active account cleanly
+  getAuthSession(): Promise<StoredAuthSession | null> {
+    return kvGet<StoredAuthSession>('auth_session_v1');
+  },
+  saveAuthSession(session: StoredAuthSession): Promise<void> {
+    return kvSet('auth_session_v1', session);
+  },
+  clearAuthSession(): Promise<void> {
+    return kvDelete('auth_session_v1');
+  },
+
+  // Surah store
+  async getCachedSurah(surahNumber: number): Promise<SurahDetail | null> {
+    const db = await openDb();
+    if (!db) {
+      return lsGet<SurahDetail>(`surah:${surahNumber}`);
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_SURAHS, 'readonly');
+        const req = tx.objectStore(STORE_SURAHS).get(surahNumber);
+        req.onsuccess = () => {
+          db.close();
+          resolve((req.result as SurahDetail | undefined) ?? lsGet<SurahDetail>(`surah:${surahNumber}`));
+        };
+        req.onerror = () => {
+          db.close();
+          resolve(lsGet<SurahDetail>(`surah:${surahNumber}`));
+        };
+      } catch {
+        db.close();
+        resolve(lsGet<SurahDetail>(`surah:${surahNumber}`));
+      }
+    });
+  },
+
+  async saveCachedSurah(detail: SurahDetail): Promise<void> {
+    const db = await openDb();
+    if (!db) {
+      lsSet(`surah:${detail.meta.number}`, detail);
+      return;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_SURAHS, 'readwrite');
+        tx.objectStore(STORE_SURAHS).put(detail);
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve();
+        };
+      } catch {
+        db.close();
+        resolve();
+      }
+    });
+  },
+
+  async getAllCachedSurahs(): Promise<SurahDetail[]> {
+    const db = await openDb();
+    if (!db) return [];
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_SURAHS, 'readonly');
+        const req = tx.objectStore(STORE_SURAHS).getAll();
+        req.onsuccess = () => {
+          db.close();
+          resolve(Array.isArray(req.result) ? (req.result as SurahDetail[]) : []);
+        };
+        req.onerror = () => {
+          db.close();
+          resolve([]);
+        };
+      } catch {
+        db.close();
+        resolve([]);
+      }
+    });
+  },
+
+  async removeCachedSurah(surahNumber: number): Promise<void> {
+    lsDelete(`surah:${surahNumber}`);
+    const db = await openDb();
+    if (!db) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_SURAHS, 'readwrite');
+        tx.objectStore(STORE_SURAHS).delete(surahNumber);
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve();
+        };
+      } catch {
+        db.close();
+        resolve();
+      }
+    });
+  },
+
+  // Tasbih sessions store
+  async getTasbihSessions(): Promise<TasbihSessionRecord[]> {
+    const db = await openDb();
+    if (!db) {
+      return lsGet<TasbihSessionRecord[]>('tasbih_sessions_list') ?? [];
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_TASBIH_SESSIONS, 'readonly');
+        const req = tx.objectStore(STORE_TASBIH_SESSIONS).getAll();
+        req.onsuccess = () => {
+          db.close();
+          const list = Array.isArray(req.result) ? (req.result as TasbihSessionRecord[]) : [];
+          resolve(list.sort((a, b) => b.completedAt.localeCompare(a.completedAt)).slice(0, 60));
+        };
+        req.onerror = () => {
+          db.close();
+          resolve([]);
+        };
+      } catch {
+        db.close();
+        resolve([]);
+      }
+    });
+  },
+
+  async saveTasbihSession(record: TasbihSessionRecord): Promise<TasbihSessionRecord[]> {
+    const db = await openDb();
+    if (!db) {
+      const current = lsGet<TasbihSessionRecord[]>('tasbih_sessions_list') ?? [];
+      const next = [record, ...current].slice(0, 60);
+      lsSet('tasbih_sessions_list', next);
+      return next;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_TASBIH_SESSIONS, 'readwrite');
+        tx.objectStore(STORE_TASBIH_SESSIONS).put(record);
+        tx.oncomplete = async () => {
+          db.close();
+          resolve(await offlineDb.getTasbihSessions());
+        };
+        tx.onerror = async () => {
+          db.close();
+          resolve(await offlineDb.getTasbihSessions());
+        };
+      } catch {
+        db.close();
+        resolve([record]);
+      }
+    });
+  },
+};

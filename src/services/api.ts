@@ -2,6 +2,9 @@ import type {
   AIChatMessage,
   AIConversation,
   AppLanguage,
+  AuthConfigResponse,
+  AuthMergeStrategy,
+  AuthUser,
   BookmarkItem,
   CalculationMethodId,
   DuaCategory,
@@ -22,6 +25,7 @@ import type {
   SurahDetail,
   SurahMeta,
   TasbihItem,
+  UserAccountSnapshot,
   UserLocation,
   UserPreferences,
 } from '../types/noor';
@@ -52,23 +56,64 @@ export interface HydratedState {
   learningProgress: LearningProgressState;
 }
 
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: {
+let authTokenMemory: string | null = null;
+
+export function setApiAuthToken(token: string | null): void {
+  authTokenMemory = token;
+}
+
+export function getApiAuthToken(): string | null {
+  return authTokenMemory;
+}
+
+async function requestJson<T>(
+  url: string,
+  init?: RequestInit & { timeoutMs?: number }
+): Promise<T> {
+  const timeoutMs = init?.timeoutMs ?? 15_000;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-    ...init,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
+      ...((init?.headers as Record<string, string> | undefined) ?? {}),
+    };
+    if (authTokenMemory && !headers.Authorization) {
+      headers.Authorization = `Bearer ${authTokenMemory}`;
+    }
+
+    const res = await fetch(url, {
+      ...init,
+      headers,
+      credentials: 'include',
+      signal: init?.signal ?? controller.signal,
+    });
+
+    const contentType = res.headers.get('content-type') || '';
+    const isJson = contentType.includes('application/json');
+    const data = isJson ? await res.json().catch(() => ({})) : {};
+
+    if (!res.ok) {
+      const errMsg =
+        typeof (data as { error?: unknown })?.error === 'string'
+          ? (data as { error: string }).error
+          : `Request failed (${res.status})`;
+      throw new Error(errMsg);
+    }
+    return data as T;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Network request timed out. Please check your connection and retry.');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
   }
-  return data as T;
 }
 
 export const api = {
-  getState: () => requestJson<HydratedState>('/api/state'),
+  getState: () => requestJson<HydratedState>('/api/state', { timeoutMs: 8000 }),
 
   savePreferences: (prefs: UserPreferences) =>
     requestJson<UserPreferences>('/api/preferences', {
@@ -154,6 +199,11 @@ export const api = {
 
   getSurahs: () => requestJson<SurahMeta[]>('/api/quran/surahs'),
 
+  getOfflineCoreSurahs: () =>
+    requestJson<{ surahs: SurahDetail[] }>('/api/quran/offline-core', {
+      timeoutMs: 8000,
+    }),
+
   getSurahDetail: (surahNumber: number) =>
     requestJson<SurahDetail>(`/api/quran/surah/${surahNumber}`),
 
@@ -208,6 +258,7 @@ export const api = {
     }>('/api/ai/ask', {
       method: 'POST',
       body: JSON.stringify(params),
+      timeoutMs: 30_000,
     }),
 
   clearAIHistory: (conversationId: string) =>
@@ -226,6 +277,7 @@ export const api = {
     requestJson<{ questions: QuizQuestion[] }>('/api/ai/quiz', {
       method: 'POST',
       body: JSON.stringify(params),
+      timeoutMs: 30_000,
     }),
 
   saveQuizAttempt: (attempt: QuizAttempt) =>
@@ -239,4 +291,64 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(progress),
     }),
+
+  // Optional Accounts & Isolated Cloud Data Sync
+  auth: {
+    getConfig: () => requestJson<AuthConfigResponse>('/api/auth/config', { timeoutMs: 6000 }),
+    me: () =>
+      requestJson<{ authenticated: boolean; user: AuthUser | null }>('/api/auth/me', {
+        timeoutMs: 6000,
+      }),
+    register: (params: { email: string; name: string; password: string }) =>
+      requestJson<{ user: AuthUser; token: string }>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }),
+    login: (params: { email: string; password: string }) =>
+      requestJson<{ user: AuthUser; token: string }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }),
+    logout: () =>
+      requestJson<{ ok: boolean }>('/api/auth/logout', {
+        method: 'POST',
+      }),
+    changePassword: (params: { currentPassword?: string; newPassword: string }) =>
+      requestJson<{ ok: boolean }>('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }),
+    requestPasswordReset: (email: string) =>
+      requestJson<{ ok?: boolean; error?: string }>('/api/auth/password-reset/request', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }),
+    getGoogleUrl: () => requestJson<{ url: string }>('/api/auth/google/url'),
+  },
+
+  account: {
+    getData: () =>
+      requestJson<{
+        hasCloudData: boolean;
+        snapshot: UserAccountSnapshot | null;
+        updatedAt: string | null;
+      }>('/api/account/data'),
+    saveData: (snapshot: UserAccountSnapshot) =>
+      requestJson<{ snapshot: UserAccountSnapshot; updatedAt: string }>('/api/account/data', {
+        method: 'PUT',
+        body: JSON.stringify({ snapshot }),
+      }),
+    mergeGuestData: (params: {
+      guestSnapshot: UserAccountSnapshot;
+      strategy: AuthMergeStrategy;
+    }) =>
+      requestJson<{
+        snapshot: UserAccountSnapshot;
+        updatedAt: string;
+        hadExistingCloudData: boolean;
+      }>('/api/account/merge', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }),
+  },
 };

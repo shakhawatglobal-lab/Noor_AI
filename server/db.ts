@@ -16,6 +16,7 @@ import {
 import type {
   AIChatMessage,
   AIConversation,
+  AuthUser,
   BookmarkItem,
   FavoriteItem,
   LearningProgressState,
@@ -23,6 +24,7 @@ import type {
   QuizAttempt,
   ReadingProgress,
   TasbihItem,
+  UserAccountSnapshot,
   UserPreferences,
 } from '../src/types/noor.ts';
 
@@ -31,13 +33,75 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-const DB_PATH = path.join(DATA_DIR, 'noor.db');
+export const DB_PATH = path.join(DATA_DIR, 'noor.db');
 const db = new DatabaseSync(DB_PATH);
+let dbClosed = false;
 
 db.exec(`
   PRAGMA journal_mode = WAL;
+  PRAGMA synchronous = FULL;
   PRAGMA busy_timeout = 5000;
+  PRAGMA wal_autocheckpoint = 100;
+  PRAGMA foreign_keys = ON;
+`);
 
+function runInTransaction<T>(fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // preserve original error
+    }
+    throw err;
+  }
+}
+
+export function checkDatabaseIntegrity(): { ok: boolean; details: string[] } {
+  try {
+    const rows = db.prepare('PRAGMA quick_check').all() as Array<{ quick_check?: string }>;
+    const details = rows
+      .map((r) => String(r.quick_check ?? '').trim())
+      .filter(Boolean);
+    const ok = details.length === 1 && details[0].toLowerCase() === 'ok';
+    return { ok, details };
+  } catch (err) {
+    return {
+      ok: false,
+      details: [err instanceof Error ? err.message : 'SQLite quick_check failed'],
+    };
+  }
+}
+
+export function checkpointDatabase(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): void {
+  if (dbClosed) return;
+  try {
+    db.exec(`PRAGMA wal_checkpoint(${mode});`);
+  } catch (err) {
+    console.error(`[SQLite] wal_checkpoint(${mode}) warning:`, err);
+  }
+}
+
+export function closeDatabase(): void {
+  if (dbClosed) return;
+  dbClosed = true;
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+  } catch (err) {
+    console.error('[SQLite] Shutdown wal_checkpoint(TRUNCATE) warning:', err);
+  }
+  try {
+    db.close();
+  } catch (err) {
+    console.error('[SQLite] Close warning:', err);
+  }
+}
+
+db.exec(`
   CREATE TABLE IF NOT EXISTS user_preferences (
     id TEXT PRIMARY KEY,
     payload TEXT NOT NULL,
@@ -111,6 +175,32 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS learning_progress (
     id TEXT PRIMARY KEY,
     payload TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    password_hash TEXT,
+    password_salt TEXT,
+    auth_provider TEXT NOT NULL DEFAULT 'email',
+    google_sub TEXT UNIQUE,
+    avatar_url TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS user_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS user_data (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    payload_json TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
 `);
@@ -351,25 +441,29 @@ export function getTasbihItems(): TasbihItem[] {
 
 export function saveTasbihItems(items: TasbihItem[]): TasbihItem[] {
   const now = new Date().toISOString();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    db.exec('DELETE FROM tasbih_items');
-    const stmt = db.prepare(
-      'INSERT INTO tasbih_items (id, payload, updated_at, sort_order) VALUES (?, ?, ?, ?)'
+  return runInTransaction(() => {
+    const upsertStmt = db.prepare(
+      `INSERT INTO tasbih_items (id, payload, updated_at, sort_order) VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at, sort_order = excluded.sort_order`
     );
+    const seenIds = new Set<string>();
     items.forEach((item, idx) => {
-      stmt.run(item.id, JSON.stringify(item), now, idx);
+      if (seenIds.has(item.id)) {
+        throw new Error(`Duplicate tasbih item id: ${item.id}`);
+      }
+      seenIds.add(item.id);
+      upsertStmt.run(item.id, JSON.stringify(item), now, idx);
     });
-    db.exec('COMMIT');
-    return items;
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      // ignore rollback error
+    if (items.length === 0) {
+      db.exec('DELETE FROM tasbih_items');
+    } else {
+      const placeholders = items.map(() => '?').join(', ');
+      db.prepare(`DELETE FROM tasbih_items WHERE id NOT IN (${placeholders})`).run(
+        ...items.map((item) => item.id)
+      );
     }
-    throw err;
-  }
+    return items;
+  });
 }
 
 export function listConversations(): AIConversation[] {
@@ -433,20 +527,11 @@ export function updateConversationTitleIfDefault(conversationId: string, questio
 }
 
 export function deleteConversation(conversationId: string): AIConversation[] {
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  return runInTransaction(() => {
     db.prepare('DELETE FROM chat_messages WHERE conversation_id = ?').run(conversationId);
     db.prepare('DELETE FROM chat_conversations WHERE id = ?').run(conversationId);
-    db.exec('COMMIT');
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      // ignore rollback error
-    }
-    throw err;
-  }
-  return listConversations();
+    return listConversations();
+  });
 }
 
 export function getChatMessages(conversationId = 'conv-default'): AIChatMessage[] {
@@ -471,8 +556,7 @@ export function appendChatMessages(
   conversationId = 'conv-default'
 ): AIChatMessage[] {
   ensureConversation(conversationId);
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  return runInTransaction(() => {
     const stmt = db.prepare(
       `INSERT INTO chat_messages (id, conversation_id, payload, created_at) VALUES (?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET payload = excluded.payload`
@@ -480,16 +564,8 @@ export function appendChatMessages(
     for (const msg of messages) {
       stmt.run(msg.id, conversationId, JSON.stringify({ ...msg, conversationId }), msg.createdAt);
     }
-    db.exec('COMMIT');
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      // ignore rollback error
-    }
-    throw err;
-  }
-  return getChatMessages(conversationId);
+    return getChatMessages(conversationId);
+  });
 }
 
 export function clearChatMessages(conversationId = 'conv-default'): AIChatMessage[] {
@@ -569,3 +645,320 @@ export function saveLearningProgress(
   ).run('default', JSON.stringify(normalized), normalized.updatedAt);
   return normalized;
 }
+
+export interface StoredUserRow {
+  id: string;
+  email: string;
+  name: string;
+  passwordHash: string | null;
+  passwordSalt: string | null;
+  authProvider: 'email' | 'google';
+  googleSub: string | null;
+  avatarUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function mapUserRow(row: {
+  id: string;
+  email: string;
+  name: string;
+  password_hash: string | null;
+  password_salt: string | null;
+  auth_provider: string;
+  google_sub: string | null;
+  avatar_url: string | null;
+  created_at: string;
+  updated_at: string;
+}): StoredUserRow {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    passwordHash: row.password_hash,
+    passwordSalt: row.password_salt,
+    authProvider: row.auth_provider === 'google' ? 'google' : 'email',
+    googleSub: row.google_sub,
+    avatarUrl: row.avatar_url,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function toPublicAuthUser(row: StoredUserRow): AuthUser {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    authProvider: row.authProvider,
+    avatarUrl: row.avatarUrl ?? undefined,
+    hasPassword: Boolean(row.passwordHash && row.passwordSalt),
+    createdAt: row.createdAt,
+  };
+}
+
+export function getUserByEmail(email: string): StoredUserRow | null {
+  const row = db
+    .prepare(
+      `SELECT id, email, name, password_hash, password_salt, auth_provider, google_sub, avatar_url, created_at, updated_at
+       FROM users WHERE email = ?`
+    )
+    .get(email.toLowerCase().trim()) as
+    | {
+        id: string;
+        email: string;
+        name: string;
+        password_hash: string | null;
+        password_salt: string | null;
+        auth_provider: string;
+        google_sub: string | null;
+        avatar_url: string | null;
+        created_at: string;
+        updated_at: string;
+      }
+    | undefined;
+  return row ? mapUserRow(row) : null;
+}
+
+export function getUserById(id: string): StoredUserRow | null {
+  const row = db
+    .prepare(
+      `SELECT id, email, name, password_hash, password_salt, auth_provider, google_sub, avatar_url, created_at, updated_at
+       FROM users WHERE id = ?`
+    )
+    .get(id) as
+    | {
+        id: string;
+        email: string;
+        name: string;
+        password_hash: string | null;
+        password_salt: string | null;
+        auth_provider: string;
+        google_sub: string | null;
+        avatar_url: string | null;
+        created_at: string;
+        updated_at: string;
+      }
+    | undefined;
+  return row ? mapUserRow(row) : null;
+}
+
+export function createEmailUser(params: {
+  id: string;
+  email: string;
+  name: string;
+  passwordHash: string;
+  passwordSalt: string;
+}): AuthUser {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO users (id, email, name, password_hash, password_salt, auth_provider, google_sub, avatar_url, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'email', NULL, NULL, ?, ?)`
+  ).run(
+    params.id,
+    params.email.toLowerCase().trim(),
+    params.name.trim(),
+    params.passwordHash,
+    params.passwordSalt,
+    now,
+    now
+  );
+  const created = getUserById(params.id);
+  if (!created) {
+    throw new Error('Failed to create user account.');
+  }
+  return toPublicAuthUser(created);
+}
+
+export function upsertGoogleUser(params: {
+  id: string;
+  email: string;
+  name: string;
+  googleSub: string;
+  avatarUrl?: string;
+}): AuthUser {
+  const now = new Date().toISOString();
+  const normalizedEmail = params.email.toLowerCase().trim();
+
+  const existingBySub = db
+    .prepare('SELECT id FROM users WHERE google_sub = ?')
+    .get(params.googleSub) as { id: string } | undefined;
+
+  if (existingBySub) {
+    db.prepare(
+      `UPDATE users SET email = ?, name = ?, avatar_url = ?, updated_at = ? WHERE id = ?`
+    ).run(normalizedEmail, params.name.trim(), params.avatarUrl ?? null, now, existingBySub.id);
+    const updated = getUserById(existingBySub.id)!;
+    return toPublicAuthUser(updated);
+  }
+
+  const existingByEmail = getUserByEmail(normalizedEmail);
+  if (existingByEmail) {
+    db.prepare(
+      `UPDATE users SET google_sub = ?, avatar_url = COALESCE(?, avatar_url), name = ?, updated_at = ? WHERE id = ?`
+    ).run(params.googleSub, params.avatarUrl ?? null, params.name.trim(), now, existingByEmail.id);
+    const updated = getUserById(existingByEmail.id)!;
+    return toPublicAuthUser(updated);
+  }
+
+  db.prepare(
+    `INSERT INTO users (id, email, name, password_hash, password_salt, auth_provider, google_sub, avatar_url, created_at, updated_at)
+     VALUES (?, ?, ?, NULL, NULL, 'google', ?, ?, ?, ?)`
+  ).run(
+    params.id,
+    normalizedEmail,
+    params.name.trim(),
+    params.googleSub,
+    params.avatarUrl ?? null,
+    now,
+    now
+  );
+  return toPublicAuthUser(getUserById(params.id)!);
+}
+
+export function updateUserPassword(
+  userId: string,
+  passwordHash: string,
+  passwordSalt: string
+): void {
+  db.prepare(
+    `UPDATE users SET password_hash = ?, password_salt = ?, updated_at = ? WHERE id = ?`
+  ).run(passwordHash, passwordSalt, new Date().toISOString(), userId);
+}
+
+export function createUserSession(
+  userId: string,
+  tokenHash: string,
+  ttlDays = 30
+): string {
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + ttlDays * 24 * 60 * 60 * 1000).toISOString();
+  db.prepare(
+    `INSERT INTO user_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(token_hash) DO UPDATE SET user_id = excluded.user_id, expires_at = excluded.expires_at`
+  ).run(tokenHash, userId, now.toISOString(), expiresAt);
+  return expiresAt;
+}
+
+export function getUserBySessionTokenHash(tokenHash: string): AuthUser | null {
+  const row = db
+    .prepare(
+      `SELECT u.id, u.email, u.name, u.password_hash, u.password_salt, u.auth_provider, u.google_sub, u.avatar_url, u.created_at, u.updated_at, s.expires_at
+       FROM user_sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ?`
+    )
+    .get(tokenHash) as
+    | {
+        id: string;
+        email: string;
+        name: string;
+        password_hash: string | null;
+        password_salt: string | null;
+        auth_provider: string;
+        google_sub: string | null;
+        avatar_url: string | null;
+        created_at: string;
+        updated_at: string;
+        expires_at: string;
+      }
+    | undefined;
+
+  if (!row) return null;
+  if (Date.parse(row.expires_at) <= Date.now()) {
+    db.prepare('DELETE FROM user_sessions WHERE token_hash = ?').run(tokenHash);
+    return null;
+  }
+  return toPublicAuthUser(mapUserRow(row));
+}
+
+export function deleteUserSession(tokenHash: string): void {
+  db.prepare('DELETE FROM user_sessions WHERE token_hash = ?').run(tokenHash);
+}
+
+export function getUserDataSnapshot(userId: string): {
+  snapshot: UserAccountSnapshot;
+  updatedAt: string;
+} | null {
+  const row = db
+    .prepare('SELECT payload_json, updated_at FROM user_data WHERE user_id = ?')
+    .get(userId) as { payload_json: string; updated_at: string } | undefined;
+  if (!row) return null;
+  try {
+    const parsed = JSON.parse(row.payload_json) as UserAccountSnapshot;
+    const notifications = {
+      ...DEFAULT_PREFERENCES.notifications,
+      ...(parsed.preferences?.notifications ?? {}),
+    };
+    const snapshot: UserAccountSnapshot = {
+      preferences: {
+        ...DEFAULT_PREFERENCES,
+        ...(parsed.preferences ?? {}),
+        location: {
+          ...DEFAULT_PREFERENCES.location,
+          ...(parsed.preferences?.location ?? {}),
+        },
+        notifications,
+        adhanSettings: normalizeAdhanSettings(
+          parsed.preferences?.adhanSettings,
+          notifications
+        ),
+      },
+      bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
+      favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
+      readingProgress: parsed.readingProgress ?? DEFAULT_PROGRESS,
+      prayerLogs: parsed.prayerLogs && typeof parsed.prayerLogs === 'object' ? parsed.prayerLogs : {},
+      tasbih: mergeWithVerifiedTasbihPresets(
+        Array.isArray(parsed.tasbih) ? parsed.tasbih : DEFAULT_TASBIH
+      ),
+      quizAttempts: Array.isArray(parsed.quizAttempts) ? parsed.quizAttempts : [],
+      learningProgress: normalizeLearningProgress(parsed.learningProgress),
+      conversations: Array.isArray(parsed.conversations) ? parsed.conversations : undefined,
+    };
+    return { snapshot, updatedAt: row.updated_at };
+  } catch {
+    return null;
+  }
+}
+
+export function saveUserDataSnapshot(
+  userId: string,
+  snapshot: UserAccountSnapshot
+): { snapshot: UserAccountSnapshot; updatedAt: string } {
+  const now = new Date().toISOString();
+  const normalized: UserAccountSnapshot = {
+    preferences: {
+      ...DEFAULT_PREFERENCES,
+      ...(snapshot.preferences ?? {}),
+      adhanSettings: normalizeAdhanSettings(
+        snapshot.preferences?.adhanSettings,
+        snapshot.preferences?.notifications
+      ),
+    },
+    bookmarks: Array.isArray(snapshot.bookmarks) ? snapshot.bookmarks.slice(0, 500) : [],
+    favorites: Array.isArray(snapshot.favorites) ? snapshot.favorites.slice(0, 500) : [],
+    readingProgress: snapshot.readingProgress ?? DEFAULT_PROGRESS,
+    prayerLogs:
+      snapshot.prayerLogs && typeof snapshot.prayerLogs === 'object'
+        ? snapshot.prayerLogs
+        : {},
+    tasbih: mergeWithVerifiedTasbihPresets(
+      Array.isArray(snapshot.tasbih) ? snapshot.tasbih : DEFAULT_TASBIH
+    ),
+    quizAttempts: Array.isArray(snapshot.quizAttempts)
+      ? snapshot.quizAttempts.slice(0, 150)
+      : [],
+    learningProgress: normalizeLearningProgress(snapshot.learningProgress),
+    conversations: Array.isArray(snapshot.conversations)
+      ? snapshot.conversations.slice(0, 40)
+      : undefined,
+  };
+
+  db.prepare(
+    `INSERT INTO user_data (user_id, payload_json, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`
+  ).run(userId, JSON.stringify(normalized), now);
+
+  return { snapshot: normalized, updatedAt: now };
+}
+

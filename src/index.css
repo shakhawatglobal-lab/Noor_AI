@@ -37,15 +37,111 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle Islamic 8-point star geometric pattern overlay */
+/* Futuristic Islamic Obsidian & Frost Surfaces */
+.noor-canvas {
+  background-color: #F4FAF8;
+  background-image:
+    radial-gradient(900px 420px at 15% -5%, rgba(6, 182, 212, 0.09), transparent 65%),
+    radial-gradient(700px 380px at 88% 4%, rgba(16, 185, 129, 0.08), transparent 60%);
+}
+
+.dark .noor-canvas {
+  background-color: #040B0E;
+  background-image:
+    radial-gradient(920px 460px at 14% -6%, rgba(34, 211, 238, 0.12), transparent 62%),
+    radial-gradient(760px 420px at 88% 2%, rgba(16, 185, 129, 0.11), transparent 58%);
+}
+
+.noor-card {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(15, 118, 110, 0.14);
+  border-radius: 1.25rem;
+  box-shadow:
+    0 12px 28px -18px rgba(8, 145, 178, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: border-color 180ms ease, box-shadow 200ms ease, transform 180ms ease;
+}
+
+.dark .noor-card {
+  background: linear-gradient(160deg, rgba(10, 29, 36, 0.86), rgba(6, 19, 24, 0.9));
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(34, 211, 238, 0.18);
+  box-shadow:
+    0 16px 38px -20px rgba(0, 0, 0, 0.85),
+    0 0 22px -12px rgba(34, 211, 238, 0.18),
+    inset 0 1px 0 rgba(165, 243, 252, 0.08);
+}
+
+.noor-card-interactive:hover {
+  border-color: rgba(8, 145, 178, 0.35);
+  box-shadow:
+    0 16px 34px -18px rgba(8, 145, 178, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.dark .noor-card-interactive:hover {
+  border-color: rgba(34, 211, 238, 0.42);
+  box-shadow:
+    0 20px 42px -18px rgba(0, 0, 0, 0.9),
+    0 0 28px -10px rgba(34, 211, 238, 0.26),
+    inset 0 1px 0 rgba(165, 243, 252, 0.14);
+}
+
+.noor-btn-3d {
+  background: linear-gradient(135deg, #0D9488 0%, #0891B2 100%);
+  box-shadow:
+    0 8px 20px -8px rgba(8, 145, 178, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 140ms ease, box-shadow 180ms ease, filter 160ms ease;
+}
+
+.noor-btn-3d:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    0 12px 24px -8px rgba(34, 211, 238, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.noor-btn-3d:active {
+  transform: translateY(1px) scale(0.985);
+}
+
+.dark .noor-btn-3d {
+  background: linear-gradient(135deg, #10B981 0%, #06B6D4 100%);
+  box-shadow:
+    0 10px 26px -8px rgba(34, 211, 238, 0.45),
+    inset 0 1px 0 rgba(236, 254, 255, 0.35);
+}
+
+.noor-glow-cyan {
+  box-shadow: 0 0 28px -8px rgba(34, 211, 238, 0.35);
+}
+
+.noor-glow-emerald {
+  box-shadow: 0 0 28px -8px rgba(16, 185, 129, 0.35);
+}
+
+/* Futuristic Islamic 8-point geometric lattice overlay */
 .islamic-lattice {
-  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%230D4A38' stroke-opacity='0.06' stroke-width='1'%3E%3Cpath d='M32 4 L39 25 L60 32 L39 39 L32 60 L25 39 L4 32 L25 25 Z'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%230891B2' stroke-opacity='0.075' stroke-width='1'%3E%3Cpath d='M32 4 L39 25 L60 32 L39 39 L32 60 L25 39 L4 32 L25 25 Z'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
   background-size: 64px 64px;
 }
 
 .dark .islamic-lattice {
-  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%2334D399' stroke-opacity='0.07' stroke-width='1'%3E%3Cpath d='M32 4 L39 25 L60 32 L39 39 L32 60 L25 39 L4 32 L25 25 Z'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%2322D3EE' stroke-opacity='0.09' stroke-width='1'%3E%3Cpath d='M32 4 L39 25 L60 32 L39 39 L32 60 L25 39 L4 32 L25 25 Z'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
   background-size: 64px 64px;
+}
+
+/* Global Islamic calligraphy & girih interlocking architectural lattice */
+.islamic-calligraphy-lattice {
+  background-image: url("data:image/svg+xml,%3Csvg width='140' height='140' viewBox='0 0 140 140' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%230D9488' stroke-opacity='0.065' stroke-width='0.9'%3E%3Ccircle cx='70' cy='70' r='54'/%3E%3Cpath d='M70 10 L84 56 L130 70 L84 84 L70 130 L56 84 L10 70 L56 56 Z'/%3E%3Crect x='30' y='30' width='80' height='80'/%3E%3Crect x='30' y='30' width='80' height='80' transform='rotate(45 70 70)'/%3E%3Cpath d='M0 70 Q35 45 70 70 T140 70'/%3E%3Cpath d='M70 0 Q45 35 70 70 T70 140'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 140px 140px;
+}
+
+.dark .islamic-calligraphy-lattice {
+  background-image: url("data:image/svg+xml,%3Csvg width='140' height='140' viewBox='0 0 140 140' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%2322D3EE' stroke-opacity='0.065' stroke-width='0.9'%3E%3Ccircle cx='70' cy='70' r='54'/%3E%3Cpath d='M70 10 L84 56 L130 70 L84 84 L70 130 L56 84 L10 70 L56 56 Z'/%3E%3Crect x='30' y='30' width='80' height='80'/%3E%3Crect x='30' y='30' width='80' height='80' transform='rotate(45 70 70)'/%3E%3Cpath d='M0 70 Q35 45 70 70 T140 70'/%3E%3Cpath d='M70 0 Q45 35 70 70 T70 140'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 140px 140px;
 }
 
 .pb-safe {
@@ -61,11 +157,98 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(13, 59, 46, 0.18);
+  background: rgba(8, 145, 178, 0.22);
   border-radius: 9999px;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(52, 211, 153, 0.2);
+  background: rgba(34, 211, 238, 0.24);
+}
+
+/* Splash Screen Sanctuary Animations */
+@keyframes noorAuraPulse {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.85;
+  }
+}
+
+@keyframes noorFloatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes noorLightRise {
+  0% {
+    transform: translateY(18px) scale(0.7);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(-48px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes noorPrayPosture {
+  0%, 100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  45% {
+    transform: translateY(4px) scaleY(0.96);
+  }
+}
+
+@keyframes noorSplashProgress {
+  0% {
+    transform: scaleX(0.06);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-noor-aura {
+  animation: noorAuraPulse 3.2s ease-in-out infinite;
+}
+
+.animate-noor-float {
+  animation: noorFloatSlow 3.6s ease-in-out infinite;
+}
+
+.animate-noor-pray {
+  transform-origin: center bottom;
+  animation: noorPrayPosture 2.8s ease-in-out infinite;
+}
+
+.animate-noor-light-1 {
+  animation: noorLightRise 2.9s ease-out infinite;
+}
+
+.animate-noor-light-2 {
+  animation: noorLightRise 3.4s ease-out 0.7s infinite;
+}
+
+.animate-noor-light-3 {
+  animation: noorLightRise 3.1s ease-out 1.4s infinite;
+}
+
+.animate-noor-progress {
+  transform-origin: left center;
+  animation: noorSplashProgress 2.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+[dir='rtl'] .animate-noor-progress {
+  transform-origin: right center;
 }
 
 @media (prefers-reduced-motion: reduce) {

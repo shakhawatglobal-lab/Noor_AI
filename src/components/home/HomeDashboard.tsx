@@ -14,15 +14,14 @@ import {
   Send,
   Sparkles,
   Sunrise,
+  WifiOff,
 } from 'lucide-react';
 import { getLocationDateKey, useNoor } from '../../context/NoorContext';
 import { VERIFIED_DUAS } from '../../data/duas';
 import { VERIFIED_HADITHS } from '../../data/hadiths';
 import { getHijriDate } from '../../data/islamicEvents';
-import { ResilientImage, SectionHeader, SurfaceCard } from '../ui/CommonUI';
-
-const HERO_IMAGE = '/src/assets/images/noor_courtyard_hero_1796078824626.jpg';
-const QURAN_IMAGE = '/src/assets/images/quran_study_desk_1796078825358.jpg';
+import { getTranslations } from '../../i18n/translations';
+import { SurfaceCard } from '../ui/CommonUI';
 
 const DAILY_VERSES = [
   {
@@ -70,15 +69,16 @@ export function HomeDashboard() {
     readingProgress,
     openSurah,
     openTool,
-    setActiveTab,
     askAiWithPrompt,
     prayerLogs,
     togglePrayerLogged,
-    bookmarks,
     toggleBookmark,
     isBookmarked,
-    learningProgress,
+    isOnline,
   } = useNoor();
+
+  const lang = preferences.language ?? 'en';
+  const t = getTranslations(lang);
 
   const [aiQuestion, setAiQuestion] = useState('');
   const [countdown, setCountdown] = useState('--:--:--');
@@ -95,7 +95,6 @@ export function HomeDashboard() {
     isha: false,
   };
 
-  // Live clock for midnight rollover & visibility return
   useEffect(() => {
     const syncClock = () => setNow(new Date());
     const onVis = () => {
@@ -111,62 +110,43 @@ export function HomeDashboard() {
     };
   }, []);
 
-  // Self-updating countdown with zero-transition refresh
   useEffect(() => {
     const targetIso = prayerTimes?.nextPrayer?.timeIso;
     if (!targetIso) {
       setCountdown('--:--:--');
       return;
     }
-    const update = () => {
-      const diffMs = new Date(targetIso).getTime() - Date.now();
-      setCountdown(formatCountdownMs(diffMs));
-      if (diffMs <= 0 && refreshedForIsoRef.current !== targetIso) {
-        refreshedForIsoRef.current = targetIso;
-        void refreshPrayerTimes();
+
+    const updateTimer = () => {
+      const targetMs = new Date(targetIso).getTime();
+      const diff = targetMs - Date.now();
+      if (diff <= 0) {
+        setCountdown('00:00:00');
+        if (refreshedForIsoRef.current !== targetIso) {
+          refreshedForIsoRef.current = targetIso;
+          void refreshPrayerTimes();
+        }
+        return;
       }
+      setCountdown(formatCountdownMs(diff));
     };
-    update();
-    const timer = setInterval(update, 1000);
-    return () => clearInterval(timer);
+
+    updateTimer();
+    const id = setInterval(updateTimer, 1000);
+    return () => clearInterval(id);
   }, [prayerTimes?.nextPrayer?.timeIso, refreshPrayerTimes]);
 
-  const activeTimezone = prayerTimes?.timezone ?? preferences.location.timezone;
-  const gregorianFormatted = useMemo(() => {
-    try {
-      return now.toLocaleDateString('en-US', {
-        timeZone: activeTimezone,
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-      });
-    } catch {
-      return now.toLocaleDateString('en-US', {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-      });
-    }
-  }, [now, activeTimezone]);
-
-  const hijri = useMemo(
-    () =>
-      getHijriDate(
-        now,
-        preferences.hijriAdjustment ?? 0,
-        activeTimezone
-      ),
-    [now, preferences.hijriAdjustment, activeTimezone]
+  const hijriToday = useMemo(
+    () => getHijriDate(now, preferences.hijriAdjustment ?? 0),
+    [now, preferences.hijriAdjustment]
   );
 
-  const dayIndex = Number(todayKey.slice(-2)) || now.getDate();
+  const dayIndex = Math.floor(now.getTime() / 86_400_000);
   const dailyVerse = DAILY_VERSES[dayIndex % DAILY_VERSES.length];
   const dailyHadith = VERIFIED_HADITHS[dayIndex % VERIFIED_HADITHS.length];
   const dailyDua = VERIFIED_DUAS[dayIndex % VERIFIED_DUAS.length];
 
-  const trackedCount = [
+  const completedCount = [
     todayLog.fajr,
     todayLog.dhuhr,
     todayLog.asr,
@@ -174,559 +154,420 @@ export function HomeDashboard() {
     todayLog.isha,
   ].filter(Boolean).length;
 
+  const verseBookmarkId = `ayah-${dailyVerse.surahNumber}-${dailyVerse.ayahNumber}`;
+  const verseBookmarked = isBookmarked(verseBookmarkId);
+
+  const nextPrayerName = prayerTimes?.nextPrayer
+    ? lang === 'bn'
+      ? prayerTimes.nextPrayer.nameBengali
+      : lang === 'ar'
+        ? prayerTimes.nextPrayer.nameArabic
+        : prayerTimes.nextPrayer.name
+    : '--';
+
   const handleQuickAiSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!aiQuestion.trim()) return;
-    askAiWithPrompt(aiQuestion.trim());
+    const trimmed = aiQuestion.trim();
+    if (!trimmed) return;
     setAiQuestion('');
+    askAiWithPrompt(trimmed);
   };
 
-  const quickTools = [
-    {
-      id: 'qibla' as const,
-      label: 'Qibla',
-      sub: prayerTimes ? `${prayerTimes.qiblaDirection}°` : 'Compass',
-      icon: Compass,
-      action: () => openTool('qibla'),
-    },
-    {
-      id: 'tasbih' as const,
-      label: 'Tasbih',
-      sub: 'Dhikr counter',
-      icon: RotateCw,
-      action: () => openTool('tasbih'),
-    },
-    {
-      id: 'prayer-times' as const,
-      label: 'Prayer Tracker',
-      sub: `${trackedCount}/5 today`,
-      icon: Check,
-      action: () => openTool('prayer-times'),
-    },
-    {
-      id: 'quiz' as const,
-      label: 'Learn & Quiz',
-      sub: `${learningProgress.completedTopicIds.length}/27 lessons`,
-      icon: HelpCircle,
-      action: () => openTool('quiz'),
-    },
-    {
-      id: 'zakat' as const,
-      label: 'Zakat',
-      sub: 'Calculator',
-      icon: Calculator,
-      action: () => openTool('zakat'),
-    },
-    {
-      id: 'calendar' as const,
-      label: 'Calendar',
-      sub: `${hijri.monthName}`,
-      icon: Calendar,
-      action: () => openTool('calendar'),
-    },
-  ];
-
-  const dailyVerseBookmarkId = `ayah-${dailyVerse.surahNumber}-${dailyVerse.ayahNumber}`;
-
   return (
-    <div className="space-y-8">
-      {/* Date, Hijri & Location Context Header */}
-      <section className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8] flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>{prayerTimes?.locationDateFormatted ?? gregorianFormatted}</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-[#0D4A38] dark:text-emerald-300 font-semibold">
-              {hijri.formatted}
-            </span>
-          </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#0D261E] dark:text-[#ECF3EF] text-balance">
-            Peace be upon you, seeker of knowledge
-          </h1>
-        </div>
+    <div className="space-y-6">
+      {/* PRIMARY HERO: Prominent Futuristic Salah Matrix & Timetable */}
+      <section className="relative overflow-hidden rounded-3xl border border-cyan-500/25 dark:border-cyan-400/30 bg-gradient-to-br from-[#06242C] via-[#051820] to-[#030B0F] text-[#ECFEFF] shadow-[0_24px_56px_-22px_rgba(8,145,178,0.48)]">
+        {/* Futuristic Star Lattice + Radial Glow */}
+        <div className="pointer-events-none absolute inset-0 islamic-lattice opacity-65" />
+        <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-cyan-400/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
 
-        <button
-          type="button"
-          onClick={() => openTool('prayer-times')}
-          className="self-start sm:self-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] px-3.5 py-2 text-sm font-medium text-[#0D261E] dark:text-[#ECF3EF] hover:border-[#0D4A38] dark:hover:border-emerald-500 transition-colors cursor-pointer"
-        >
-          <MapPin className="h-4 w-4 text-[#0D4A38] dark:text-emerald-400 shrink-0" />
-          <span className="truncate max-w-[220px]">
-            {preferences.location.city}, {preferences.location.country}
-          </span>
-        </button>
-      </section>
-
-      {(prayerError || prayerLogError) && (
-        <div
-          role="alert"
-          className="rounded-2xl border border-rose-300/70 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 px-4 py-3 text-xs text-rose-800 dark:text-rose-200 flex items-center gap-2"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{prayerError ?? prayerLogError}</span>
-        </div>
-      )}
-
-      {/* Hero Split: Prayer Times Sanctuary + AI Question & Continue Quran */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Dominant Visual Anchor: Prayer Time & Countdown Hero */}
-        <div className="lg:col-span-7 relative overflow-hidden rounded-3xl border border-[#DCE2DC] dark:border-[#1D352B] min-h-[300px] flex flex-col justify-between">
-          <ResilientImage
-            src={HERO_IMAGE}
-            alt="Serene contemporary Islamic courtyard at golden dawn"
-            fallbackTitle="Noor AI Prayer Sanctuary"
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#051B14]/95 via-[#07261C]/72 to-[#07261C]/45" />
-
-          <div className="relative z-10 p-6 sm:p-8 flex flex-col justify-between h-full gap-5 text-white">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-medium text-emerald-200/90">
-                  Next Obligatory Prayer · {preferences.calculationMethod} ·{' '}
-                  {prayerTimes?.timezone ?? preferences.location.timezone ?? 'Local'}
-                </p>
-                <div className="mt-1 flex items-baseline gap-3">
-                  <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight">
-                    {prayerTimes?.nextPrayer?.name ?? 'Calculating'}
-                  </h2>
-                  {prayerTimes?.nextPrayer && (
-                    <span className="font-arabic text-xl text-emerald-200">
-                      {prayerTimes.nextPrayer.nameArabic}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 text-sm text-emerald-100/85">
-                  Starts at{' '}
-                  <span className="font-mono-num font-semibold text-white">
-                    {prayerTimes?.nextPrayer?.formattedTime ?? '--:--'}
-                  </span>
-                </p>
-                {prayerTimes?.currentPrayerStatus && (
-                  <p className="mt-1 text-xs text-emerald-200/85">
-                    {prayerTimes.currentPrayerStatus}
-                  </p>
-                )}
-              </div>
-
-              <div className="text-left sm:text-right">
-                <p className="text-xs text-emerald-200/85">Time remaining</p>
-                <p className="mt-0.5 font-mono-num text-3xl sm:text-4xl font-semibold tracking-tight text-white">
-                  {countdown}
-                </p>
-                {prayerTimes?.sunrise && (
-                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-amber-200/90">
-                    <Sunrise className="h-3.5 w-3.5" />
-                    <span>
-                      Sunrise (Fajr ends):{' '}
-                      <span className="font-mono-num font-semibold">
-                        {prayerTimes.sunrise.formattedTime}
-                      </span>
-                    </span>
-                  </p>
-                )}
+        <div className="relative z-10 p-5 sm:p-8 space-y-6">
+          {/* Top Metadata Row: Dates & Location */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-cyan-300/15 pb-4">
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cyan-300/90">
+                {t.home.heroEyebrow}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-cyan-50/90">
+                <span className="font-semibold text-emerald-300">{hijriToday.formatted}</span>
+                <span className="text-cyan-400/50">·</span>
+                <span className="text-cyan-100/80">
+                  {prayerTimes?.locationDateFormatted ?? now.toDateString()}
+                </span>
               </div>
             </div>
 
-            {/* 5 Obligatory Prayers Schedule Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-4 border-t border-white/15">
-              {(prayerTimes?.prayers ?? []).map((p) => (
+            <button
+              type="button"
+              onClick={() => openTool('prayer-times')}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-cyan-400/30 bg-[#08222B]/80 px-3.5 py-2 text-xs font-medium text-cyan-100 hover:border-cyan-300/60 hover:bg-[#0B2D38] transition-colors cursor-pointer"
+            >
+              <MapPin className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+              <span>
+                {prayerTimes?.location.city ?? preferences.location.city},{' '}
+                {prayerTimes?.location.country ?? preferences.location.country}
+              </span>
+              <span className="text-cyan-300 font-semibold">· {t.home.changeLocation}</span>
+            </button>
+          </div>
+
+          {prayerError && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-400/30 bg-rose-950/50 px-4 py-3 text-xs text-rose-100">
+              <span className="inline-flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                {prayerError}
+              </span>
+              <button
+                type="button"
+                onClick={() => void refreshPrayerTimes()}
+                className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 px-2.5 py-1 font-semibold hover:bg-rose-500/30 cursor-pointer"
+              >
+                <RotateCw className="h-3 w-3" />
+                {t.assistant.retryLast}
+              </button>
+            </div>
+          )}
+
+          {/* Giant Prominent Next Salah + Countdown + Progress */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+            <div className="lg:col-span-7 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-cyan-200/85">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.9)] animate-pulse" />
+                <span>{t.home.nextPrayer}</span>
+                {prayerTimes?.sunrise && (
+                  <>
+                    <span className="text-cyan-400/40">·</span>
+                    <span className="inline-flex items-center gap-1 text-amber-200/90">
+                      <Sunrise className="h-3.5 w-3.5" />
+                      {t.home.sunrise}: {prayerTimes.sunrise.formattedTime}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-white">
+                  {nextPrayerName}
+                </h1>
+                <span className="font-mono-num text-2xl sm:text-3xl font-bold text-cyan-300">
+                  {prayerTimes?.nextPrayer?.formattedTime ?? '--:--'}
+                </span>
+              </div>
+
+              {prayerTimes?.currentPrayerStatus && (
+                <p className="text-xs sm:text-sm text-cyan-100/75">
+                  {prayerTimes.currentPrayerStatus}
+                </p>
+              )}
+            </div>
+
+            {/* Live Futuristic Countdown Readout */}
+            <div className="lg:col-span-5 flex flex-col sm:flex-row lg:flex-col xl:flex-row items-start sm:items-center lg:items-end justify-between gap-3 rounded-2xl border border-cyan-400/25 bg-[#04141A]/85 px-5 py-4 shadow-[inset_0_1px_0_rgba(165,243,252,0.12)]">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-cyan-300/80">
+                  {t.home.nextPrayer}
+                </p>
+                <p className="font-mono-num mt-0.5 text-3xl sm:text-4xl font-bold tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-cyan-200 via-teal-200 to-emerald-300">
+                  {countdown}
+                </p>
+              </div>
+              <div className="text-left sm:text-right">
+                <p className="text-[11px] uppercase tracking-wider text-emerald-300/80">
+                  {t.home.prayerTrackerToday}
+                </p>
+                <p className="font-mono-num text-xl font-bold text-white mt-0.5">
+                  {completedCount} / 5{' '}
+                  <span className="text-xs font-normal text-cyan-200/75">
+                    {t.home.salahDone}
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive 5-Prayer Timetable Cards (Tap any card to check off Salah!) */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {(prayerTimes?.prayers ?? []).map((p) => {
+              if (p.key === 'sunrise') return null;
+              const prayerKey = p.key;
+              const isDone = Boolean(todayLog[prayerKey]);
+              const label =
+                lang === 'bn'
+                  ? p.nameBengali
+                  : lang === 'ar'
+                    ? p.nameArabic
+                    : p.name;
+
+              return (
                 <button
                   key={p.key}
                   type="button"
-                  onClick={() => openTool('prayer-times')}
-                  className={`rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                  onClick={() => void togglePrayerLogged(todayKey, prayerKey)}
+                  className={`group relative flex flex-col justify-between rounded-2xl border p-3.5 text-left transition-all cursor-pointer ${
                     p.isNext
-                      ? 'bg-emerald-500/30 ring-1 ring-emerald-300/60'
-                      : 'bg-white/8 hover:bg-white/15'
+                      ? 'border-cyan-300/70 bg-gradient-to-b from-cyan-400/20 to-emerald-500/15 shadow-[0_0_24px_-6px_rgba(34,211,238,0.55)]'
+                      : isDone
+                        ? 'border-emerald-400/45 bg-emerald-500/15'
+                        : 'border-cyan-400/15 bg-[#071D25]/80 hover:border-cyan-400/40 hover:bg-[#0A2530]'
                   }`}
                 >
-                  <p className="text-[11px] font-medium text-emerald-100/80 truncate">
-                    {p.name}
-                  </p>
-                  <p className="mt-0.5 font-mono-num text-xs font-semibold text-white whitespace-nowrap">
-                    {p.formattedTime}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: AI Islamic Question Input + Continue Quran Reading */}
-        <div className="lg:col-span-5 flex flex-col gap-5">
-          {/* AI Islamic Question Card */}
-          <SurfaceCard className="p-5 sm:p-6 flex-1 flex flex-col justify-between islamic-lattice">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
-                  Gemini-Powered Guidance · EN / বাংলা / العربية
-                </span>
-                <Sparkles className="h-4 w-4 text-[#0D4A38] dark:text-emerald-400 shrink-0" />
-              </div>
-              <h2 className="mt-2 font-display text-xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-                Ask an Islamic Question
-              </h2>
-              <p className="mt-1 text-sm text-[#4F635B] dark:text-[#9CB3A8]">
-                Receive structured answers grounded in verified Quran and Hadith references.
-              </p>
-            </div>
-
-            <form onSubmit={handleQuickAiSubmit} className="mt-4 space-y-3">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={aiQuestion}
-                  onChange={(e) => setAiQuestion(e.target.value)}
-                  placeholder="Ask in English, বাংলা, or العربية..."
-                  aria-label="Ask an Islamic question"
-                  className="flex-1 min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3.5 text-sm text-[#0D261E] dark:text-[#ECF3EF] placeholder:text-[#788B83] focus:outline-none focus:ring-2 focus:ring-[#0D4A38] dark:focus:ring-emerald-400"
-                />
-                <button
-                  type="submit"
-                  aria-label="Send question to Noor AI"
-                  className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-[#0D4A38] hover:bg-[#09382A] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white flex items-center justify-center gap-2 text-sm font-medium transition-colors cursor-pointer shrink-0"
-                >
-                  <Send className="h-4 w-4" />
-                  <span className="hidden sm:inline">Ask</span>
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {[
-                  'Virtue of Surah Al-Mulk',
-                  'যাকাত ফরজ হওয়ার শর্ত',
-                ].map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    onClick={() => askAiWithPrompt(sample)}
-                    className="text-xs text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer"
-                  >
-                    Try: {sample}
-                  </button>
-                ))}
-              </div>
-            </form>
-          </SurfaceCard>
-
-          {/* Continue Quran Reading Card */}
-          <SurfaceCard className="p-5 flex items-center gap-4">
-            <div className="h-20 w-20 rounded-xl overflow-hidden shrink-0 border border-[#E4E8E3] dark:border-[#1D352B]">
-              <ResilientImage
-                src={QURAN_IMAGE}
-                alt="Open Noble Quran on wooden rehal stand"
-                fallbackTitle="Quran"
-                className="h-full w-full object-cover"
-              />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8]">
-                Continue Quran Reading · {bookmarks.length} saved
-              </p>
-              <div className="mt-0.5 flex items-baseline gap-2">
-                <h3 className="font-display text-lg font-semibold text-[#0D261E] dark:text-[#ECF3EF] truncate">
-                  {readingProgress.surahNameEnglish}
-                </h3>
-                <span className="font-arabic text-base text-[#0D4A38] dark:text-emerald-300 shrink-0">
-                  {readingProgress.surahNameArabic}
-                </span>
-              </div>
-              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8] font-mono-num">
-                Surah {readingProgress.surahNumber} · Ayah {readingProgress.ayahNumber}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => openSurah(readingProgress.surahNumber)}
-              aria-label="Resume Quran reading"
-              className="min-h-[44px] min-w-[44px] rounded-xl bg-[#EEF3EF] dark:bg-[#173026] text-[#0D4A38] dark:text-emerald-300 hover:bg-[#DFECE2] dark:hover:bg-[#1E3E31] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <ArrowRight className="h-5 w-5" />
-            </button>
-          </SurfaceCard>
-        </div>
-      </section>
-
-      {/* Quick Access Tools + Daily Salah Tracker */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 space-y-4">
-          <SectionHeader
-            title="Islamic Essentials"
-            subtitle="Daily worship utilities and verified calculators"
-            action={
-              <button
-                type="button"
-                onClick={() => openTool('overview')}
-                className="text-sm font-medium text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer whitespace-nowrap"
-              >
-                All tools
-              </button>
-            }
-          />
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {quickTools.map((tool) => {
-              const Icon = tool.icon;
-              return (
-                <button
-                  key={tool.id}
-                  type="button"
-                  onClick={tool.action}
-                  className="min-h-[84px] rounded-2xl bg-white dark:bg-[#0F2019] border border-[#E4E8E3] dark:border-[#1D352B] p-4 text-left hover:border-[#0D4A38] dark:hover:border-emerald-500 transition-colors cursor-pointer flex flex-col justify-between"
-                >
-                  <div className="h-9 w-9 rounded-xl bg-[#EEF3EF] dark:bg-[#173026] text-[#0D4A38] dark:text-emerald-300 flex items-center justify-center">
-                    <Icon className="h-[18px] w-[18px]" />
-                  </div>
-                  <div className="mt-3">
-                    <p className="text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF] truncate">
-                      {tool.label}
-                    </p>
-                    <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8] truncate">
-                      {tool.sub}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Today's 5-Prayer Tracker */}
-        <div className="lg:col-span-5 space-y-4">
-          <SectionHeader
-            title="Today’s Salah Tracker"
-            subtitle={`${trackedCount} of 5 daily prayers completed`}
-          />
-          <SurfaceCard className="p-4 sm:p-5 space-y-2.5">
-            {(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const).map((key) => {
-              const done = todayLog[key];
-              const prayerMeta = prayerTimes?.prayers.find((p) => p.key === key);
-              const labelMap = {
-                fajr: 'Fajr',
-                dhuhr: 'Dhuhr',
-                asr: 'Asr',
-                maghrib: 'Maghrib',
-                isha: 'Isha',
-              };
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => void togglePrayerLogged(todayKey, key)}
-                  className="w-full min-h-[46px] flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[#F5F7F4] dark:hover:bg-[#152B22] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-cyan-200/90">
+                      {label}
+                    </span>
                     <span
-                      className={`h-6 w-6 rounded-lg flex items-center justify-center border transition-colors ${
-                        done
-                          ? 'bg-[#0D4A38] border-[#0D4A38] dark:bg-emerald-500 dark:border-emerald-500 text-white'
-                          : 'border-[#C8D2CA] dark:border-[#2B4B3D] bg-transparent'
+                      className={`flex h-5 w-5 items-center justify-center rounded-full border transition-colors ${
+                        isDone
+                          ? 'border-emerald-300 bg-emerald-400 text-[#031317]'
+                          : 'border-cyan-300/35 bg-transparent text-transparent group-hover:border-cyan-300/70'
                       }`}
                     >
-                      {done && <Check className="h-3.5 w-3.5 stroke-[2.5]" />}
-                    </span>
-                    <span className="text-sm font-medium text-[#0D261E] dark:text-[#ECF3EF]">
-                      {labelMap[key]}
+                      <Check className="h-3 w-3 stroke-[3]" />
                     </span>
                   </div>
-                  <span className="font-mono-num text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-                    {prayerMeta?.formattedTime ?? '--:--'}
-                  </span>
+
+                  <div className="mt-3">
+                    <p className="font-mono-num text-xl sm:text-2xl font-bold tracking-tight text-white">
+                      {p.formattedTime}
+                    </p>
+                    <p className="font-arabic text-xs text-cyan-200/70 leading-tight mt-0.5">
+                      {p.nameArabic}
+                    </p>
+                  </div>
                 </button>
               );
             })}
-          </SurfaceCard>
+          </div>
+
+          {prayerLogError && (
+            <p className="text-xs text-rose-200">{prayerLogError}</p>
+          )}
         </div>
       </section>
 
-      {/* Daily Quran Verse, Daily Hadith, and Daily Dua */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Daily Reflections"
-          subtitle="Verified scripture, prophetic wisdom, and daily supplication"
-        />
+      {/* SECOND ROW: Continue Quran + Quick AI Scholar Bar */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <SurfaceCard interactive className="lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-cyan-300">
+                {t.home.continueQuran}
+              </p>
+              <h2 className="font-display text-2xl font-bold text-[#071A1E] dark:text-[#E6F7F8] mt-1">
+                {readingProgress.surahNameEnglish}
+              </h2>
+              <p className="text-sm text-[#436468] dark:text-[#8FB4B8] mt-0.5">
+                Ayah {readingProgress.ayahNumber} · Surah {readingProgress.surahNumber}
+              </p>
+            </div>
+            <span className="font-arabic text-2xl text-teal-700 dark:text-cyan-300">
+              {readingProgress.surahNameArabic}
+            </span>
+          </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {/* Daily Quran Verse */}
-          <SurfaceCard className="p-6 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-                <span>Daily Ayah · {dailyVerse.reference}</span>
-                <button
-                  type="button"
-                  aria-label="Bookmark daily verse"
-                  onClick={() =>
-                    void toggleBookmark({
-                      id: dailyVerseBookmarkId,
-                      type: 'ayah',
-                      title: dailyVerse.reference,
-                      subtitle: 'Daily Quran Verse',
-                      arabic: dailyVerse.arabic,
-                      translation: `${dailyVerse.english}\n${dailyVerse.bengali}`,
-                      reference: dailyVerse.reference,
-                      createdAt: new Date().toISOString(),
-                    })
-                  }
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
-                >
-                  <Bookmark
-                    className={`h-4 w-4 ${
-                      isBookmarked(dailyVerseBookmarkId)
-                        ? 'fill-[#0D4A38] text-[#0D4A38] dark:fill-emerald-400 dark:text-emerald-400'
-                        : 'text-[#5F736B]'
-                    }`}
-                  />
-                </button>
-              </div>
-              <p className="font-arabic text-2xl text-right text-[#0D261E] dark:text-[#ECF3EF]">
-                {dailyVerse.arabic}
+          <button
+            type="button"
+            onClick={() => openSurah(readingProgress.surahNumber)}
+            className="noor-btn-3d inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white cursor-pointer"
+          >
+            <BookOpen className="h-4 w-4" />
+            <span>{t.home.openQuran}</span>
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </SurfaceCard>
+
+        <SurfaceCard className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-cyan-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                {t.home.askAiTitle}
               </p>
-              <p className="text-sm leading-relaxed text-[#243B32] dark:text-[#D1DFD8]">
-                {dailyVerse.english}
+              <p className="text-sm text-[#436468] dark:text-[#8FB4B8] mt-1">
+                {t.assistant.subtitle}
               </p>
-              <p className="font-bengali text-sm text-[#4F635B] dark:text-[#9CB3A8]">
-                {dailyVerse.bengali}
+            </div>
+            {!isOnline && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-300">
+                <WifiOff className="h-3.5 w-3.5" />
+                {t.status.offline}
+              </span>
+            )}
+          </div>
+
+          <form onSubmit={handleQuickAiSubmit} className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              value={aiQuestion}
+              onChange={(e) => setAiQuestion(e.target.value)}
+              placeholder={t.home.askAiPlaceholder}
+              className="flex-1 min-h-[46px] rounded-xl border border-cyan-900/15 dark:border-cyan-400/25 bg-[#F7FCFC] dark:bg-[#041015] px-4 py-2.5 text-sm text-[#071A1E] dark:text-cyan-50 placeholder:text-[#6B8B8F] dark:placeholder:text-[#6B8F94] focus:outline-none focus:border-cyan-500"
+            />
+            <button
+              type="submit"
+              disabled={!aiQuestion.trim()}
+              className="noor-btn-3d inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              <Send className="h-4 w-4" />
+              <span>{t.home.askAiButton}</span>
+            </button>
+          </form>
+        </SurfaceCard>
+      </div>
+
+      {/* THIRD ROW: Clean Daily Sanctuary Tools */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-lg sm:text-xl font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+            {t.home.dailyTools}
+          </h2>
+          <button
+            type="button"
+            onClick={() => openTool('quiz')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 dark:text-cyan-300 hover:underline cursor-pointer"
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+            <span>Learning & Quiz</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {[
+            {
+              id: 'qibla' as const,
+              label: t.home.qiblaLabel,
+              meta: prayerTimes ? `${prayerTimes.qiblaDirection}°` : 'Makkah',
+              icon: Compass,
+            },
+            {
+              id: 'tasbih' as const,
+              label: t.home.tasbihLabel,
+              meta: 'Dhikr 3D',
+              icon: Sparkles,
+            },
+            {
+              id: 'dua' as const,
+              label: t.home.duaLabel,
+              meta: dailyDua.category,
+              icon: Bookmark,
+            },
+            {
+              id: 'hadith' as const,
+              label: t.home.hadithLabel,
+              meta: `${VERIFIED_HADITHS.length} Sahih`,
+              icon: BookOpen,
+            },
+            {
+              id: 'zakat' as const,
+              label: t.home.zakatLabel,
+              meta: '2.5% Nisab',
+              icon: Calculator,
+            },
+            {
+              id: 'calendar' as const,
+              label: t.home.calendarLabel,
+              meta: `${hijriToday.monthName}`,
+              icon: Calendar,
+            },
+          ].map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                onClick={() => openTool(tool.id)}
+                className="noor-card noor-card-interactive p-4 text-left flex flex-col justify-between gap-3 cursor-pointer"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/20 bg-cyan-500/10 text-teal-700 dark:text-cyan-300">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-[#071A1E] dark:text-cyan-50">
+                    {tool.label}
+                  </p>
+                  <p className="text-xs text-[#436468] dark:text-[#8FB4B8] truncate mt-0.5">
+                    {tool.meta}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* FOURTH ROW: Verified Daily Quran & Hadith Reflections */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <SurfaceCard className="p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-cyan-300">
+                {t.home.quranReflection}
+              </p>
+              <p className="text-xs text-[#436468] dark:text-[#8FB4B8] mt-0.5">
+                {dailyVerse.reference}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => openSurah(dailyVerse.surahNumber)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer"
+              onClick={() =>
+                void toggleBookmark({
+                  id: verseBookmarkId,
+                  type: 'ayah',
+                  title: dailyVerse.reference,
+                  subtitle: 'Daily Quran Reflection',
+                  arabic: dailyVerse.arabic,
+                  translation: lang === 'bn' ? dailyVerse.bengali : dailyVerse.english,
+                  reference: dailyVerse.reference,
+                  createdAt: new Date().toISOString(),
+                })
+              }
+              aria-label="Bookmark daily verse"
+              className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                verseBookmarked
+                  ? 'border-cyan-400/50 bg-cyan-500/15 text-teal-700 dark:text-cyan-300'
+                  : 'border-cyan-900/15 dark:border-cyan-400/20 text-[#436468] dark:text-[#8FB4B8]'
+              }`}
             >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>Read Surah in Quran</span>
+              <Bookmark className={`h-4 w-4 ${verseBookmarked ? 'fill-current' : ''}`} />
             </button>
-          </SurfaceCard>
+          </div>
 
-          {/* Daily Hadith */}
-          <SurfaceCard className="p-6 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-                <span>
-                  Daily Hadith · {dailyHadith.collection} #{dailyHadith.hadithNumber}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Bookmark daily Hadith"
-                  onClick={() =>
-                    void toggleBookmark({
-                      id: `hadith-${dailyHadith.id}`,
-                      type: 'hadith',
-                      title: `${dailyHadith.collection} #${dailyHadith.hadithNumber}`,
-                      subtitle: dailyHadith.authenticity,
-                      arabic: dailyHadith.arabic,
-                      translation: dailyHadith.english,
-                      reference: dailyHadith.narrator,
-                      createdAt: new Date().toISOString(),
-                    })
-                  }
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
-                >
-                  <Bookmark
-                    className={`h-4 w-4 ${
-                      isBookmarked(`hadith-${dailyHadith.id}`)
-                        ? 'fill-[#0D4A38] text-[#0D4A38] dark:fill-emerald-400 dark:text-emerald-400'
-                        : 'text-[#5F736B]'
-                    }`}
-                  />
-                </button>
-              </div>
-              <p className="font-arabic text-xl text-right text-[#0D261E] dark:text-[#ECF3EF]">
-                {dailyHadith.arabic}
-              </p>
-              <p className="text-sm leading-relaxed text-[#243B32] dark:text-[#D1DFD8]">
-                “{dailyHadith.english}”
-              </p>
-              <p className="font-bengali text-sm text-[#4F635B] dark:text-[#9CB3A8]">
-                {dailyHadith.bengali}
-              </p>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#4F635B] dark:text-[#9CB3A8]">
-                {dailyHadith.authenticity}
-              </span>
-              <button
-                type="button"
-                onClick={() => openTool('hadith')}
-                className="font-semibold text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer"
-              >
-                Explore Hadith
-              </button>
-            </div>
-          </SurfaceCard>
+          <p className="font-arabic text-2xl sm:text-[26px] text-right text-[#071A1E] dark:text-cyan-50">
+            {dailyVerse.arabic}
+          </p>
+          <p className={`text-sm leading-relaxed text-[#2D4B4F] dark:text-[#B4D1D4] ${lang === 'bn' ? 'font-bengali' : ''}`}>
+            {lang === 'bn' ? dailyVerse.bengali : dailyVerse.english}
+          </p>
+        </SurfaceCard>
 
-          {/* Daily Dua */}
-          <SurfaceCard className="p-6 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-                <span>
-                  Daily Dua · {dailyDua.category}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Bookmark daily Dua"
-                  onClick={() =>
-                    void toggleBookmark({
-                      id: `dua-${dailyDua.id}`,
-                      type: 'dua',
-                      title: dailyDua.title,
-                      subtitle: dailyDua.source,
-                      arabic: dailyDua.arabic,
-                      translation: dailyDua.english,
-                      reference: dailyDua.source,
-                      createdAt: new Date().toISOString(),
-                    })
-                  }
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
-                >
-                  <Bookmark
-                    className={`h-4 w-4 ${
-                      isBookmarked(`dua-${dailyDua.id}`)
-                        ? 'fill-[#0D4A38] text-[#0D4A38] dark:fill-emerald-400 dark:text-emerald-400'
-                        : 'text-[#5F736B]'
-                    }`}
-                  />
-                </button>
-              </div>
-              <h3 className="text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-                {dailyDua.title}
-              </h3>
-              <p className="font-arabic text-xl text-right text-[#0D261E] dark:text-[#ECF3EF]">
-                {dailyDua.arabic}
+        <SurfaceCard className="p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                {t.home.hadithReflection}
               </p>
-              <p className="text-xs italic text-[#4F635B] dark:text-[#9CB3A8]">
-                {dailyDua.transliteration}
-              </p>
-              <p className="font-bengali text-sm text-[#4F635B] dark:text-[#9CB3A8]">
-                {dailyDua.bengali}
+              <p className="text-xs text-[#436468] dark:text-[#8FB4B8] mt-0.5">
+                {dailyHadith.collection} · {dailyHadith.hadithNumber} · {dailyHadith.authenticity}
               </p>
             </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#4F635B] dark:text-[#9CB3A8] truncate pr-2">
-                {dailyDua.source}
-              </span>
-              <button
-                type="button"
-                onClick={() => openTool('dua')}
-                className="font-semibold text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer shrink-0"
-              >
-                All Duas
-              </button>
-            </div>
-          </SurfaceCard>
-        </div>
-      </section>
+            <button
+              type="button"
+              onClick={() => openTool('hadith')}
+              className="text-xs font-semibold text-teal-700 dark:text-cyan-300 hover:underline cursor-pointer"
+            >
+              {t.home.hadithLabel} →
+            </button>
+          </div>
 
-      {/* Footer note */}
-      <footer className="pt-2 pb-4 border-t border-[#E4E8E3] dark:border-[#1B3128] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#5F736B] dark:text-[#869E93]">
-        <p>Noor AI · Verified Quran & Hadith texts · Astronomical Prayer Calculation</p>
-        <button
-          type="button"
-          onClick={() => setActiveTab('assistant')}
-          className="self-start sm:self-auto text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer"
-        >
-          Open Islamic AI Assistant
-        </button>
-      </footer>
+          <p className="font-arabic text-xl text-right text-[#071A1E] dark:text-cyan-50 line-clamp-3">
+            {dailyHadith.arabic}
+          </p>
+          <p className={`text-sm leading-relaxed text-[#2D4B4F] dark:text-[#B4D1D4] ${lang === 'bn' ? 'font-bengali' : ''}`}>
+            {lang === 'bn' ? dailyHadith.bengali : dailyHadith.english}
+          </p>
+        </SurfaceCard>
+      </div>
     </div>
   );
 }

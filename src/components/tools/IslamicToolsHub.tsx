@@ -87,9 +87,9 @@ export function IslamicToolsHub() {
         <button
           type="button"
           onClick={() => openTool('overview')}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] px-3.5 py-2 text-sm font-medium text-[#0D261E] dark:text-[#ECF3EF] hover:border-[#0D4A38] cursor-pointer"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3.5 py-2 text-sm font-medium text-[#071A1E] dark:text-[#E6F7F8] hover:border-cyan-400/50 cursor-pointer transition-colors"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
           <span>All Islamic Tools</span>
         </button>
 
@@ -108,8 +108,8 @@ export function IslamicToolsHub() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Islamic Tools"
-        subtitle="Practical worship companions, authentic libraries, and scholarly calculators"
+        title="Islamic Sanctuary Modules"
+        subtitle="100% offline worship companions, authentic libraries, and scholarly calculators"
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -120,17 +120,20 @@ export function IslamicToolsHub() {
               key={tool.id}
               type="button"
               onClick={() => openTool(tool.id)}
-              className="text-left group cursor-pointer"
+              className="text-start group cursor-pointer"
             >
-              <SurfaceCard className="p-5 h-full flex flex-col justify-between gap-4 group-hover:border-[#0D4A38] dark:group-hover:border-emerald-500 transition-colors">
-                <div className="h-11 w-11 rounded-xl bg-[#EEF3EF] dark:bg-[#173026] text-[#0D4A38] dark:text-emerald-300 flex items-center justify-center">
+              <SurfaceCard
+                interactive
+                className="p-5 h-full flex flex-col justify-between gap-4 islamic-lattice"
+              >
+                <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-emerald-500/15 to-cyan-500/15 border border-cyan-500/25 text-teal-700 dark:text-cyan-300 flex items-center justify-center group-hover:scale-105 transition-transform">
                   <Icon className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                  <h3 className="text-base font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
                     {tool.title}
                   </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[#4F635B] dark:text-[#9CB3A8]">
+                  <p className="mt-1 text-xs leading-relaxed text-[#436468] dark:text-[#8FB4B8]">
                     {tool.subtitle}
                   </p>
                 </div>
