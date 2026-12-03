@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
+import { resolvePublicAsset } from '../../utils/assetUrl';
 import { IslamicCalligraphyBackdrop } from './IslamicCalligraphyBackdrop';
 
 interface SplashScreenProps {
@@ -50,7 +51,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           <div className="absolute -inset-3 rounded-3xl bg-gradient-to-tr from-emerald-500/30 via-cyan-400/25 to-teal-500/30 blur-xl animate-noor-aura" />
           <div className="relative flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-2xl border border-cyan-400/35 bg-white/90 dark:bg-[#061820]/90 shadow-[0_0_32px_-6px_rgba(34,211,238,0.55)]">
             <img
-              src="/icon.svg"
+              src={resolvePublicAsset('icon.svg')}
               alt={t.appName}
               className="h-12 w-12 sm:h-14 sm:w-14"
             />

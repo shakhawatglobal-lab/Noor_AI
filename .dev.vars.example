@@ -1,0 +1,16 @@
+# Noor AI — Local Cloudflare Worker Secrets Template (.dev.vars)
+# Copy this file to `.dev.vars` (which is gitignored) for local Wrangler testing.
+# NEVER commit `.dev.vars` or real secret values to GitHub.
+
+# Required for server-side Gemini AI Assistant & AI Quiz endpoints
+GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+
+# Optional Google OAuth credentials (leave empty to keep Email/Password + Guest only)
+# Register callback URL in Google Cloud Console: http://127.0.0.1:8787/auth/callback
+GOOGLE_CLIENT_ID=""
+GOOGLE_CLIENT_SECRET=""
+
+# 32+ byte random secrets for signing OAuth CSRF states and anonymous guest tokens
+# Generate locally with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+OAUTH_STATE_SECRET="REPLACE_WITH_LOCAL_RANDOM_HEX_SECRET"
+GUEST_SIGNING_SECRET="REPLACE_WITH_LOCAL_RANDOM_HEX_SECRET"

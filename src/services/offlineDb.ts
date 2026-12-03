@@ -12,6 +12,7 @@ const STORE_SURAHS = 'surahs';
 const STORE_TASBIH_SESSIONS = 'tasbih_sessions';
 
 const LS_PREFIX = 'noor_offline_fallback:';
+const SENSITIVE_NO_LOCALSTORAGE_KEYS = new Set(['auth_session_v1', 'guest_token_v1']);
 const memoryFallback = new Map<string, unknown>();
 
 export interface StoredAuthSession {
@@ -53,8 +54,22 @@ function openDb(): Promise<IDBDatabase | null> {
   });
 }
 
+function purgeSensitiveLocalStorageKey(key: string): void {
+  if (!SENSITIVE_NO_LOCALSTORAGE_KEYS.has(key)) return;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(`${LS_PREFIX}${key}`);
+    }
+  } catch {
+    // ignore storage restriction
+  }
+}
+
 function lsGet<T>(key: string): T | null {
-  memoryFallback.has(key);
+  if (SENSITIVE_NO_LOCALSTORAGE_KEYS.has(key)) {
+    purgeSensitiveLocalStorageKey(key);
+    return (memoryFallback.get(key) as T | undefined) ?? null;
+  }
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const raw = window.localStorage.getItem(`${LS_PREFIX}${key}`);
@@ -68,6 +83,10 @@ function lsGet<T>(key: string): T | null {
 
 function lsSet<T>(key: string, value: T): void {
   memoryFallback.set(key, value);
+  if (SENSITIVE_NO_LOCALSTORAGE_KEYS.has(key)) {
+    purgeSensitiveLocalStorageKey(key);
+    return;
+  }
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(`${LS_PREFIX}${key}`, JSON.stringify(value));
@@ -178,15 +197,28 @@ export const offlineDb = {
     return kvSet(`account_state_v1:${userId}`, envelope);
   },
 
-  // Auth session cache so signed-in offline sessions remember the active account cleanly
+  // Auth session cache (IndexedDB + memory only; never localStorage)
   getAuthSession(): Promise<StoredAuthSession | null> {
+    purgeSensitiveLocalStorageKey('auth_session_v1');
     return kvGet<StoredAuthSession>('auth_session_v1');
   },
   saveAuthSession(session: StoredAuthSession): Promise<void> {
+    purgeSensitiveLocalStorageKey('auth_session_v1');
     return kvSet('auth_session_v1', session);
   },
   clearAuthSession(): Promise<void> {
     return kvDelete('auth_session_v1');
+  },
+
+  // Anonymous signed guest token cache (IndexedDB + memory only) for 3P-cookie-blocked origins
+  getGuestToken(): Promise<string | null> {
+    return kvGet<string>('guest_token_v1');
+  },
+  saveGuestToken(token: string): Promise<void> {
+    return kvSet('guest_token_v1', token);
+  },
+  clearGuestToken(): Promise<void> {
+    return kvDelete('guest_token_v1');
   },
 
   // Surah store

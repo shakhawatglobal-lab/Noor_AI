@@ -12,7 +12,7 @@ import {
   normalizeAdhanSettings,
 } from '../data/adhanCatalog';
 import { VERIFIED_TASBIH_PRESETS } from '../data/tasbihPresets';
-import { api, setApiAuthToken } from '../services/api';
+import { api, getApiOrigin, setApiAuthToken } from '../services/api';
 import { adhanPlayer, type AdhanPlayerState } from '../services/adhanPlayer';
 import { offlineDb } from '../services/offlineDb';
 import { seedBundledCoreSurahsOffline } from '../services/offlineQuran';
@@ -1169,7 +1169,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     setAuthLoading(true);
     setAuthError(null);
     try {
-      const { url } = await api.auth.getGoogleUrl();
+      const { url, callbackOrigin } = await api.auth.getGoogleUrl();
+      const expectedOrigin = callbackOrigin || getApiOrigin();
       const width = 520;
       const height = 640;
       const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
@@ -1200,13 +1201,25 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         }, 600);
 
         const onMessage = (event: MessageEvent) => {
-          if (event.origin !== window.location.origin) return;
+          if (event.source !== popup) return;
+          if (!expectedOrigin || event.origin !== expectedOrigin) return;
           const payload = event.data as
             | { type: 'OAUTH_AUTH_SUCCESS'; token: string; user: AuthUser }
             | { type: 'OAUTH_AUTH_ERROR'; error: string }
             | undefined;
           if (!payload || typeof payload !== 'object') return;
           if (payload.type === 'OAUTH_AUTH_SUCCESS') {
+            if (
+              typeof payload.token !== 'string' ||
+              !/^[a-f0-9]{64}$/i.test(payload.token) ||
+              !payload.user ||
+              typeof payload.user.id !== 'string' ||
+              typeof payload.user.email !== 'string'
+            ) {
+              cleanup();
+              reject(new Error('Received an invalid sign-in response from server.'));
+              return;
+            }
             cleanup();
             resolve({ token: payload.token, user: payload.user });
           } else if (payload.type === 'OAUTH_AUTH_ERROR') {

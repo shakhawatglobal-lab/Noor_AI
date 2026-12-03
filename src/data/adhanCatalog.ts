@@ -1,4 +1,5 @@
 import type { AdhanSettings, AdhanTrack, ObligatoryPrayerKey } from '../types/noor';
+import { resolvePublicAsset } from '../utils/assetUrl';
 
 export const ADHAN_TRACKS: AdhanTrack[] = [
   {
@@ -10,7 +11,7 @@ export const ADHAN_TRACKS: AdhanTrack[] = [
     style: 'Full Traditional Adhan',
     durationSec: 154,
     fileSizeLabel: '1.2 MB MP3',
-    url: '/audio/adhan/adhan-cc0-classic.mp3',
+    url: resolvePublicAsset('audio/adhan/adhan-cc0-classic.mp3'),
     licenseName: 'CC0 1.0 Public Domain',
     licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg',
@@ -26,7 +27,7 @@ export const ADHAN_TRACKS: AdhanTrack[] = [
     style: 'Extended Melodic Adhan',
     durationSec: 183,
     fileSizeLabel: '1.5 MB MP3',
-    url: '/audio/adhan/adhan-ccbysa-andrewler.mp3',
+    url: resolvePublicAsset('audio/adhan/adhan-ccbysa-andrewler.mp3'),
     licenseName: 'CC BY-SA 4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:Azan.ogg',
@@ -42,7 +43,7 @@ export const ADHAN_TRACKS: AdhanTrack[] = [
     style: 'Crisp Full Adhan',
     durationSec: 86,
     fileSizeLabel: '677 KB MP3',
-    url: '/audio/adhan/adhan-ccbysa-aaqib.mp3',
+    url: resolvePublicAsset('audio/adhan/adhan-ccbysa-aaqib.mp3'),
     licenseName: 'CC BY-SA 4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3',

@@ -2,11 +2,30 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+function normalizeBasePath(raw?: string): string {
+  const trimmed = (raw || '/').trim();
+  if (!trimmed || trimmed === '/') return '/';
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const isGitHubActions = (env.GITHUB_ACTIONS || process.env.GITHUB_ACTIONS) === 'true';
+  const defaultBase = isGitHubActions ? '/Noor_AI/' : '/';
+  const basePath = normalizeBasePath(env.VITE_BASE_PATH || process.env.VITE_BASE_PATH || defaultBase);
+  const baseDenylistPrefix =
+    basePath === '/' ? [] : [new RegExp(`^${escapeRegExp(basePath)}(?:api|auth)/`)];
+
   return {
+    base: basePath,
     plugins: [
       react(),
       tailwindcss(),
@@ -19,16 +38,16 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
-          'audio/*.mp3',
+          'audio/adhan/*.mp3',
         ],
         manifest: {
-          id: '/',
+          id: basePath,
           name: 'Noor AI — Islamic Companion & Verified Knowledge',
           short_name: 'Noor AI',
           description:
             'Offline-first futuristic Islamic companion for Prayer Times, Qibla, Digital Tasbih, Verified Quran, Dua, Hadith, Zakat, Hijri Calendar, and Gemini Islamic Assistant.',
-          start_url: '/',
-          scope: '/',
+          start_url: basePath,
+          scope: basePath,
           display: 'standalone',
           orientation: 'portrait-primary',
           theme_color: '#040B0E',
@@ -36,23 +55,23 @@ export default defineConfig(() => {
           categories: ['lifestyle', 'education', 'books'],
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${basePath}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${basePath}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${basePath}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
             },
             {
-              src: '/icon.svg',
+              src: `${basePath}icon.svg`,
               sizes: 'any',
               type: 'image/svg+xml',
             },
@@ -64,11 +83,12 @@ export default defineConfig(() => {
           skipWaiting: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,jpg,webp,mp3}'],
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
+          navigateFallback: `${basePath}index.html`,
+          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, ...baseDenylistPrefix],
           runtimeCaching: [
             {
-              urlPattern: /^\/(?:api|auth)\//,
+              // Never cache API, authentication, or OAuth responses (same-origin OR remote Worker)
+              urlPattern: /^https?:\/\/[^/]+\/(?:api|auth)\//i,
               handler: 'NetworkOnly',
             },
             {
@@ -102,6 +122,15 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'noor-html-base-assets',
+        transformIndexHtml(html: string) {
+          if (basePath === '/') return html;
+          return html
+            .replace('href="/icon.svg"', `href="${basePath}icon.svg"`)
+            .replace('href="/apple-touch-icon.png"', `href="${basePath}apple-touch-icon.png"`);
+        },
+      },
       // Guard vite-plugin-pwa's dev HMR virtual script when DISABLE_HMR=true
       // (AI Studio disables Vite HMR WebSockets, which causes Vite 8's
       // HMRClient.send to throw SendBeforeConnectError if called).
@@ -127,9 +156,7 @@ export default defineConfig(() => {
           );
         },
       },
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Copies src/assets into dist/ and generates GitHub Pages 404.html SPA fallback
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -142,6 +169,11 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
+          }
+          const indexFile = path.resolve(distDir, 'index.html');
+          const notFoundFile = path.resolve(distDir, '404.html');
+          if (fs.existsSync(indexFile)) {
+            fs.copyFileSync(indexFile, notFoundFile);
           }
         },
       },

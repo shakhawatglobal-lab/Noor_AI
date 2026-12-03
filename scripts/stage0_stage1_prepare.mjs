@@ -208,9 +208,33 @@ async function main() {
       const fullPath = path.join(QURAN_CACHE_DIR, file);
       const rawJson = fs.readFileSync(fullPath, 'utf-8');
       JSON.parse(rawJson); // validate JSON integrity before embedding
-      quranSeedLines.push(
-        `INSERT OR REPLACE INTO "quran_surah_cache" ("surah_number", "payload_json", "source_version", "updated_at") VALUES (${surahNum}, ${sqlLiteral(rawJson)}, 'v2', ${sqlLiteral(new Date().toISOString())});`
-      );
+      const nowIso = new Date().toISOString();
+      const maxCharsPerStmt = 45000;
+      if (rawJson.length <= maxCharsPerStmt) {
+        quranSeedLines.push(
+          `INSERT OR REPLACE INTO "quran_surah_cache" ("surah_number", "payload_json", "source_version", "updated_at") VALUES (${surahNum}, ${sqlLiteral(rawJson)}, 'v2', ${sqlLiteral(nowIso)});`
+        );
+      } else {
+        const chunks = [];
+        for (let i = 0; i < rawJson.length; i += maxCharsPerStmt) {
+          let end = Math.min(i + maxCharsPerStmt, rawJson.length);
+          // Avoid splitting a UTF-16 surrogate pair
+          const code = rawJson.charCodeAt(end - 1);
+          if (end < rawJson.length && code >= 0xd800 && code <= 0xdbff) {
+            end -= 1;
+          }
+          chunks.push(rawJson.slice(i, end));
+          i = end - maxCharsPerStmt;
+        }
+        quranSeedLines.push(
+          `INSERT OR REPLACE INTO "quran_surah_cache" ("surah_number", "payload_json", "source_version", "updated_at") VALUES (${surahNum}, ${sqlLiteral(chunks[0])}, 'v2', ${sqlLiteral(nowIso)});`
+        );
+        for (let c = 1; c < chunks.length; c++) {
+          quranSeedLines.push(
+            `UPDATE "quran_surah_cache" SET "payload_json" = "payload_json" || ${sqlLiteral(chunks[c])} WHERE "surah_number" = ${surahNum};`
+          );
+        }
+      }
       quranCachedCount++;
     }
   }

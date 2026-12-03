@@ -14,6 +14,7 @@ import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
 import { usePWAInstall } from '../../services/pwa';
 import type { MainTab } from '../../types/noor';
+import { resolvePublicAsset } from '../../utils/assetUrl';
 import { AdhanPlayerBar } from './AdhanPlayerBar';
 import { IslamicCalligraphyBackdrop } from './IslamicCalligraphyBackdrop';
 
@@ -63,7 +64,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer group"
           >
             <img
-              src="/icon.svg"
+              src={resolvePublicAsset('icon.svg')}
               alt=""
               className="h-8 w-8 rounded-xl shadow-[0_0_16px_-4px_rgba(34,211,238,0.55)] transition-transform group-hover:scale-105"
             />
@@ -142,7 +143,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
           onClick={() => setActiveTab('home')}
           className="flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <img src="/icon.svg" alt="" className="h-7 w-7 rounded-lg" />
+          <img src={resolvePublicAsset('icon.svg')} alt="" className="h-7 w-7 rounded-lg" />
           <span className="font-display text-lg font-bold tracking-tight text-teal-800 dark:text-cyan-300">
             {t.appName}
           </span>

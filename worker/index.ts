@@ -1,0 +1,1809 @@
+import { listKnowledgeSources } from '../server/knowledgeSources.ts';
+import { calculatePrayerTimes, validateCoordinates } from '../server/prayers.ts';
+import { normalizeAdhanSettings } from '../src/data/adhanCatalog.ts';
+import { DUA_CATEGORIES, VERIFIED_DUAS } from '../src/data/duas.ts';
+import {
+  HADITH_CATEGORIES,
+  HADITH_COLLECTIONS,
+  VERIFIED_HADITHS,
+} from '../src/data/hadiths.ts';
+import {
+  normalizeArabicForSearch,
+  validateDuaDataset,
+  validateHadithDataset,
+} from '../src/data/libraryValidation.ts';
+import { SURAHS_META } from '../src/data/surahs.ts';
+import type {
+  AIChatMessage,
+  AuthMergeStrategy,
+  AuthUser,
+  BookmarkItem,
+  BookmarkType,
+  FavoriteItem,
+  FavoriteType,
+  LearningProgressState,
+  PrayerLogDay,
+  QuizAttempt,
+  QuizCategory,
+  QuizDifficulty,
+  ReadingProgress,
+  TasbihItem,
+  UserAccountSnapshot,
+  UserPreferences,
+} from '../src/types/noor.ts';
+import {
+  buildSessionCookieHeader,
+  createGoogleAuthorizationUrl,
+  dummyPasswordCheck,
+  exchangeGoogleCodeForProfile,
+  extractSessionToken,
+  generateSessionToken,
+  getAllowedOrigins,
+  getGoogleCallbackUrl,
+  hashPassword,
+  hashSessionToken,
+  isGoogleOAuthConfigured,
+  isRequestOriginAllowed,
+  isValidEmail,
+  mergeUserAccountSnapshots,
+  normalizeEmail,
+  resolveOrCreateGuestIdentity,
+  validatePasswordStrength,
+  verifyAndConsumeGoogleState,
+  verifyPassword,
+} from './auth.ts';
+import {
+  appendChatMessages,
+  checkD1Health,
+  checkD1RateLimit,
+  clearChatMessages,
+  createEmailUser,
+  createUserSession,
+  deleteConversation,
+  deleteGuestBookmark,
+  deleteGuestFavorite,
+  deleteUserSession,
+  ensureConversation,
+  getChatMessages,
+  getGuestSnapshot,
+  getUserByEmail,
+  getUserById,
+  getUserBySessionTokenHash,
+  getUserDataSnapshot,
+  listConversations,
+  revokeOtherUserSessions,
+  saveGuestLearningProgress,
+  saveGuestPrayerLogDay,
+  saveGuestPreferences,
+  saveGuestQuizAttempt,
+  saveGuestReadingProgress,
+  saveGuestTasbihItems,
+  saveUserDataSnapshot,
+  updateConversationTitleIfDefault,
+  updateUserPassword,
+  upsertGuestBookmark,
+  upsertGuestFavorite,
+  upsertGoogleUser,
+} from './db.ts';
+import {
+  askIslamicAssistantWorker,
+  buildWelcomeAssistantMessage,
+  generateIslamicQuizWorker,
+} from './gemini.ts';
+import {
+  getLocalCachedOrFallbackSurahs,
+  getSurahDetail,
+  searchQuranVerses,
+} from './quranService.ts';
+import type { Env } from './types.ts';
+
+const ALLOWED_BOOKMARK_TYPES = new Set<BookmarkType>([
+  'ayah',
+  'dua',
+  'hadith',
+  'ai_answer',
+]);
+const ALLOWED_FAVORITE_TYPES = new Set<FavoriteType>(['dua', 'hadith', 'ayah']);
+const ALLOWED_QUIZ_CATEGORIES = new Set<QuizCategory>([
+  'aqeedah',
+  'salah',
+  'quran',
+  'hadith',
+  'seerah',
+  'manners',
+  'ramadan',
+  'zakat_hajj',
+  'history',
+  'Islamic History',
+  'Quran',
+  'Hadith',
+  'Seerah',
+  'Basic Islamic Knowledge',
+]);
+const ALLOWED_QUIZ_DIFFICULTIES = new Set<QuizDifficulty>([
+  'Beginner',
+  'Intermediate',
+  'Advanced',
+  'Scholar',
+]);
+const ALLOWED_QUIZ_LANGUAGES = new Set<'en' | 'bn' | 'ar'>(['en', 'bn', 'ar']);
+
+const RATE_WINDOW_MS = 60_000;
+const AI_RATE_MAX_REQUESTS = 24;
+const AUTH_RATE_MAX_REQUESTS = 30;
+const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
+
+function jsonResponse(
+  data: unknown,
+  status = 200,
+  extraHeaders?: Record<string, string>,
+  cookies?: string[]
+): Response {
+  const headers = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...(extraHeaders ?? {}),
+  });
+  if (cookies) {
+    for (const c of cookies) {
+      if (c) headers.append('Set-Cookie', c);
+    }
+  }
+  return new Response(JSON.stringify(data), { status, headers });
+}
+
+function htmlResponse(
+  html: string,
+  status = 200,
+  cookies?: string[]
+): Response {
+  const headers = new Headers({
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  if (cookies) {
+    for (const c of cookies) {
+      if (c) headers.append('Set-Cookie', c);
+    }
+  }
+  return new Response(html, { status, headers });
+}
+
+function safeJsonForInlineScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+class HttpRequestError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function parseJsonBody<T = Record<string, unknown>>(request: Request): Promise<T> {
+  const contentLen = Number(request.headers.get('content-length') || 0);
+  if (contentLen > MAX_JSON_BODY_BYTES) {
+    throw new HttpRequestError(413, 'Request payload exceeds 2 MB limit.');
+  }
+  const text = await request.text();
+  if (text.length > MAX_JSON_BODY_BYTES) {
+    throw new HttpRequestError(413, 'Request payload exceeds 2 MB limit.');
+  }
+  if (!text.trim()) {
+    return {} as T;
+  }
+  const contentType = (request.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    throw new HttpRequestError(415, 'Content-Type must be application/json.');
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new HttpRequestError(400, 'Malformed JSON request body.');
+  }
+}
+
+function getClientIpKey(request: Request): string {
+  return (
+    request.headers.get('cf-connecting-ip') ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'local'
+  );
+}
+
+async function resolveAuthUser(request: Request, env: Env): Promise<AuthUser | null> {
+  const token = extractSessionToken(request);
+  if (!token) return null;
+  const hash = await hashSessionToken(token);
+  return getUserBySessionTokenHash(env.DB, hash);
+}
+
+function applyCorsHeaders(request: Request, env: Env, response: Response): Response {
+  const reqOrigin = request.headers.get('origin');
+  const allowed = getAllowedOrigins(env);
+  const headers = new Headers(response.headers);
+  headers.set('Vary', 'Origin');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('X-Frame-Options', 'DENY');
+
+  if (reqOrigin) {
+    try {
+      const normalized = new URL(reqOrigin).origin;
+      if (allowed.has(normalized)) {
+        headers.set('Access-Control-Allow-Origin', normalized);
+        headers.set('Access-Control-Allow-Credentials', 'true');
+        headers.set(
+          'Access-Control-Allow-Headers',
+          'Content-Type, Authorization, X-Noor-Guest-Token'
+        );
+        headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+        headers.set('Access-Control-Expose-Headers', 'X-Noor-Guest-Token');
+      }
+    } catch {
+      // ignore invalid origin header
+    }
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function guestHeadersAndCookies(guest: {
+  signedToken: string;
+  setCookieHeader?: string;
+}): { headers: Record<string, string>; cookies: string[] } {
+  return {
+    headers: { 'X-Noor-Guest-Token': guest.signedToken },
+    cookies: guest.setCookieHeader ? [guest.setCookieHeader] : [],
+  };
+}
+
+const ALLOWED_HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'HEAD']);
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+async function routeRequest(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<Response> {
+  const url = new URL(request.url);
+  const pathname = url.pathname;
+  const method = request.method.toUpperCase();
+
+  if (!ALLOWED_HTTP_METHODS.has(method)) {
+    return jsonResponse({ error: `Method ${method} not allowed.` }, 405, {
+      Allow: 'GET, POST, PUT, DELETE, OPTIONS',
+    });
+  }
+
+  // CORS Preflight
+  if (method === 'OPTIONS') {
+    if (!isRequestOriginAllowed(request, env)) {
+      return new Response(null, { status: 403 });
+    }
+    return new Response(null, { status: 204 });
+  }
+
+  // Strict origin allowlist enforcement on all state-changing HTTP methods
+  if (MUTATING_METHODS.has(method) && !isRequestOriginAllowed(request, env)) {
+    return jsonResponse({ error: 'Cross-origin request from untrusted origin blocked.' }, 403);
+  }
+
+  // 1. Health check
+  if (method === 'GET' && pathname === '/api/health') {
+    const d1 = await checkD1Health(env.DB);
+    return jsonResponse({
+      ok: d1.ok,
+      service: 'noor-ai',
+      runtime: 'cloudflare-workers',
+      d1Tables: d1.tableCount,
+    });
+  }
+
+  // 2. Auth config
+  if (method === 'GET' && pathname === '/api/auth/config') {
+    return jsonResponse({
+      googleOAuthConfigured: isGoogleOAuthConfigured(env),
+      callbackUrl: getGoogleCallbackUrl(request, env),
+      passwordResetEmailConfigured: false,
+    });
+  }
+
+  // 3. Auth me
+  if (method === 'GET' && pathname === '/api/auth/me') {
+    const user = await resolveAuthUser(request, env);
+    return jsonResponse({
+      authenticated: Boolean(user),
+      user,
+    });
+  }
+
+  // 4. Register
+  if (method === 'POST' && pathname === '/api/auth/register') {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `auth-reg:${ip}`, RATE_WINDOW_MS, AUTH_RATE_MAX_REQUESTS);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many registration attempts. Please wait a moment and try again.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+
+    try {
+      const body = await parseJsonBody<{ email?: unknown; name?: unknown; password?: unknown }>(
+        request
+      );
+      const email = normalizeEmail(body.email);
+      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
+      const password = body.password;
+
+      if (!isValidEmail(email)) {
+        return jsonResponse({ error: 'Please enter a valid email address.' }, 400);
+      }
+      if (!name || name.length < 2) {
+        return jsonResponse({ error: 'Please enter your name (at least 2 characters).' }, 400);
+      }
+      const pwCheck = validatePasswordStrength(password);
+      if (!pwCheck.ok) {
+        return jsonResponse({ error: pwCheck.error }, 400);
+      }
+      if (await getUserByEmail(env.DB, email)) {
+        return jsonResponse(
+          { error: 'An account with this email already exists. Please sign in instead.' },
+          409
+        );
+      }
+
+      const { salt, hash } = await hashPassword(password as string);
+      const user = await createEmailUser(env.DB, {
+        id: `usr-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
+        email,
+        name,
+        passwordHash: hash,
+        passwordSalt: salt,
+      });
+
+      const token = generateSessionToken();
+      await createUserSession(env.DB, user.id, await hashSessionToken(token));
+      return jsonResponse({ user, token }, 201, undefined, [
+        buildSessionCookieHeader(request, token, false),
+      ]);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to register account.' },
+        400
+      );
+    }
+  }
+
+  // 5. Login (with transparent legacy scrypt -> PBKDF2 upgrade on success)
+  if (method === 'POST' && pathname === '/api/auth/login') {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `auth-login:${ip}`, RATE_WINDOW_MS, AUTH_RATE_MAX_REQUESTS);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many sign-in attempts. Please wait a moment and try again.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+
+    try {
+      const body = await parseJsonBody<{ email?: unknown; password?: unknown }>(request);
+      const email = normalizeEmail(body.email);
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!isValidEmail(email) || !password) {
+        return jsonResponse({ error: 'Email and password are required.' }, 400);
+      }
+
+      const existing = await getUserByEmail(env.DB, email);
+      if (!existing) {
+        await dummyPasswordCheck(password);
+        return jsonResponse({ error: 'Invalid email or password.' }, 401);
+      }
+      if (!existing.passwordHash || !existing.passwordSalt) {
+        return jsonResponse(
+          { error: 'This account uses Google Sign-In. Please continue with Google.' },
+          400
+        );
+      }
+
+      const check = await verifyPassword(password, existing.passwordSalt, existing.passwordHash);
+      if (!check.valid) {
+        return jsonResponse({ error: 'Invalid email or password.' }, 401);
+      }
+
+      // Safely upgrade legacy Node scrypt hashes to Web Crypto PBKDF2 ONLY AFTER verification passes
+      if (check.needsRehash) {
+        const upgraded = await hashPassword(password);
+        await updateUserPassword(env.DB, existing.id, upgraded.hash, upgraded.salt);
+      }
+
+      const token = generateSessionToken();
+      await createUserSession(env.DB, existing.id, await hashSessionToken(token));
+      const user = await getUserById(env.DB, existing.id);
+
+      return jsonResponse(
+        {
+          user: user
+            ? {
+                id: user.id,
+                email: user.email,
+                name: user.name,
+                authProvider: user.authProvider,
+                avatarUrl: user.avatarUrl ?? undefined,
+                hasPassword: Boolean(user.passwordHash && user.passwordSalt),
+                createdAt: user.createdAt,
+              }
+            : null,
+          token,
+        },
+        200,
+        undefined,
+        [buildSessionCookieHeader(request, token, false)]
+      );
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to sign in.' },
+        500
+      );
+    }
+  }
+
+  // 6. Logout
+  if (method === 'POST' && pathname === '/api/auth/logout') {
+    const token = extractSessionToken(request);
+    if (token) {
+      await deleteUserSession(env.DB, await hashSessionToken(token));
+    }
+    return jsonResponse({ ok: true }, 200, undefined, [
+      buildSessionCookieHeader(request, '', true),
+    ]);
+  }
+
+  // 7. Change password (revokes all other active sessions for this user)
+  if (method === 'POST' && pathname === '/api/auth/change-password') {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `auth-chpw:${ip}`, RATE_WINDOW_MS, AUTH_RATE_MAX_REQUESTS);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many password update attempts. Please wait a moment and try again.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+
+    const authUser = await resolveAuthUser(request, env);
+    if (!authUser) {
+      return jsonResponse(
+        { error: 'Authentication required. Please sign in or continue as guest.' },
+        401
+      );
+    }
+    try {
+      const fullUser = await getUserById(env.DB, authUser.id);
+      if (!fullUser) {
+        return jsonResponse({ error: 'Account record not found.' }, 404);
+      }
+      const body = await parseJsonBody<{ currentPassword?: unknown; newPassword?: unknown }>(
+        request
+      );
+      const newPassword = body.newPassword;
+      const pwCheck = validatePasswordStrength(newPassword);
+      if (!pwCheck.ok) {
+        return jsonResponse({ error: pwCheck.error }, 400);
+      }
+      if (fullUser.passwordHash && fullUser.passwordSalt) {
+        const currentPassword =
+          typeof body.currentPassword === 'string' ? body.currentPassword : '';
+        const check = await verifyPassword(
+          currentPassword,
+          fullUser.passwordSalt,
+          fullUser.passwordHash
+        );
+        if (!check.valid) {
+          return jsonResponse({ error: 'Current password is incorrect.' }, 401);
+        }
+      }
+      const { salt, hash } = await hashPassword(newPassword as string);
+      await updateUserPassword(env.DB, fullUser.id, hash, salt);
+
+      const currentToken = extractSessionToken(request);
+      const keepHash = currentToken ? await hashSessionToken(currentToken) : null;
+      await revokeOtherUserSessions(env.DB, fullUser.id, keepHash);
+
+      return jsonResponse({ ok: true });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to update password.' },
+        400
+      );
+    }
+  }
+
+  // 8. Password reset request
+  if (method === 'POST' && pathname === '/api/auth/password-reset/request') {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `auth-reset:${ip}`, RATE_WINDOW_MS, AUTH_RATE_MAX_REQUESTS);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many requests. Please wait a moment and try again.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+    try {
+      const body = await parseJsonBody<{ email?: unknown }>(request);
+      const email = normalizeEmail(body.email);
+      if (!isValidEmail(email)) {
+        return jsonResponse({ error: 'Please enter a valid email address.' }, 400);
+      }
+      return jsonResponse(
+        {
+          error:
+            'Automated password-reset emails are not configured on this server (no external email provider configured). If you are signed in, you can change your password in Profile or sign in with Google.',
+        },
+        501
+      );
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse({ error: 'Invalid request.' }, 400);
+    }
+  }
+
+  // 9. Google OAuth URL (strict Origin + Redirect URI validation)
+  if (method === 'GET' && pathname === '/api/auth/google/url') {
+    if (!isRequestOriginAllowed(request, env)) {
+      return jsonResponse({ error: 'Untrusted origin for Google OAuth initialization.' }, 403);
+    }
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `auth-google:${ip}`, RATE_WINDOW_MS, AUTH_RATE_MAX_REQUESTS);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many OAuth attempts. Please wait a moment and try again.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+    if (!isGoogleOAuthConfigured(env)) {
+      let callbackUrl = '';
+      try {
+        callbackUrl = getGoogleCallbackUrl(request, env);
+      } catch {
+        callbackUrl = '';
+      }
+      return jsonResponse(
+        {
+          error:
+            'Google Sign-In is not configured yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the Worker to enable Google login.',
+          callbackUrl,
+        },
+        503
+      );
+    }
+    try {
+      const { url: authUrl, callbackOrigin } = await createGoogleAuthorizationUrl(request, env);
+      return jsonResponse({ url: authUrl, callbackOrigin });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'OAuth configuration error.';
+      const status = /origin|untrusted/i.test(msg) ? 403 : 503;
+      return jsonResponse({ error: msg }, status);
+    }
+  }
+
+  // 10. Google OAuth Callback (single-use D1 state + exact allowlisted targetOrigin postMessage)
+  if (method === 'GET' && (pathname === '/auth/callback' || pathname === '/auth/callback/')) {
+    const state = url.searchParams.get('state') || '';
+    const code = url.searchParams.get('code') || '';
+    const oauthError = url.searchParams.get('error') || '';
+
+    const verifiedState = state ? await verifyAndConsumeGoogleState(state, request, env) : null;
+
+    if (oauthError) {
+      const targetOriginScript = verifiedState
+        ? safeJsonForInlineScript(verifiedState.origin)
+        : 'null';
+      const safeErr = safeJsonForInlineScript({
+        type: 'OAUTH_AUTH_ERROR',
+        error: `Google sign-in was cancelled or denied (${oauthError}).`,
+      });
+      return htmlResponse(
+        `<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;">
+          <p>${escapeHtml(`Google sign-in was cancelled (${oauthError}). You may close this window.`)}</p>
+          <script>
+            (function () {
+              var origin = ${targetOriginScript};
+              if (window.opener && origin) {
+                window.opener.postMessage(${safeErr}, origin);
+              }
+              setTimeout(function () { window.close(); }, 1200);
+            })();
+          </script>
+        </body></html>`,
+        400
+      );
+    }
+
+    if (!verifiedState || !code) {
+      return htmlResponse(
+        `<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;">
+          <p>Invalid or expired sign-in state. Please close this window and try again.</p>
+        </body></html>`,
+        400
+      );
+    }
+
+    const targetOrigin = safeJsonForInlineScript(verifiedState.origin);
+
+    try {
+      const profile = await exchangeGoogleCodeForProfile(code, request, env);
+      const user = await upsertGoogleUser(env.DB, {
+        id: `usr-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
+        email: profile.email,
+        name: profile.name,
+        googleSub: profile.googleSub,
+        avatarUrl: profile.avatarUrl,
+      });
+
+      const token = generateSessionToken();
+      await createUserSession(env.DB, user.id, await hashSessionToken(token));
+
+      const payload = safeJsonForInlineScript({
+        type: 'OAUTH_AUTH_SUCCESS',
+        token,
+        user,
+      });
+      return htmlResponse(
+        `<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;text-align:center;">
+          <h3>Noor AI — Sign-in verified</h3>
+          <p>Connecting your account...</p>
+          <script>
+            (function () {
+              var payload = ${payload};
+              var origin = ${targetOrigin};
+              if (window.opener && origin) {
+                window.opener.postMessage(payload, origin);
+              }
+              window.close();
+            })();
+          </script>
+        </body></html>`,
+        200,
+        [buildSessionCookieHeader(request, token, false)]
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
+      const safeErr = safeJsonForInlineScript({ type: 'OAUTH_AUTH_ERROR', error: msg });
+      return htmlResponse(
+        `<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;">
+          <p>${escapeHtml(msg)}</p>
+          <script>
+            (function () {
+              var origin = ${targetOrigin};
+              if (window.opener && origin) {
+                window.opener.postMessage(${safeErr}, origin);
+              }
+            })();
+          </script>
+        </body></html>`,
+        500
+      );
+    }
+  }
+
+  // 11. Account Data GET
+  if (method === 'GET' && pathname === '/api/account/data') {
+    const authUser = await resolveAuthUser(request, env);
+    if (!authUser) {
+      return jsonResponse(
+        { error: 'Authentication required. Please sign in or continue as guest.' },
+        401
+      );
+    }
+    const record = await getUserDataSnapshot(env.DB, authUser.id);
+    return jsonResponse({
+      hasCloudData: Boolean(record),
+      snapshot: record?.snapshot ?? null,
+      updatedAt: record?.updatedAt ?? null,
+    });
+  }
+
+  // 12. Account Data PUT
+  if (method === 'PUT' && pathname === '/api/account/data') {
+    const authUser = await resolveAuthUser(request, env);
+    if (!authUser) {
+      return jsonResponse(
+        { error: 'Authentication required. Please sign in or continue as guest.' },
+        401
+      );
+    }
+    try {
+      const body = await parseJsonBody<{ snapshot?: UserAccountSnapshot }>(request);
+      const snapshot = body.snapshot;
+      if (!snapshot || typeof snapshot !== 'object') {
+        return jsonResponse({ error: 'Account snapshot payload is required.' }, 400);
+      }
+      if (snapshot.preferences?.location) {
+        validateCoordinates(snapshot.preferences.location);
+      }
+      const saved = await saveUserDataSnapshot(env.DB, authUser.id, snapshot);
+      return jsonResponse({
+        snapshot: saved.snapshot,
+        updatedAt: saved.updatedAt,
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to sync account snapshot.' },
+        400
+      );
+    }
+  }
+
+  // 13. Account Merge POST
+  if (method === 'POST' && pathname === '/api/account/merge') {
+    const authUser = await resolveAuthUser(request, env);
+    if (!authUser) {
+      return jsonResponse(
+        { error: 'Authentication required. Please sign in or continue as guest.' },
+        401
+      );
+    }
+    try {
+      const body = await parseJsonBody<{
+        guestSnapshot?: UserAccountSnapshot;
+        strategy?: unknown;
+      }>(request);
+      const guestSnapshot = body.guestSnapshot;
+      const strategy: AuthMergeStrategy =
+        body.strategy === 'keep_guest' || body.strategy === 'keep_account'
+          ? body.strategy
+          : 'latest';
+      if (!guestSnapshot || typeof guestSnapshot !== 'object') {
+        return jsonResponse({ error: 'Guest data snapshot is required for merging.' }, 400);
+      }
+      if (guestSnapshot.preferences?.location) {
+        validateCoordinates(guestSnapshot.preferences.location);
+      }
+
+      const existing = await getUserDataSnapshot(env.DB, authUser.id);
+      const merged = mergeUserAccountSnapshots(
+        guestSnapshot,
+        existing?.snapshot ?? null,
+        strategy
+      );
+      const saved = await saveUserDataSnapshot(env.DB, authUser.id, merged);
+      return jsonResponse({
+        snapshot: saved.snapshot,
+        updatedAt: saved.updatedAt,
+        hadExistingCloudData: Boolean(existing),
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        {
+          error:
+            err instanceof Error ? err.message : 'Unable to merge guest data into account.',
+        },
+        400
+      );
+    }
+  }
+
+  // 14. Hydrated Guest / Scoped State GET /api/state
+  if (method === 'GET' && pathname === '/api/state') {
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const snapshot = authUser
+        ? (await getUserDataSnapshot(env.DB, authUser.id))?.snapshot ??
+          (await getGuestSnapshot(env.DB, guest.guestId))
+        : await getGuestSnapshot(env.DB, guest.guestId);
+
+      await ensureConversation(env.DB, scopeId, 'conv-default', 'Noor AI Conversation');
+      const conversations = await listConversations(env.DB, scopeId);
+      const activeConvId = conversations[0]?.id ?? 'conv-default';
+      const storedMessages = await getChatMessages(env.DB, scopeId, activeConvId);
+      const chatMessages =
+        storedMessages.length > 0
+          ? storedMessages
+          : [buildWelcomeAssistantMessage(activeConvId)];
+
+      return jsonResponse(
+        {
+          preferences: snapshot.preferences,
+          bookmarks: snapshot.bookmarks,
+          favorites: snapshot.favorites,
+          readingProgress: snapshot.readingProgress,
+          prayerLogs: snapshot.prayerLogs,
+          tasbih: snapshot.tasbih,
+          conversations,
+          activeConversationId: activeConvId,
+          chatMessages,
+          quizAttempts: snapshot.quizAttempts,
+          learningProgress: snapshot.learningProgress,
+        },
+        200,
+        headers,
+        cookies
+      );
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to load state' },
+        500
+      );
+    }
+  }
+
+  // 15. Preferences PUT
+  if (method === 'PUT' && pathname === '/api/preferences') {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const payload = await parseJsonBody<UserPreferences>(request);
+      if (payload?.location) {
+        validateCoordinates(payload.location);
+      }
+      const rawAdj = payload?.hijriAdjustment;
+      const hijriAdjustment: -1 | 0 | 1 = rawAdj === -1 || rawAdj === 1 ? rawAdj : 0;
+      const normalizedPayload: UserPreferences = {
+        ...payload,
+        hijriAdjustment,
+        adhanSettings: normalizeAdhanSettings(payload?.adhanSettings, payload?.notifications),
+      };
+      const updated = await saveGuestPreferences(env.DB, guest.guestId, normalizedPayload);
+      return jsonResponse(updated, 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Invalid preferences payload' },
+        400
+      );
+    }
+  }
+
+  // 16. Bookmarks POST
+  if (method === 'POST' && pathname === '/api/bookmarks') {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const body = await parseJsonBody<Partial<BookmarkItem>>(request);
+      const id = typeof body?.id === 'string' ? body.id.trim().slice(0, 120) : '';
+      const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 240) : '';
+      if (!id || !body?.type || !title) {
+        return jsonResponse({ error: 'Bookmark requires id, type, and title.' }, 400, headers, cookies);
+      }
+      if (!ALLOWED_BOOKMARK_TYPES.has(body.type)) {
+        return jsonResponse({ error: 'Invalid bookmark type.' }, 400, headers, cookies);
+      }
+      const list = await upsertGuestBookmark(env.DB, guest.guestId, {
+        id,
+        type: body.type,
+        title,
+        subtitle: typeof body.subtitle === 'string' ? body.subtitle.trim().slice(0, 240) : '',
+        arabic: typeof body.arabic === 'string' ? body.arabic.slice(0, 4000) : undefined,
+        translation:
+          typeof body.translation === 'string' ? body.translation.slice(0, 4000) : undefined,
+        reference:
+          typeof body.reference === 'string' ? body.reference.trim().slice(0, 240) : undefined,
+        createdAt:
+          typeof body.createdAt === 'string' && body.createdAt.trim()
+            ? body.createdAt.trim().slice(0, 64)
+            : new Date().toISOString(),
+      });
+      return jsonResponse(list, 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to save bookmark' },
+        400
+      );
+    }
+  }
+
+  // 17. Bookmarks DELETE /api/bookmarks/:id
+  const bookmarkDelMatch = pathname.match(/^\/api\/bookmarks\/([^/]+)$/);
+  if (method === 'DELETE' && bookmarkDelMatch) {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const id = decodeURIComponent(bookmarkDelMatch[1]);
+      const list = await deleteGuestBookmark(env.DB, guest.guestId, id);
+      return jsonResponse(list, 200, headers, cookies);
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to remove bookmark' },
+        400
+      );
+    }
+  }
+
+  // 18. Favorites POST
+  if (method === 'POST' && pathname === '/api/favorites') {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const body = await parseJsonBody<Partial<FavoriteItem>>(request);
+      const id = typeof body?.id === 'string' ? body.id.trim().slice(0, 120) : '';
+      const itemId = typeof body?.itemId === 'string' ? body.itemId.trim().slice(0, 120) : '';
+      const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 240) : '';
+      if (!id || !body?.type || !itemId || !title) {
+        return jsonResponse(
+          { error: 'Favorite requires id, type, itemId, and title.' },
+          400,
+          headers,
+          cookies
+        );
+      }
+      if (!ALLOWED_FAVORITE_TYPES.has(body.type)) {
+        return jsonResponse({ error: 'Invalid favorite type.' }, 400, headers, cookies);
+      }
+      const list = await upsertGuestFavorite(env.DB, guest.guestId, {
+        id,
+        type: body.type,
+        itemId,
+        title,
+        subtitle: typeof body.subtitle === 'string' ? body.subtitle.trim().slice(0, 240) : '',
+        arabic: typeof body.arabic === 'string' ? body.arabic.slice(0, 4000) : undefined,
+        translation:
+          typeof body.translation === 'string' ? body.translation.slice(0, 4000) : undefined,
+        reference:
+          typeof body.reference === 'string' ? body.reference.trim().slice(0, 240) : undefined,
+        createdAt:
+          typeof body.createdAt === 'string' && body.createdAt.trim()
+            ? body.createdAt.trim().slice(0, 64)
+            : new Date().toISOString(),
+      });
+      return jsonResponse(list, 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to save favorite' },
+        400
+      );
+    }
+  }
+
+  // 19. Favorites DELETE /api/favorites/:id
+  const favDelMatch = pathname.match(/^\/api\/favorites\/([^/]+)$/);
+  if (method === 'DELETE' && favDelMatch) {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const id = decodeURIComponent(favDelMatch[1]);
+      const list = await deleteGuestFavorite(env.DB, guest.guestId, id);
+      return jsonResponse(list, 200, headers, cookies);
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to remove favorite' },
+        400
+      );
+    }
+  }
+
+  // 20. Duas GET
+  if (method === 'GET' && pathname === '/api/duas') {
+    const category = (url.searchParams.get('category') || '').trim();
+    const qRaw = (url.searchParams.get('q') || '').trim();
+    const qLower = qRaw.toLowerCase();
+    const qNormAr = normalizeArabicForSearch(qRaw);
+
+    const items = VERIFIED_DUAS.filter((d) => {
+      if (category && category !== 'All' && d.category !== category) return false;
+      if (!qRaw) return true;
+      return (
+        d.title.toLowerCase().includes(qLower) ||
+        d.titleBengali.includes(qRaw) ||
+        d.titleArabic.includes(qRaw) ||
+        d.english.toLowerCase().includes(qLower) ||
+        d.bengali.includes(qRaw) ||
+        d.transliteration.toLowerCase().includes(qLower) ||
+        (d.transliterationBengali?.includes(qRaw) ?? false) ||
+        d.source.toLowerCase().includes(qLower) ||
+        d.reference.toLowerCase().includes(qLower) ||
+        d.contextOfUse.toLowerCase().includes(qLower) ||
+        d.arabic.includes(qRaw) ||
+        (qNormAr.length > 0 && normalizeArabicForSearch(d.arabic).includes(qNormAr))
+      );
+    });
+
+    return jsonResponse({
+      categories: DUA_CATEGORIES,
+      totalCount: VERIFIED_DUAS.length,
+      items,
+      validation: validateDuaDataset(VERIFIED_DUAS, DUA_CATEGORIES),
+    });
+  }
+
+  // 21. Hadiths GET
+  if (method === 'GET' && pathname === '/api/hadiths') {
+    const collection = (url.searchParams.get('collection') || '').trim();
+    const category = (url.searchParams.get('category') || '').trim();
+    const qRaw = (url.searchParams.get('q') || '').trim();
+    const qLower = qRaw.toLowerCase();
+    const qNormAr = normalizeArabicForSearch(qRaw);
+
+    const items = VERIFIED_HADITHS.filter((h) => {
+      if (collection && collection !== 'All' && h.collection !== collection) return false;
+      if (category && category !== 'All' && h.category !== category) return false;
+      if (!qRaw) return true;
+      return (
+        h.collection.toLowerCase().includes(qLower) ||
+        h.book.toLowerCase().includes(qLower) ||
+        h.chapter.toLowerCase().includes(qLower) ||
+        h.hadithNumber.toLowerCase().includes(qLower) ||
+        (h.crossReferences?.toLowerCase().includes(qLower) ?? false) ||
+        h.category.toLowerCase().includes(qLower) ||
+        h.narrator.toLowerCase().includes(qLower) ||
+        h.english.toLowerCase().includes(qLower) ||
+        h.bengali.includes(qRaw) ||
+        h.note.toLowerCase().includes(qLower) ||
+        h.arabic.includes(qRaw) ||
+        (qNormAr.length > 0 && normalizeArabicForSearch(h.arabic).includes(qNormAr))
+      );
+    });
+
+    return jsonResponse({
+      collections: HADITH_COLLECTIONS,
+      categories: HADITH_CATEGORIES,
+      totalCount: VERIFIED_HADITHS.length,
+      items,
+      validation: validateHadithDataset(VERIFIED_HADITHS, HADITH_CATEGORIES, HADITH_COLLECTIONS),
+    });
+  }
+
+  // 22. Reading Progress PUT
+  if (method === 'PUT' && pathname === '/api/reading-progress') {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const raw = await parseJsonBody<Partial<ReadingProgress>>(request);
+      const surahNumber = Number(raw?.surahNumber);
+      const ayahNumber = Number(raw?.ayahNumber);
+      const meta = Number.isInteger(surahNumber)
+        ? SURAHS_META.find((s) => s.number === surahNumber)
+        : undefined;
+      if (!meta) {
+        return jsonResponse(
+          { error: 'Invalid Surah number (expected 1–114).' },
+          400,
+          headers,
+          cookies
+        );
+      }
+      if (!Number.isInteger(ayahNumber) || ayahNumber < 1 || ayahNumber > meta.ayahCount) {
+        return jsonResponse(
+          { error: `Invalid Ayah number for Surah ${meta.nameEnglish} (expected 1–${meta.ayahCount}).` },
+          400,
+          headers,
+          cookies
+        );
+      }
+      const sanitized: ReadingProgress = {
+        surahNumber: meta.number,
+        ayahNumber,
+        surahNameEnglish:
+          typeof raw?.surahNameEnglish === 'string' && raw.surahNameEnglish.trim()
+            ? raw.surahNameEnglish.trim().slice(0, 80)
+            : meta.nameEnglish,
+        surahNameArabic:
+          typeof raw?.surahNameArabic === 'string' && raw.surahNameArabic.trim()
+            ? raw.surahNameArabic.trim().slice(0, 80)
+            : meta.nameArabic,
+        updatedAt:
+          typeof raw?.updatedAt === 'string' && raw.updatedAt.trim()
+            ? raw.updatedAt.trim().slice(0, 64)
+            : new Date().toISOString(),
+      };
+      const saved = await saveGuestReadingProgress(env.DB, guest.guestId, sanitized);
+      return jsonResponse(saved, 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to save reading progress' },
+        400
+      );
+    }
+  }
+
+  // 23. Prayer Logs PUT
+  if (method === 'PUT' && pathname === '/api/prayer-logs') {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const raw = await parseJsonBody<Partial<PrayerLogDay>>(request);
+      if (!raw?.dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(raw.dateKey)) {
+        return jsonResponse(
+          { error: 'Invalid dateKey format (expected YYYY-MM-DD).' },
+          400,
+          headers,
+          cookies
+        );
+      }
+      const sanitized: PrayerLogDay = {
+        dateKey: raw.dateKey,
+        fajr: Boolean(raw.fajr),
+        dhuhr: Boolean(raw.dhuhr),
+        asr: Boolean(raw.asr),
+        maghrib: Boolean(raw.maghrib),
+        isha: Boolean(raw.isha),
+      };
+      const logs = await saveGuestPrayerLogDay(env.DB, guest.guestId, sanitized);
+      return jsonResponse(logs, 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to save prayer log' },
+        400
+      );
+    }
+  }
+
+  // 24. Tasbih PUT
+  if (method === 'PUT' && pathname === '/api/tasbih') {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const body = await parseJsonBody<unknown>(request);
+      if (!Array.isArray(body)) {
+        return jsonResponse({ error: 'Tasbih payload must be an array.' }, 400, headers, cookies);
+      }
+      const seenIds = new Set<string>();
+      const sanitized: TasbihItem[] = [];
+      for (const raw of body as Partial<TasbihItem>[]) {
+        if (
+          !raw ||
+          typeof raw.id !== 'string' ||
+          !raw.id.trim() ||
+          typeof raw.label !== 'string' ||
+          !raw.label.trim()
+        ) {
+          continue;
+        }
+        const id = raw.id.trim();
+        if (seenIds.has(id)) continue;
+        seenIds.add(id);
+        sanitized.push({
+          ...raw,
+          id,
+          label: raw.label.trim().slice(0, 120),
+          arabic: typeof raw.arabic === 'string' ? raw.arabic.trim().slice(0, 300) : id,
+          bengali: typeof raw.bengali === 'string' ? raw.bengali.trim().slice(0, 200) : '',
+          meaning: typeof raw.meaning === 'string' ? raw.meaning.trim().slice(0, 300) : '',
+          count: Math.max(0, Math.min(1_000_000, Math.floor(Number(raw.count) || 0))),
+          target: Math.max(1, Math.min(1_000_000, Math.floor(Number(raw.target) || 33))),
+          totalLifetime: Math.max(
+            0,
+            Math.min(100_000_000, Math.floor(Number(raw.totalLifetime) || 0))
+          ),
+          sessionsCompleted: Math.max(0, Math.floor(Number(raw.sessionsCompleted) || 0)),
+        });
+      }
+      const items = await saveGuestTasbihItems(env.DB, guest.guestId, sanitized);
+      return jsonResponse(items, 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to save tasbih state' },
+        400
+      );
+    }
+  }
+
+  // 25. Learning Progress PUT
+  if (method === 'PUT' && pathname === '/api/learning-progress') {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const payload = await parseJsonBody<LearningProgressState>(request);
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        return jsonResponse(
+          { error: 'Learning progress payload must be an object.' },
+          400,
+          headers,
+          cookies
+        );
+      }
+      const saved = await saveGuestLearningProgress(env.DB, guest.guestId, payload);
+      return jsonResponse(saved, 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to save learning progress' },
+        400
+      );
+    }
+  }
+
+  // 26. Quiz Attempts POST
+  if (method === 'POST' && pathname === '/api/quiz/attempts') {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const raw = await parseJsonBody<Partial<QuizAttempt>>(request);
+      const total = Math.floor(Number(raw?.total));
+      if (!Number.isFinite(total) || total < 1 || total > 500) {
+        return jsonResponse(
+          { error: 'Quiz attempt total must be between 1 and 500.' },
+          400,
+          headers,
+          cookies
+        );
+      }
+      const rawScore = Math.floor(Number(raw?.score) || 0);
+      const score = Math.max(0, Math.min(total, rawScore));
+      const rawCorrect =
+        raw?.correctCount !== undefined ? Math.floor(Number(raw.correctCount)) : score;
+      const correctCount = Math.max(
+        0,
+        Math.min(total, Number.isFinite(rawCorrect) ? rawCorrect : score)
+      );
+      const rawIncorrect =
+        raw?.incorrectCount !== undefined
+          ? Math.floor(Number(raw.incorrectCount))
+          : total - correctCount;
+      const incorrectCount = Math.max(
+        0,
+        Math.min(
+          total - correctCount,
+          Number.isFinite(rawIncorrect) ? rawIncorrect : total - correctCount
+        )
+      );
+
+      const sanitized: QuizAttempt = {
+        id:
+          typeof raw?.id === 'string' && raw.id.trim()
+            ? raw.id.trim().slice(0, 80)
+            : `quiz-${Date.now()}`,
+        category:
+          typeof raw?.category === 'string' && raw.category.trim()
+            ? raw.category.trim().slice(0, 80)
+            : 'General',
+        categoryId: raw?.categoryId,
+        topicId:
+          typeof raw?.topicId === 'string' && raw.topicId.trim()
+            ? raw.topicId.trim().slice(0, 80)
+            : undefined,
+        topicTitle:
+          typeof raw?.topicTitle === 'string' && raw.topicTitle.trim()
+            ? raw.topicTitle.trim().slice(0, 140)
+            : undefined,
+        difficulty:
+          typeof raw?.difficulty === 'string' && raw.difficulty.trim()
+            ? raw.difficulty.trim().slice(0, 40)
+            : 'All',
+        score,
+        total,
+        correctCount,
+        incorrectCount,
+        isAiGenerated: Boolean(raw?.isAiGenerated),
+        createdAt:
+          typeof raw?.createdAt === 'string' && raw.createdAt.trim()
+            ? raw.createdAt.trim()
+            : new Date().toISOString(),
+      };
+
+      const list = await saveGuestQuizAttempt(env.DB, guest.guestId, sanitized);
+      return jsonResponse(list, 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Failed to record quiz attempt' },
+        400
+      );
+    }
+  }
+
+  // 27. Prayer Times POST
+  if (method === 'POST' && pathname === '/api/prayers') {
+    try {
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const body = await parseJsonBody<{
+        location?: UserPreferences['location'];
+        method?: UserPreferences['calculationMethod'];
+        madhab?: UserPreferences['madhab'];
+        dateIso?: string;
+      }>(request);
+
+      const prefs = (await getGuestSnapshot(env.DB, guest.guestId)).preferences;
+      const location = body.location ?? prefs.location;
+      const calcMethod = body.method ?? prefs.calculationMethod;
+      const madhab = body.madhab ?? prefs.madhab;
+      const date =
+        typeof body.dateIso === 'string' && body.dateIso ? new Date(body.dateIso) : undefined;
+      const result = calculatePrayerTimes({ location, method: calcMethod, madhab, date });
+      return jsonResponse(result, 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to calculate prayer times' },
+        400
+      );
+    }
+  }
+
+  // 28. Quran Surahs Meta GET
+  if (method === 'GET' && pathname === '/api/quran/surahs') {
+    return jsonResponse(SURAHS_META);
+  }
+
+  // 29. Quran Offline Core GET
+  if (method === 'GET' && pathname === '/api/quran/offline-core') {
+    try {
+      const surahs = await getLocalCachedOrFallbackSurahs(env.DB);
+      return jsonResponse({ surahs });
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to load offline core Surahs' },
+        500
+      );
+    }
+  }
+
+  // 30. Quran Surah Detail GET /api/quran/surah/:id
+  const surahMatch = pathname.match(/^\/api\/quran\/surah\/([^/]+)$/);
+  if (method === 'GET' && surahMatch) {
+    const num = Number(surahMatch[1]);
+    if (!Number.isInteger(num) || num < 1 || num > 114) {
+      return jsonResponse(
+        { error: 'Invalid Surah number. Expected an integer from 1 to 114.' },
+        400
+      );
+    }
+    try {
+      const detail = await getSurahDetail(env.DB, num, ctx);
+      return jsonResponse(detail);
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to fetch verified Surah text' },
+        502
+      );
+    }
+  }
+
+  // 31. Quran Search GET
+  if (method === 'GET' && pathname === '/api/quran/search') {
+    try {
+      const q = (url.searchParams.get('q') || '').trim();
+      if (q.length > 160) {
+        return jsonResponse({ error: 'Search query must be 160 characters or fewer.' }, 400);
+      }
+      const results = await searchQuranVerses(q);
+      return jsonResponse(results);
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Search failed' },
+        500
+      );
+    }
+  }
+
+  // 32. AI Sources GET
+  if (method === 'GET' && pathname === '/api/ai/sources') {
+    return jsonResponse(listKnowledgeSources());
+  }
+
+  // 33. AI Conversations GET
+  if (method === 'GET' && pathname === '/api/ai/conversations') {
+    const authUser = await resolveAuthUser(request, env);
+    const guest = await resolveOrCreateGuestIdentity(request, env);
+    const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+    const { headers, cookies } = guestHeadersAndCookies(guest);
+    const convs = await listConversations(env.DB, scopeId);
+    return jsonResponse(convs, 200, headers, cookies);
+  }
+
+  // 34. AI Conversations POST
+  if (method === 'POST' && pathname === '/api/ai/conversations') {
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const body = await parseJsonBody<{ title?: unknown }>(request);
+      const id = `conv-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`;
+      const rawTitle = typeof body?.title === 'string' ? body.title.trim() : '';
+      const title = rawTitle ? rawTitle.slice(0, 80) : 'New Islamic Inquiry';
+
+      const conv = await ensureConversation(env.DB, scopeId, id, title);
+      const conversations = await listConversations(env.DB, scopeId);
+      const messages = [buildWelcomeAssistantMessage(id)];
+
+      return jsonResponse({ conversation: conv, conversations, messages }, 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to create conversation.' },
+        500
+      );
+    }
+  }
+
+  // 35. AI Conversation Messages GET /api/ai/conversations/:id/messages
+  const convMsgsMatch = pathname.match(/^\/api\/ai\/conversations\/([^/]+)\/messages$/);
+  if (method === 'GET' && convMsgsMatch) {
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const convId = decodeURIComponent(convMsgsMatch[1]).trim().slice(0, 100);
+      if (!convId) {
+        return jsonResponse({ error: 'Conversation id is required.' }, 400, headers, cookies);
+      }
+
+      const stored = await getChatMessages(env.DB, scopeId, convId);
+      return jsonResponse(
+        stored.length > 0 ? stored : [buildWelcomeAssistantMessage(convId)],
+        200,
+        headers,
+        cookies
+      );
+    } catch (err) {
+      if (err instanceof Error && err.message === 'FORBIDDEN_CONVERSATION_ACCESS') {
+        return jsonResponse({ error: 'Conversation not found for this session.' }, 403);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to load conversation messages.' },
+        500
+      );
+    }
+  }
+
+  // 36. AI Conversation DELETE /api/ai/conversations/:id
+  const convDelMatch = pathname.match(/^\/api\/ai\/conversations\/([^/]+)$/);
+  if (method === 'DELETE' && convDelMatch) {
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const convId = decodeURIComponent(convDelMatch[1]).trim().slice(0, 100);
+      if (!convId) {
+        return jsonResponse({ error: 'Conversation id is required.' }, 400, headers, cookies);
+      }
+
+      const res = await deleteConversation(env.DB, scopeId, convId);
+      let remaining = res.remaining;
+      if (remaining.length === 0) {
+        await ensureConversation(env.DB, scopeId, 'conv-default', 'Noor AI Conversation');
+        remaining = await listConversations(env.DB, scopeId);
+      }
+      const nextConvId = remaining[0].id;
+      const stored = await getChatMessages(env.DB, scopeId, nextConvId);
+      return jsonResponse(
+        {
+          conversations: remaining,
+          activeConversationId: nextConvId,
+          messages: stored.length > 0 ? stored : [buildWelcomeAssistantMessage(nextConvId)],
+        },
+        200,
+        headers,
+        cookies
+      );
+    } catch (err) {
+      if (err instanceof Error && err.message === 'FORBIDDEN_CONVERSATION_ACCESS') {
+        return jsonResponse({ error: 'Conversation not found for this session.' }, 403);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to delete conversation.' },
+        500
+      );
+    }
+  }
+
+  // 37. AI Ask POST
+  if (method === 'POST' && pathname === '/api/ai/ask') {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `ai:${ip}`, RATE_WINDOW_MS, AI_RATE_MAX_REQUESTS);
+    if (!rl.allowed) {
+      return jsonResponse(
+        {
+          error:
+            'Too many AI requests in a short period. Please wait a moment and try again.',
+        },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const body = await parseJsonBody<{
+        question?: unknown;
+        language?: unknown;
+        conversationId?: unknown;
+      }>(request);
+
+      const rawQuestion = body?.question;
+      if (typeof rawQuestion !== 'string') {
+        return jsonResponse({ error: 'Question must be a text string.' }, 400, headers, cookies);
+      }
+      const question = rawQuestion.trim();
+      if (!question) {
+        return jsonResponse({ error: 'Please enter a question.' }, 400, headers, cookies);
+      }
+      if (question.length > 1500) {
+        return jsonResponse(
+          { error: 'Question is too long (maximum 1,500 characters).' },
+          400,
+          headers,
+          cookies
+        );
+      }
+
+      const language = (['en', 'bn', 'ar', 'auto'].includes(String(body?.language))
+        ? body.language
+        : 'auto') as 'en' | 'bn' | 'ar' | 'auto';
+      const conversationId =
+        typeof body?.conversationId === 'string' && body.conversationId.trim()
+          ? body.conversationId.trim().slice(0, 100)
+          : 'conv-default';
+
+      await ensureConversation(env.DB, scopeId, conversationId);
+      const serverHistory = (await getChatMessages(env.DB, scopeId, conversationId))
+        .slice(-6)
+        .map((m) => ({ role: m.role, content: m.content }));
+
+      const prefs = authUser
+        ? (await getUserDataSnapshot(env.DB, authUser.id))?.snapshot.preferences
+        : (await getGuestSnapshot(env.DB, guest.guestId)).preferences;
+
+      const pipeline = await askIslamicAssistantWorker({
+        env,
+        ctx,
+        question,
+        language,
+        history: serverHistory,
+        preferredMadhab: prefs?.madhab,
+      });
+
+      await updateConversationTitleIfDefault(env.DB, scopeId, conversationId, question);
+
+      const now = Date.now();
+      const userMsg: AIChatMessage = {
+        id: `u-${now}-${crypto.randomUUID().slice(0, 8)}`,
+        conversationId,
+        role: 'user',
+        content: question,
+        language: pipeline.retrieval.detectedLanguage,
+        createdAt: new Date(now).toISOString(),
+      };
+
+      const assistantMsg: AIChatMessage = {
+        id: `a-${now + 1}-${crypto.randomUUID().slice(0, 8)}`,
+        conversationId,
+        role: 'assistant',
+        content: pipeline.validated.answer,
+        explanation: pipeline.validated.explanation,
+        language: pipeline.retrieval.detectedLanguage,
+        intent: pipeline.retrieval.intent,
+        quranReferences: pipeline.validated.quranReferences,
+        hadithReferences: pipeline.validated.hadithReferences,
+        madhabNotes: pipeline.validated.madhabNotes,
+        sourcesUsed: pipeline.validated.sourcesUsed,
+        scholarlyDisclaimer: pipeline.validated.scholarlyDisclaimer,
+        suggestedFollowUps: pipeline.validated.suggestedFollowUps,
+        createdAt: new Date(now + 1).toISOString(),
+      };
+
+      const messages = await appendChatMessages(
+        env.DB,
+        scopeId,
+        [userMsg, assistantMsg],
+        conversationId
+      );
+      const conversations = await listConversations(env.DB, scopeId);
+
+      return jsonResponse(
+        {
+          userMsg,
+          assistantMsg,
+          messages,
+          conversations,
+          activeConversationId: conversationId,
+        },
+        200,
+        headers,
+        cookies
+      );
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      if (err instanceof Error && err.message === 'FORBIDDEN_CONVERSATION_ACCESS') {
+        return jsonResponse({ error: 'Conversation not found for this session.' }, 403);
+      }
+      const rawMessage =
+        err instanceof Error ? err.message : 'Islamic AI assistant encountered an error.';
+      const isUnavailable =
+        rawMessage.includes('GEMINI_API_KEY') ||
+        /503|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|timed out/i.test(rawMessage);
+      const status = isUnavailable ? 503 : 500;
+      const friendlyMessage = isUnavailable
+        ? rawMessage.includes('GEMINI_API_KEY')
+          ? 'Islamic AI service is not configured on the server.'
+          : 'Noor AI language service is experiencing temporary high demand. Please retry in a moment.'
+        : 'Islamic AI assistant encountered an unexpected error. Please try again.';
+      return jsonResponse({ error: friendlyMessage }, status);
+    }
+  }
+
+  // 38. AI History DELETE
+  if (method === 'DELETE' && pathname === '/api/ai/history') {
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const convId =
+        (url.searchParams.get('conversationId') || '').trim().slice(0, 100) || 'conv-default';
+      await clearChatMessages(env.DB, scopeId, convId);
+      return jsonResponse([buildWelcomeAssistantMessage(convId)], 200, headers, cookies);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'FORBIDDEN_CONVERSATION_ACCESS') {
+        return jsonResponse({ error: 'Conversation not found for this session.' }, 403);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to clear conversation history.' },
+        500
+      );
+    }
+  }
+
+  // 39. AI Quiz POST
+  if (method === 'POST' && pathname === '/api/ai/quiz') {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `ai:${ip}`, RATE_WINDOW_MS, AI_RATE_MAX_REQUESTS);
+    if (!rl.allowed) {
+      return jsonResponse(
+        {
+          error:
+            'Too many AI requests in a short period. Please wait a moment and try again.',
+        },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+
+    try {
+      const body = await parseJsonBody<{
+        category?: unknown;
+        difficulty?: unknown;
+        language?: unknown;
+      }>(request);
+
+      const rawCategory = body?.category ?? 'Basic Islamic Knowledge';
+      const rawDifficulty = body?.difficulty ?? 'Beginner';
+      const rawLanguage = body?.language ?? 'en';
+
+      if (
+        typeof rawCategory !== 'string' ||
+        !ALLOWED_QUIZ_CATEGORIES.has(rawCategory as QuizCategory)
+      ) {
+        return jsonResponse({ error: 'Invalid quiz category.' }, 400);
+      }
+      if (
+        typeof rawDifficulty !== 'string' ||
+        !ALLOWED_QUIZ_DIFFICULTIES.has(rawDifficulty as QuizDifficulty)
+      ) {
+        return jsonResponse({ error: 'Invalid quiz difficulty.' }, 400);
+      }
+      if (
+        typeof rawLanguage !== 'string' ||
+        !ALLOWED_QUIZ_LANGUAGES.has(rawLanguage as 'en' | 'bn' | 'ar')
+      ) {
+        return jsonResponse({ error: 'Invalid quiz language.' }, 400);
+      }
+
+      const questions = await generateIslamicQuizWorker({
+        env,
+        category: rawCategory as QuizCategory,
+        difficulty: rawDifficulty as QuizDifficulty,
+        language: rawLanguage as 'en' | 'bn' | 'ar',
+      });
+      return jsonResponse({ questions });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      const rawMessage =
+        err instanceof Error ? err.message : 'Unable to generate AI quiz questions.';
+      const isUnavailable =
+        rawMessage.includes('GEMINI_API_KEY') ||
+        /503|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|timed out/i.test(rawMessage);
+      return jsonResponse(
+        {
+          error: isUnavailable
+            ? rawMessage.includes('GEMINI_API_KEY')
+              ? 'AI quiz generator is not configured on the server.'
+              : 'Noor AI language service is experiencing temporary high demand. Please retry in a moment.'
+            : 'Unable to generate AI quiz questions right now. Please try again.',
+        },
+        isUnavailable ? 503 : 500
+      );
+    }
+  }
+
+  return jsonResponse({ error: `Not found: ${method} ${pathname}` }, 404);
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    try {
+      const res = await routeRequest(request, env, ctx);
+      return applyCorsHeaders(request, env, res);
+    } catch (err) {
+      const errRes = jsonResponse(
+        { error: err instanceof Error ? err.message : 'Internal Worker error' },
+        500
+      );
+      return applyCorsHeaders(request, env, errRes);
+    }
+  },
+};

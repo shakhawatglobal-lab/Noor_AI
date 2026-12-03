@@ -30,6 +30,8 @@ import type {
   UserPreferences,
 } from '../types/noor';
 
+import { offlineDb } from './offlineDb';
+
 export interface KnowledgeSourceSummary {
   sourceId: string;
   sourceType: string;
@@ -56,7 +58,33 @@ export interface HydratedState {
   learningProgress: LearningProgressState;
 }
 
+const RAW_API_BASE =
+  typeof import.meta !== 'undefined' &&
+  typeof import.meta.env?.VITE_API_BASE_URL === 'string'
+    ? import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, '')
+    : '';
+
+export function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return RAW_API_BASE ? `${RAW_API_BASE}${normalizedPath}` : normalizedPath;
+}
+
+export function getApiOrigin(): string {
+  if (RAW_API_BASE) {
+    try {
+      const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+      return new URL(RAW_API_BASE, base).origin;
+    } catch {
+      // fall back to window origin
+    }
+  }
+  return typeof window !== 'undefined' ? window.location.origin : '';
+}
+
 let authTokenMemory: string | null = null;
+let guestTokenMemory: string | null = null;
+let guestTokenHydrated = false;
 
 export function setApiAuthToken(token: string | null): void {
   authTokenMemory = token;
@@ -64,6 +92,20 @@ export function setApiAuthToken(token: string | null): void {
 
 export function getApiAuthToken(): string | null {
   return authTokenMemory;
+}
+
+async function ensureGuestTokenLoaded(): Promise<string | null> {
+  if (guestTokenMemory || guestTokenHydrated) return guestTokenMemory;
+  guestTokenHydrated = true;
+  try {
+    const stored = await offlineDb.getGuestToken();
+    if (stored && typeof stored === 'string' && stored.startsWith('g_') && !guestTokenMemory) {
+      guestTokenMemory = stored;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return guestTokenMemory;
 }
 
 async function requestJson<T>(
@@ -75,20 +117,32 @@ async function requestJson<T>(
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
   try {
+    const guestToken = await ensureGuestTokenLoaded();
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
       ...((init?.headers as Record<string, string> | undefined) ?? {}),
     };
+    if (init?.body !== undefined && !headers['Content-Type'] && !headers['content-type']) {
+      headers['Content-Type'] = 'application/json';
+    }
     if (authTokenMemory && !headers.Authorization) {
       headers.Authorization = `Bearer ${authTokenMemory}`;
     }
+    if (guestToken && !headers['X-Noor-Guest-Token']) {
+      headers['X-Noor-Guest-Token'] = guestToken;
+    }
 
-    const res = await fetch(url, {
+    const res = await fetch(resolveApiUrl(url), {
       ...init,
       headers,
       credentials: 'include',
       signal: init?.signal ?? controller.signal,
     });
+
+    const nextGuestToken = res.headers.get('x-noor-guest-token');
+    if (nextGuestToken && nextGuestToken.startsWith('g_') && nextGuestToken !== guestTokenMemory) {
+      guestTokenMemory = nextGuestToken;
+      void offlineDb.saveGuestToken(nextGuestToken);
+    }
 
     const contentType = res.headers.get('content-type') || '';
     const isJson = contentType.includes('application/json');
@@ -323,7 +377,8 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ email }),
       }),
-    getGoogleUrl: () => requestJson<{ url: string }>('/api/auth/google/url'),
+    getGoogleUrl: () =>
+      requestJson<{ url: string; callbackOrigin?: string }>('/api/auth/google/url'),
   },
 
   account: {

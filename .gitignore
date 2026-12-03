@@ -7,7 +7,7 @@ coverage/
 .env*
 !.env.example
 
-# SQLite databases, backups, private data snapshots, and local Wrangler state
+# SQLite databases, backups, private data snapshots, and local Wrangler/PWA build state
 data/*.db
 data/*.db-*
 data/noor_backup*
@@ -15,4 +15,7 @@ data/migration_snapshot/
 migrations/*seed*.sql
 migrations/*.data.sql
 .wrangler/
+dev-dist/
 .dev.vars
+.dev.vars.*
+!.dev.vars.example
