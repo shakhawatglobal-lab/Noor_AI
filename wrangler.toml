@@ -7,7 +7,6 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 NODE_ENV = "production"
-WORKER_URL = "http://127.0.0.1:8787"
 FRONTEND_ORIGIN = "https://shakhawatglobal-lab.github.io"
 ALLOWED_ORIGINS = "https://shakhawatglobal-lab.github.io"
 
