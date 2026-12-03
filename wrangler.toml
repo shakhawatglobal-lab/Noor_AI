@@ -9,6 +9,8 @@ compatibility_flags = ["nodejs_compat"]
 NODE_ENV = "production"
 FRONTEND_ORIGIN = "https://shakhawatglobal-lab.github.io"
 ALLOWED_ORIGINS = "https://shakhawatglobal-lab.github.io"
+GOOGLE_CLIENT_ID = "84828626986-arq2bf6hvh570vdsbil2qlc77jccuqkm.apps.googleusercontent.com"
+WORKER_URL = "https://noor-ai.shakhawat-global.workers.dev"o"
 
 # Local D1 binding (placeholder database_id — never points to any remote/production D1)
 [[d1_databases]]
