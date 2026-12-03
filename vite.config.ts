@@ -76,6 +76,34 @@ export default defineConfig(({ mode }) => {
               type: 'image/svg+xml',
             },
           ],
+          shortcuts: [
+            {
+              name: 'Prayer Time Widget',
+              short_name: 'Prayer HUD',
+              description: 'Launch futuristic Islamic live Salah countdown widget',
+              url: `${basePath}?widget=prayer`,
+              icons: [
+                {
+                  src: `${basePath}pwa-192x192.png`,
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
+            },
+            {
+              name: 'Qibla Compass',
+              short_name: 'Qibla',
+              description: 'Open offline Qibla direction vector compass',
+              url: `${basePath}?tool=qibla`,
+              icons: [
+                {
+                  src: `${basePath}pwa-192x192.png`,
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
+            },
+          ],
         },
         workbox: {
           cleanupOutdatedCaches: true,

@@ -6,6 +6,7 @@ import { SplashScreen } from './components/layout/SplashScreen';
 import { ProfileModule } from './components/profile/ProfileModule';
 import { QuranModule } from './components/quran/QuranModule';
 import { IslamicToolsHub } from './components/tools/IslamicToolsHub';
+import { StandaloneWidgetView } from './components/widgets/StandaloneWidgetView';
 import { LoadingState } from './components/ui/CommonUI';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { NoorProvider, useNoor } from './context/NoorContext';
@@ -13,13 +14,29 @@ import { getTranslations } from './i18n/translations';
 import { initPwaServiceWorker } from './services/pwa';
 
 function NoorContent() {
-  const { activeTab, loadingState, preferences, setActiveTab } = useNoor();
-  const [showSplash, setShowSplash] = useState(true);
+  const {
+    activeTab,
+    loadingState,
+    preferences,
+    setActiveTab,
+    isWidgetMode,
+    exitWidgetMode,
+  } = useNoor();
+  const [showSplash, setShowSplash] = useState(() => !isWidgetMode);
   const t = getTranslations(preferences.language);
 
   useEffect(() => {
     initPwaServiceWorker();
   }, []);
+
+  if (isWidgetMode) {
+    return (
+      <StandaloneWidgetView
+        onExitWidgetMode={() => exitWidgetMode()}
+        onOpenPrayerSettings={() => exitWidgetMode('prayer-times')}
+      />
+    );
+  }
 
   if (showSplash) {
     return <SplashScreen onFinish={() => setShowSplash(false)} />;

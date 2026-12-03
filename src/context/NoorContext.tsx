@@ -50,6 +50,12 @@ import {
   normalizeLearningProgress,
 } from '../utils/learningEngine';
 import { calculatePrayerTimesOffline } from '../utils/offlinePrayers';
+import {
+  DEFAULT_WIDGET_PREFERENCES,
+  getRequestedInitialTool,
+  isWidgetLaunchMode,
+  normalizeWidgetPreferences,
+} from '../utils/prayerWidgetUtils';
 
 const FALLBACK_PREFS: UserPreferences = {
   language: 'en',
@@ -75,6 +81,7 @@ const FALLBACK_PREFS: UserPreferences = {
     adhanAudio: 'chime',
   },
   adhanSettings: createDefaultAdhanSettings(),
+  widgetPreferences: DEFAULT_WIDGET_PREFERENCES,
   quranShowArabic: true,
   quranShowBengali: true,
   quranShowEnglish: false,
@@ -131,6 +138,7 @@ function sanitizePreferences(raw?: Partial<UserPreferences>): UserPreferences {
     },
     notifications,
     adhanSettings: normalizeAdhanSettings(raw?.adhanSettings, notifications),
+    widgetPreferences: normalizeWidgetPreferences(raw?.widgetPreferences),
   };
 }
 
@@ -173,6 +181,9 @@ interface NoorContextValue {
   prefilledAiPrompt: string;
   askAiWithPrompt: (prompt: string) => void;
   clearPrefilledAiPrompt: () => void;
+  isWidgetMode: boolean;
+  enterWidgetMode: () => void;
+  exitWidgetMode: (targetTool?: ToolId) => void;
 
   isOnline: boolean;
   syncStatus: SyncStatusMode;
@@ -290,10 +301,24 @@ export function getLocationDateKey(timezone?: string): string {
 export function NoorProvider({ children }: { children: React.ReactNode }) {
   const isOnline = useOnlineStatus();
 
-  const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [activeTool, setActiveTool] = useState<ToolId>('overview');
+  const initialShortcutTool = useMemo(() => getRequestedInitialTool(), []);
+  const [activeTab, setActiveTab] = useState<MainTab>(() =>
+    initialShortcutTool ? 'tools' : 'home'
+  );
+  const [activeTool, setActiveTool] = useState<ToolId>(() =>
+    initialShortcutTool ?? 'overview'
+  );
   const [selectedSurahToOpen, setSelectedSurahToOpen] = useState<number | null>(null);
   const [prefilledAiPrompt, setPrefilledAiPrompt] = useState('');
+  const [isWidgetMode, setIsWidgetMode] = useState<boolean>(() => isWidgetLaunchMode());
+
+  useEffect(() => {
+    const onPopState = () => {
+      setIsWidgetMode(isWidgetLaunchMode());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const [loadingState, setLoadingState] = useState(true);
   const [stateError] = useState<string | null>(null);
@@ -738,6 +763,12 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         location: patch.location ? { ...patch.location } : preferences.location,
         notifications: nextNotifications,
         adhanSettings: nextAdhanSettings,
+        widgetPreferences: patch.widgetPreferences
+          ? normalizeWidgetPreferences({
+              ...preferences.widgetPreferences,
+              ...patch.widgetPreferences,
+            })
+          : normalizeWidgetPreferences(preferences.widgetPreferences),
       };
       setPreferences(next);
       adhanPlayer.setVolume(nextAdhanSettings.volume);
@@ -1358,6 +1389,29 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
   }, []);
 
+  const enterWidgetMode = useCallback(() => {
+    setIsWidgetMode(true);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('widget', 'prayer');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, []);
+
+  const exitWidgetMode = useCallback((targetTool?: ToolId) => {
+    setIsWidgetMode(false);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('widget');
+      url.searchParams.delete('mode');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    if (targetTool) {
+      setActiveTool(targetTool);
+      setActiveTab('tools');
+    }
+  }, []);
+
   const value = useMemo<NoorContextValue>(
     () => ({
       activeTab,
@@ -1369,6 +1423,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       prefilledAiPrompt,
       askAiWithPrompt,
       clearPrefilledAiPrompt,
+      isWidgetMode,
+      enterWidgetMode,
+      exitWidgetMode,
       isOnline,
       syncStatus,
       lastSyncedAt,
@@ -1437,6 +1494,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       prefilledAiPrompt,
       askAiWithPrompt,
       clearPrefilledAiPrompt,
+      isWidgetMode,
+      enterWidgetMode,
+      exitWidgetMode,
       isOnline,
       syncStatus,
       lastSyncedAt,

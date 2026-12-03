@@ -156,6 +156,29 @@ export interface TranslationBundle {
     salahDaysLogged: string;
     lifetimeTasbih: string;
   };
+  widget: {
+    title: string;
+    subtitle: string;
+    nextPrayerLabel: string;
+    scheduledTimeLabel: string;
+    timeRemainingLabel: string;
+    openWidgetStudio: string;
+    launchWidgetMode: string;
+    exitWidgetMode: string;
+    installAppShortcut: string;
+    installedShortcutActive: string;
+    copyWidgetLink: string;
+    linkCopied: string;
+    saveWallpaperCard: string;
+    customizeLocation: string;
+    sizeCompact: string;
+    sizeMedium: string;
+    sizeExpanded: string;
+    mobilePreviewLabel: string;
+    androidStepsTitle: string;
+    iosStepsTitle: string;
+    desktopStepsTitle: string;
+  };
 }
 
 const EN: TranslationBundle = {
@@ -320,6 +343,29 @@ const EN: TranslationBundle = {
     savedFavorites: 'Favorites',
     salahDaysLogged: 'Salah Days',
     lifetimeTasbih: 'Total Dhikr',
+  },
+  widget: {
+    title: 'Mobile Prayer Widget',
+    subtitle: 'Futuristic live Salah countdown & home-screen widget synced with your exact prayer schedule',
+    nextPrayerLabel: 'Next Prayer',
+    scheduledTimeLabel: 'Prayer Time',
+    timeRemainingLabel: 'Elapsed Interval',
+    openWidgetStudio: 'Mobile Widget',
+    launchWidgetMode: 'Open Standalone Widget View',
+    exitWidgetMode: 'Open Full Noor AI',
+    installAppShortcut: 'Install App & Pin Widget',
+    installedShortcutActive: 'PWA Installed · Widget Ready',
+    copyWidgetLink: 'Copy Widget URL',
+    linkCopied: 'Widget URL copied',
+    saveWallpaperCard: 'Save Widget Snapshot',
+    customizeLocation: 'Prayer Settings',
+    sizeCompact: 'Compact 2×2',
+    sizeMedium: 'Wide 4×2',
+    sizeExpanded: 'Full HUD 4×4',
+    mobilePreviewLabel: 'Mobile Home Screen Preview',
+    androidStepsTitle: 'Android Home Screen (Chrome / Edge)',
+    iosStepsTitle: 'iPhone & iPad Home Screen (Safari)',
+    desktopStepsTitle: 'Desktop Dock / Floating Window',
   },
 };
 
@@ -486,6 +532,29 @@ const BN: TranslationBundle = {
     salahDaysLogged: 'নামাজের দিন',
     lifetimeTasbih: 'মোট তাসবিহ',
   },
+  widget: {
+    title: 'মোবাইল নামাজ উইজেট',
+    subtitle: 'আপনার সঠিক নামাজের সময়সূচির সাথে যুক্ত লাইভ কাউন্টডাউন ও হোম-স্ক্রিন উইজেট',
+    nextPrayerLabel: 'পরবর্তী ওয়াক্ত',
+    scheduledTimeLabel: 'ওয়াক্তের সময়',
+    timeRemainingLabel: 'অতিবাহিত সময়',
+    openWidgetStudio: 'মোবাইল উইজেট',
+    launchWidgetMode: 'উইজেট ভিউ খুলুন',
+    exitWidgetMode: 'পূর্ণ নূর এআই খুলুন',
+    installAppShortcut: 'অ্যাপ ও উইজেট ইনস্টল',
+    installedShortcutActive: 'অ্যাপ ইনস্টল সম্পন্ন',
+    copyWidgetLink: 'উইজেট লিংক কপি',
+    linkCopied: 'উইজেট লিংক কপি হয়েছে',
+    saveWallpaperCard: 'উইজেট কার্ড সংরক্ষণ',
+    customizeLocation: 'লোকেশন ও পদ্ধতি',
+    sizeCompact: 'ছোট ২×২',
+    sizeMedium: 'প্রশস্ত ৪×২',
+    sizeExpanded: 'পূর্ণ ৪×৪',
+    mobilePreviewLabel: 'মোবাইল হোম স্ক্রিন প্রিভিউ',
+    androidStepsTitle: 'অ্যান্ড্রয়েড হোম স্ক্রিন (Chrome / Edge)',
+    iosStepsTitle: 'আইফোন ও আইপ্যাড (Safari)',
+    desktopStepsTitle: 'ডেস্কটপ ও ফ্লোটিং উইন্ডো',
+  },
 };
 
 const AR: TranslationBundle = {
@@ -650,6 +719,29 @@ const AR: TranslationBundle = {
     savedFavorites: 'المفضلة',
     salahDaysLogged: 'أيام الصلاة',
     lifetimeTasbih: 'مجموع الأذكار',
+  },
+  widget: {
+    title: 'ودجت الصلاة للموبايل',
+    subtitle: 'عدّاد مباشر لمواقيت الصلاة بتصميم إسلامي مستقبلي للشاشة الرئيسية',
+    nextPrayerLabel: 'الصلاة القادمة',
+    scheduledTimeLabel: 'وقت الصلاة',
+    timeRemainingLabel: 'تقدم الفترة',
+    openWidgetStudio: 'ودجت الموبايل',
+    launchWidgetMode: 'فتح وضع الودجت المستقل',
+    exitWidgetMode: 'فتح تطبيق نور الكامل',
+    installAppShortcut: 'تثبيت التطبيق والودجت',
+    installedShortcutActive: 'التطبيق مثبت وجاهز',
+    copyWidgetLink: 'نسخ رابط الودجت',
+    linkCopied: 'تم نسخ رابط الودجت',
+    saveWallpaperCard: 'حفظ بطاقة الودجت',
+    customizeLocation: 'إعدادات المواقيت',
+    sizeCompact: 'مصغّر ٢×٢',
+    sizeMedium: 'عريض ٤×٢',
+    sizeExpanded: 'كامل ٤×٤',
+    mobilePreviewLabel: 'معاينة شاشة الهاتف الرئيسية',
+    androidStepsTitle: 'شاشة أندرويد الرئيسية (Chrome / Edge)',
+    iosStepsTitle: 'آيفون وآيباد (Safari)',
+    desktopStepsTitle: 'سطح المكتب والنافذة العائمة',
   },
 };
 

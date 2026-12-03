@@ -3,6 +3,7 @@ export type MainTab = 'home' | 'quran' | 'assistant' | 'tools' | 'profile';
 export type ToolId =
   | 'overview'
   | 'prayer-times'
+  | 'prayer-widget'
   | 'qibla'
   | 'dua'
   | 'hadith'
@@ -10,6 +11,21 @@ export type ToolId =
   | 'quiz'
   | 'zakat'
   | 'calendar';
+
+export type WidgetSize = 'compact' | 'medium' | 'expanded';
+
+export type WidgetThemeId =
+  | 'emerald_cyber'
+  | 'royal_turquoise'
+  | 'violet_crescent'
+  | 'gilded_midnight';
+
+export interface WidgetPreferences {
+  size: WidgetSize;
+  theme: WidgetThemeId;
+  showProgress: boolean;
+  showStatus: boolean;
+}
 
 export type AppLanguage = 'en' | 'bn' | 'ar';
 export type ThemeMode = 'light' | 'dark';
@@ -96,6 +112,7 @@ export interface UserPreferences {
     adhanAudio?: 'silent' | 'chime';
   };
   adhanSettings?: AdhanSettings;
+  widgetPreferences?: WidgetPreferences;
   quranShowArabic: boolean;
   quranShowBengali: boolean;
   quranShowEnglish: boolean;

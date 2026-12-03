@@ -251,6 +251,40 @@
   transform-origin: right center;
 }
 
+@keyframes noorHudSweep {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(220%);
+    opacity: 0;
+  }
+}
+
+@keyframes noorOrbitSlow {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-noor-hud-sweep {
+  animation: noorHudSweep 6.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-noor-orbit {
+  animation: noorOrbitSlow 28s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

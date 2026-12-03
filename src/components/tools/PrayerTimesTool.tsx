@@ -9,13 +9,16 @@ import {
   MapPin,
   Navigation,
   ShieldCheck,
+  Smartphone,
   Sunrise,
 } from 'lucide-react';
 import { getLocationDateKey, useNoor } from '../../context/NoorContext';
 import { normalizeAdhanSettings } from '../../data/adhanCatalog';
 import { PRESET_LOCATIONS } from '../../data/islamicEvents';
 import type { CalculationMethodId, MadhabId } from '../../types/noor';
+import { normalizeWidgetPreferences } from '../../utils/prayerWidgetUtils';
 import { LoadingState, SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { PrayerWidgetCard } from '../widgets/PrayerWidgetCard';
 import { AdhanSettingsPanel } from './AdhanSettingsPanel';
 
 const METHODS: Array<{ id: CalculationMethodId; label: string }> = [
@@ -100,7 +103,9 @@ export function PrayerTimesTool() {
     prayerLogError,
     togglePrayerLogged,
     openTool,
+    enterWidgetMode,
   } = useNoor();
+  const widgetPrefs = normalizeWidgetPreferences(preferences.widgetPreferences);
 
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
   const [showManualForm, setShowManualForm] = useState(false);
@@ -678,6 +683,51 @@ export function PrayerTimesTool() {
 
       {/* Full Adhan Audio, Recordings & Notification Settings */}
       <AdhanSettingsPanel />
+
+      {/* Futuristic Mobile Prayer Widget Live Preview & Installer */}
+      <SurfaceCard className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div className="lg:col-span-6 space-y-3">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-cyan-300">
+            <Smartphone className="h-4 w-4" />
+            <span>Mobile Home Screen Widget</span>
+          </div>
+          <h3 className="font-display text-xl font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+            Pin Noor AI Prayer Countdown to Your Phone
+          </h3>
+          <p className="text-xs sm:text-sm leading-relaxed text-[#436468] dark:text-[#8FB4B8]">
+            Powered by your live {prayerTimes?.method ?? preferences.calculationMethod} ({prayerTimes?.madhab ?? preferences.madhab}) schedule for{' '}
+            {prayerTimes?.location.city ?? preferences.location.city}. Choose Compact 2×2, Wide 4×2, or Full HUD 4×4 styles and install onto Android or iPhone.
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => openTool('prayer-widget')}
+              className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Smartphone className="h-4 w-4" />
+              <span>Customize &amp; Install Widget</span>
+            </button>
+            <button
+              type="button"
+              onClick={enterWidgetMode}
+              className="min-h-[44px] px-4 rounded-xl border border-cyan-900/15 dark:border-cyan-400/25 text-xs font-semibold text-[#071A1E] dark:text-cyan-100 hover:border-cyan-400/50 cursor-pointer"
+            >
+              Open Standalone Widget
+            </button>
+          </div>
+        </div>
+
+        <div className="lg:col-span-6">
+          <PrayerWidgetCard
+            size="medium"
+            theme={widgetPrefs.theme}
+            showProgress={widgetPrefs.showProgress}
+            showStatus={widgetPrefs.showStatus}
+            interactive
+            onCardClick={() => openTool('prayer-widget')}
+          />
+        </div>
+      </SurfaceCard>
 
       {/* Salah Tracker Statistics & 7-Day History */}
       <SurfaceCard className="p-5 sm:p-6 space-y-4">

@@ -358,6 +358,14 @@ export function ProfileModule() {
                 </span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => openTool('prayer-widget')}
+              className="min-h-[44px] px-3.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-xs font-semibold text-teal-800 dark:text-cyan-200 hover:bg-cyan-500/20 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span>{t.widget.openWidgetStudio}</span>
+            </button>
             <span className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
               Works offline after first visit · Prayer Times, Qibla, Tasbih &amp; Cached Quran
             </span>

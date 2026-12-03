@@ -12,6 +12,7 @@ import {
   MapPin,
   RotateCw,
   Send,
+  Smartphone,
   Sparkles,
   Sunrise,
   WifiOff,
@@ -198,18 +199,29 @@ export function HomeDashboard() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => openTool('prayer-times')}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-cyan-400/30 bg-[#08222B]/80 px-3.5 py-2 text-xs font-medium text-cyan-100 hover:border-cyan-300/60 hover:bg-[#0B2D38] transition-colors cursor-pointer"
-            >
-              <MapPin className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
-              <span>
-                {prayerTimes?.location.city ?? preferences.location.city},{' '}
-                {prayerTimes?.location.country ?? preferences.location.country}
-              </span>
-              <span className="text-cyan-300 font-semibold">· {t.home.changeLocation}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openTool('prayer-widget')}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-emerald-400/35 bg-gradient-to-r from-emerald-500/18 to-cyan-500/18 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:border-emerald-300/65 hover:from-emerald-500/28 hover:to-cyan-500/28 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Smartphone className="h-3.5 w-3.5 text-emerald-300 shrink-0" />
+                <span>{t.widget.openWidgetStudio}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openTool('prayer-times')}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-cyan-400/30 bg-[#08222B]/80 px-3.5 py-2 text-xs font-medium text-cyan-100 hover:border-cyan-300/60 hover:bg-[#0B2D38] transition-colors cursor-pointer"
+              >
+                <MapPin className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+                <span>
+                  {prayerTimes?.location.city ?? preferences.location.city},{' '}
+                  {prayerTimes?.location.country ?? preferences.location.country}
+                </span>
+                <span className="text-cyan-300 font-semibold">· {t.home.changeLocation}</span>
+              </button>
+            </div>
           </div>
 
           {prayerError && (
