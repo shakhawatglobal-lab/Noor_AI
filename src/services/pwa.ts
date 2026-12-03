@@ -1,128 +1,171 @@
-import { useCallback, useEffect, useState } from 'react';
-import { registerSW } from 'virtual:pwa-register';
+import React, { useEffect, useState } from 'react';
+import { AIAssistantModule } from './components/assistant/AIAssistantModule';
+import { HomeDashboard } from './components/home/HomeDashboard';
+import { NavigationShell } from './components/layout/NavigationShell';
+import { SplashScreen } from './components/layout/SplashScreen';
+import { ProfileModule } from './components/profile/ProfileModule';
+import { QuranModule } from './components/quran/QuranModule';
+import { IslamicToolsHub } from './components/tools/IslamicToolsHub';
+import { StandaloneWidgetView } from './components/widgets/StandaloneWidgetView';
+import { LoadingState } from './components/ui/CommonUI';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { NoorProvider, useNoor } from './context/NoorContext';
+import { getTranslations } from './i18n/translations';
+import { initPwaServiceWorker } from './services/pwa';
 
-interface BeforeInstallPromptEvent extends Event {
-  readonly platforms: string[];
-  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-  prompt(): Promise<void>;
-}
+function syncPrayerWidgetManifest(isWidget: boolean) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-let deferredPromptGlobal: BeforeInstallPromptEvent | null = null;
-const installListeners = new Set<() => void>();
+  const existingDynamicLink = document.querySelector(
+    'link[data-prayer-widget-manifest="true"]'
+  );
+  if (existingDynamicLink) {
+    existingDynamicLink.remove();
+  }
 
-let swRegistered = false;
-let swUpdateFn: ((reloadPage?: boolean) => Promise<void>) | null = null;
-let swNeedsRefresh = false;
-const swListeners = new Set<() => void>();
+  const staticManifestLink = document.querySelector(
+    'link[rel="manifest"]:not([data-prayer-widget-manifest="true"])'
+  ) as HTMLLinkElement | null;
 
-export function initPwaServiceWorker(): void {
-  if (swRegistered || typeof window === 'undefined') return;
-  swRegistered = true;
-  try {
-    swUpdateFn = registerSW({
-      immediate: true,
-      onNeedRefresh() {
-        swNeedsRefresh = true;
-        swListeners.forEach((fn) => fn());
+  if (!isWidget) {
+    if (staticManifestLink && staticManifestLink.dataset.origHref) {
+      staticManifestLink.href = staticManifestLink.dataset.origHref;
+    }
+    return;
+  }
+
+  const widgetUrl = new URL(window.location.href);
+  widgetUrl.searchParams.set('widget', 'prayer');
+
+  const basePath = window.location.pathname.endsWith('/')
+    ? window.location.pathname
+    : window.location.pathname.replace(/\/[^/]*$/, '/');
+  const originBase = `${window.location.origin}${basePath}`;
+
+  const manifestData = {
+    name: 'Prayer HUD',
+    short_name: 'Prayer HUD',
+    start_url: widgetUrl.toString(),
+    scope: originBase,
+    display: 'standalone',
+    background_color: '#061414',
+    theme_color: '#061414',
+    icons: [
+      {
+        src: `${originBase}pwa-192x192.png`,
+        sizes: '192x192',
+        type: 'image/png',
       },
-      onOfflineReady() {
-        swListeners.forEach((fn) => fn());
+      {
+        src: `${originBase}pwa-512x512.png`,
+        sizes: '512x512',
+        type: 'image/png',
       },
-      onRegisterError() {
-        // Ignore in unsupported iframe environments
-      },
-    });
-  } catch {
-    // Graceful no-op when serviceWorker unsupported
+    ],
+  };
+
+  const blob = new Blob([JSON.stringify(manifestData)], {
+    type: 'application/manifest+json',
+  });
+  const blobUrl = URL.createObjectURL(blob);
+
+  if (staticManifestLink) {
+    if (!staticManifestLink.dataset.origHref) {
+      staticManifestLink.dataset.origHref = staticManifestLink.href;
+    }
+    staticManifestLink.href = blobUrl;
+  } else {
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = blobUrl;
+    link.setAttribute('data-prayer-widget-manifest', 'true');
+    document.head.appendChild(link);
   }
 }
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredPromptGlobal = e as BeforeInstallPromptEvent;
-    installListeners.forEach((fn) => fn());
-  });
-
-  window.addEventListener('appinstalled', () => {
-    deferredPromptGlobal = null;
-    installListeners.forEach((fn) => fn());
-  });
-}
-
-export function useOnlineStatus(): boolean {
-  const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
-
-  useEffect(() => {
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
-
-  return isOnline;
-}
-
-export function usePWAInstall() {
-  const [, bump] = useState(0);
+function NoorContent() {
+  const {
+    activeTab,
+    loadingState,
+    preferences,
+    setActiveTab,
+    isWidgetMode,
+    exitWidgetMode,
+  } = useNoor();
+  const [showSplash, setShowSplash] = useState(() => !isWidgetMode);
+  const t = getTranslations(preferences.language);
 
   useEffect(() => {
     initPwaServiceWorker();
-    const notify = () => bump((n) => n + 1);
-    installListeners.add(notify);
-    swListeners.add(notify);
-    return () => {
-      installListeners.delete(notify);
-      swListeners.delete(notify);
-    };
   }, []);
 
-  const isStandalone =
-    typeof window !== 'undefined' &&
-    (window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
+  useEffect(() => {
+    syncPrayerWidgetManifest(Boolean(isWidgetMode));
+  }, [isWidgetMode]);
 
-  const isIos =
-    typeof navigator !== 'undefined' &&
-    /iPad|iPhone|iPod/.test(navigator.userAgent) &&
-    !(window as Window & { MSStream?: unknown }).MSStream;
+  if (isWidgetMode) {
+    return (
+      <StandaloneWidgetView
+        onExitWidgetMode={() => exitWidgetMode()}
+        onOpenPrayerSettings={() => exitWidgetMode('prayer-times')}
+      />
+    );
+  }
 
-  const canPromptNative = Boolean(deferredPromptGlobal);
+  if (showSplash) {
+    return <SplashScreen onFinish={() => setShowSplash(false)} />;
+  }
 
-  const promptInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'ios_instructions' | 'manual_instructions'> => {
-    if (deferredPromptGlobal) {
-      await deferredPromptGlobal.prompt();
-      const choice = await deferredPromptGlobal.userChoice;
-      if (choice.outcome === 'accepted') {
-        deferredPromptGlobal = null;
-      }
-      installListeners.forEach((fn) => fn());
-      return choice.outcome;
-    }
-    if (isIos) {
-      return 'ios_instructions';
-    }
-    return 'manual_instructions';
-  }, [isIos]);
+  if (loadingState) {
+    return (
+      <NavigationShell>
+        <LoadingState message="Initializing Noor AI sanctuary..." />
+      </NavigationShell>
+    );
+  }
 
-  const applySwUpdate = useCallback(async () => {
-    if (swUpdateFn) {
-      await swUpdateFn(true);
-    }
-  }, []);
+  return (
+    <NavigationShell>
+      {activeTab === 'home' && (
+        <ErrorBoundary onReset={() => setActiveTab('home')}>
+          <HomeDashboard />
+        </ErrorBoundary>
+      )}
+      {activeTab === 'quran' && (
+        <ErrorBoundary onReset={() => setActiveTab('home')}>
+          <QuranModule />
+        </ErrorBoundary>
+      )}
+      {activeTab === 'assistant' && (
+        <ErrorBoundary
+          title={t.assistant.crashFallbackTitle}
+          description={t.assistant.crashFallbackBody}
+          resetLabel={t.assistant.resetView}
+          onReset={() => setActiveTab('assistant')}
+        >
+          <AIAssistantModule />
+        </ErrorBoundary>
+      )}
+      {activeTab === 'tools' && (
+        <ErrorBoundary onReset={() => setActiveTab('home')}>
+          <IslamicToolsHub />
+        </ErrorBoundary>
+      )}
+      {activeTab === 'profile' && (
+        <ErrorBoundary onReset={() => setActiveTab('home')}>
+          <ProfileModule />
+        </ErrorBoundary>
+      )}
+    </NavigationShell>
+  );
+}
 
-  return {
-    isStandalone,
-    isIos,
-    canPromptNative,
-    swNeedsRefresh,
-    promptInstall,
-    applySwUpdate,
-  };
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <NoorProvider>
+        <NoorContent />
+      </NoorProvider>
+    </ErrorBoundary>
+  );
 }
