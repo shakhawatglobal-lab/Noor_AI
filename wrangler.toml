@@ -15,5 +15,5 @@ ALLOWED_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:
 [[d1_databases]]
 binding = "DB"
 database_name = "noor-ai-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "f37e0ca8-dfdc-4311-a13a-eebce0526664"
 migrations_dir = "migrations"
