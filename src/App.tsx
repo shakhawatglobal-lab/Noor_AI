@@ -11,7 +11,7 @@ import { LoadingState } from './components/ui/CommonUI';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { NoorProvider, useNoor } from './context/NoorContext';
 import { getTranslations } from './i18n/translations';
-import { initPwaServiceWorker } from './services/pwa';
+import { initPwaServiceWorker, syncPrayerWidgetManifest } from './services/pwa';
 
 function NoorContent() {
   const {
@@ -28,6 +28,10 @@ function NoorContent() {
   useEffect(() => {
     initPwaServiceWorker();
   }, []);
+
+  useEffect(() => {
+    syncPrayerWidgetManifest(Boolean(isWidgetMode));
+  }, [isWidgetMode]);
 
   if (isWidgetMode) {
     return (
