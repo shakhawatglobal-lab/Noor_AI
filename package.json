@@ -12,7 +12,9 @@
     "lint": "tsc --noEmit",
     "lint:worker": "tsc -p tsconfig.worker.json --noEmit",
     "worker:dev": "wrangler dev --local",
-    "worker:d1:migrate:local": "wrangler d1 migrations apply noor-ai-db --local"
+    "worker:d1:migrate:local": "wrangler d1 migrations apply noor-ai-db --local",
+    "worker:d1:migrate:remote": "wrangler d1 migrations apply noor-ai-production --remote",
+   "worker:d1:migrations:list:remote": "wrangler d1 migrations list noor-ai-production --remote"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
