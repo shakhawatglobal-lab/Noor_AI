@@ -14,6 +14,6 @@ ALLOWED_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:
 # Local D1 binding (placeholder database_id — never points to any remote/production D1)
 [[d1_databases]]
 binding = "DB"
-database_name = "noor-ai-db"
+database_name = "noor-ai-production"
 database_id = "f37e0ca8-dfdc-4311-a13a-eebce0526664"
 migrations_dir = "migrations"
