@@ -1,6 +1,6 @@
 # Noor AI — Cloudflare Workers Configuration (Stage 2: Local Development Only)
 # Do NOT put real secrets or production database IDs in this file.
-name = "noor-ai-worker"
+name = "noor-ai"
 main = "worker/index.ts"
 compatibility_date = "2024-11-01"
 compatibility_flags = ["nodejs_compat"]
