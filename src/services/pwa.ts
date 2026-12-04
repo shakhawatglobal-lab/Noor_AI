@@ -1,99 +1,234 @@
+import { useCallback, useEffect, useState } from 'react';
+import { registerSW } from 'virtual:pwa-register';
 
-import React, { useEffect, useState } from 'react';
-import { AIAssistantModule } from './components/assistant/AIAssistantModule';
-import { HomeDashboard } from './components/home/HomeDashboard';
-import { NavigationShell } from './components/layout/NavigationShell';
-import { SplashScreen } from './components/layout/SplashScreen';
-import { ProfileModule } from './components/profile/ProfileModule';
-import { QuranModule } from './components/quran/QuranModule';
-import { IslamicToolsHub } from './components/tools/IslamicToolsHub';
-import { StandaloneWidgetView } from './components/widgets/StandaloneWidgetView';
-import { LoadingState } from './components/ui/CommonUI';
-import { ErrorBoundary } from './components/ui/ErrorBoundary';
-import { NoorProvider, useNoor } from './context/NoorContext';
-import { getTranslations } from './i18n/translations';
-import { initPwaServiceWorker } from './services/pwa';
+interface BeforeInstallPromptEvent extends Event {
+  readonly platforms: string[];
+  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+  prompt(): Promise<void>;
+}
 
-function NoorContent() {
-  const {
-    activeTab,
-    loadingState,
-    preferences,
-    setActiveTab,
-    isWidgetMode,
-    exitWidgetMode,
-  } = useNoor();
-  const [showSplash, setShowSplash] = useState(() => !isWidgetMode);
-  const t = getTranslations(preferences.language);
+let deferredPromptGlobal: BeforeInstallPromptEvent | null = null;
+const installListeners = new Set<() => void>();
+
+const RAW_PROBE_API_BASE =
+  typeof import.meta !== 'undefined' &&
+  typeof import.meta.env?.VITE_API_BASE_URL === 'string'
+    ? import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, '')
+    : '';
+
+function getHealthProbeUrl(): string {
+  if (RAW_PROBE_API_BASE) {
+    return `${RAW_PROBE_API_BASE}/api/health`;
+  }
+  if (typeof window !== 'undefined') {
+    return `${window.location.origin}/api/health`;
+  }
+  return '/api/health';
+}
+
+let swRegistered = false;
+let swUpdateFn: ((reloadPage?: boolean) => Promise<void>) | null = null;
+let swNeedsRefresh = false;
+const swListeners = new Set<() => void>();
+
+let globalOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+const onlineListeners = new Set<() => void>();
+let probeInFlight: Promise<boolean> | null = null;
+
+function setGlobalOnline(next: boolean): void {
+  if (globalOnline !== next) {
+    globalOnline = next;
+    onlineListeners.forEach((fn) => fn());
+  }
+}
+
+export function reportNetworkReachable(): void {
+  setGlobalOnline(true);
+}
+
+export function reportNetworkOffline(): void {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    setGlobalOnline(false);
+  }
+}
+
+export async function verifyOnlineConnectivity(): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+    return true;
+  }
+  if (probeInFlight) return probeInFlight;
+
+  probeInFlight = (async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4500);
+    try {
+      const res = await fetch(getHealthProbeUrl(), {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'omit',
+        signal: controller.signal,
+      });
+      // Any HTTP response confirms network & server reachability
+      void res;
+      setGlobalOnline(true);
+      return true;
+    } catch {
+      const fallback = typeof navigator !== 'undefined' ? navigator.onLine : false;
+      setGlobalOnline(fallback);
+      return fallback;
+    } finally {
+      window.clearTimeout(timer);
+      probeInFlight = null;
+    }
+  })();
+
+  return probeInFlight;
+}
+
+export function initPwaServiceWorker(): void {
+  if (swRegistered || typeof window === 'undefined') return;
+  // Only register Service Worker in production builds; dev serves SPA HTML for /sw.js
+  if (typeof import.meta !== 'undefined' && !import.meta.env?.PROD) {
+    return;
+  }
+  swRegistered = true;
+  try {
+    swUpdateFn = registerSW({
+      immediate: true,
+      onNeedRefresh() {
+        swNeedsRefresh = true;
+        swListeners.forEach((fn) => fn());
+      },
+      onOfflineReady() {
+        swListeners.forEach((fn) => fn());
+      },
+      onRegisterError() {
+        // Ignore in unsupported iframe environments
+      },
+    });
+  } catch {
+    // Graceful no-op when serviceWorker unsupported
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPromptGlobal = e as BeforeInstallPromptEvent;
+    installListeners.forEach((fn) => fn());
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredPromptGlobal = null;
+    installListeners.forEach((fn) => fn());
+  });
+}
+
+export function useOnlineStatus(): boolean {
+  const [isOnline, setIsOnline] = useState<boolean>(() => globalOnline);
+
+  useEffect(() => {
+    const sync = () => setIsOnline(globalOnline);
+    onlineListeners.add(sync);
+
+    const onOnline = () => {
+      setGlobalOnline(true);
+      void verifyOnlineConnectivity();
+    };
+    const onOffline = () => {
+      // Verify before locking offline in case browser emitted a transient/iframe false-negative
+      void verifyOnlineConnectivity();
+    };
+    const onResume = () => {
+      if (document.visibilityState === 'visible') {
+        void verifyOnlineConnectivity();
+      }
+    };
+    const onFocus = () => {
+      void verifyOnlineConnectivity();
+    };
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onResume);
+
+    // Initial verification on mount so stale navigator.onLine=false recovers immediately
+    void verifyOnlineConnectivity();
+
+    const retryTimer = window.setInterval(() => {
+      if (!globalOnline) {
+        void verifyOnlineConnectivity();
+      }
+    }, 15_000);
+
+    return () => {
+      onlineListeners.delete(sync);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onResume);
+      window.clearInterval(retryTimer);
+    };
+  }, []);
+
+  return isOnline;
+}
+
+export function usePWAInstall() {
+  const [, bump] = useState(0);
 
   useEffect(() => {
     initPwaServiceWorker();
+    const notify = () => bump((n) => n + 1);
+    installListeners.add(notify);
+    swListeners.add(notify);
+    return () => {
+      installListeners.delete(notify);
+      swListeners.delete(notify);
+    };
   }, []);
 
-  if (isWidgetMode) {
-    return (
-      <StandaloneWidgetView
-        onExitWidgetMode={() => exitWidgetMode()}
-        onOpenPrayerSettings={() => exitWidgetMode('prayer-times')}
-      />
-    );
-  }
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
 
-  if (showSplash) {
-    return <SplashScreen onFinish={() => setShowSplash(false)} />;
-  }
+  const isIos =
+    typeof navigator !== 'undefined' &&
+    /iPad|iPhone|iPod/.test(navigator.userAgent) &&
+    !(window as Window & { MSStream?: unknown }).MSStream;
 
-  if (loadingState) {
-    return (
-      <NavigationShell>
-        <LoadingState message="Initializing Noor AI sanctuary..." />
-      </NavigationShell>
-    );
-  }
+  const canPromptNative = Boolean(deferredPromptGlobal);
 
-  return (
-    <NavigationShell>
-      {activeTab === 'home' && (
-        <ErrorBoundary onReset={() => setActiveTab('home')}>
-          <HomeDashboard />
-        </ErrorBoundary>
-      )}
-      {activeTab === 'quran' && (
-        <ErrorBoundary onReset={() => setActiveTab('home')}>
-          <QuranModule />
-        </ErrorBoundary>
-      )}
-      {activeTab === 'assistant' && (
-        <ErrorBoundary
-          title={t.assistant.crashFallbackTitle}
-          description={t.assistant.crashFallbackBody}
-          resetLabel={t.assistant.resetView}
-          onReset={() => setActiveTab('assistant')}
-        >
-          <AIAssistantModule />
-        </ErrorBoundary>
-      )}
-      {activeTab === 'tools' && (
-        <ErrorBoundary onReset={() => setActiveTab('home')}>
-          <IslamicToolsHub />
-        </ErrorBoundary>
-      )}
-      {activeTab === 'profile' && (
-        <ErrorBoundary onReset={() => setActiveTab('home')}>
-          <ProfileModule />
-        </ErrorBoundary>
-      )}
-    </NavigationShell>
-  );
-}
+  const promptInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'ios_instructions' | 'manual_instructions'> => {
+    if (deferredPromptGlobal) {
+      await deferredPromptGlobal.prompt();
+      const choice = await deferredPromptGlobal.userChoice;
+      if (choice.outcome === 'accepted') {
+        deferredPromptGlobal = null;
+      }
+      installListeners.forEach((fn) => fn());
+      return choice.outcome;
+    }
+    if (isIos) {
+      return 'ios_instructions';
+    }
+    return 'manual_instructions';
+  }, [isIos]);
 
-export default function App() {
-  return (
-    <ErrorBoundary>
-      <NoorProvider>
-        <NoorContent />
-      </NoorProvider>
-    </ErrorBoundary>
-  );
-}
+  const applySwUpdate = useCallback(async () => {
+    if (swUpdateFn) {
+      await swUpdateFn(true);
+    }
+  }, []);
+
+  return {
+    isStandalone,
+    isIos,
+    canPromptNative,
+    swNeedsRefresh,
+    promptInstall,
+    applySwUpdate,
+  };
 }

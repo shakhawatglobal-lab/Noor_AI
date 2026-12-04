@@ -78,19 +78,6 @@ export default defineConfig(({ mode }) => {
           ],
           shortcuts: [
             {
-              name: 'Prayer Time Widget',
-              short_name: 'Prayer HUD',
-              description: 'Launch futuristic Islamic live Salah countdown widget',
-              url: `${basePath}?widget=prayer`,
-              icons: [
-                {
-                  src: `${basePath}pwa-192x192.png`,
-                  sizes: '192x192',
-                  type: 'image/png',
-                },
-              ],
-            },
-            {
               name: 'Qibla Compass',
               short_name: 'Qibla',
               description: 'Open offline Qibla direction vector compass',
@@ -111,6 +98,7 @@ export default defineConfig(({ mode }) => {
           skipWaiting: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,jpg,webp,mp3}'],
+          globIgnores: ['assets/aistudio/**'],
           navigateFallback: `${basePath}index.html`,
           navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, ...baseDenylistPrefix],
           runtimeCaching: [
@@ -132,16 +120,11 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
-              urlPattern: /^https:\/\/cdn\.islamic\.network\/quran\/audio\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'noor-quran-audio-v1',
-                expiration: {
-                  maxEntries: 250,
-                  maxAgeSeconds: 60 * 60 * 24 * 90,
-                },
-                cacheableResponse: { statuses: [0, 200] },
-              },
+              // Let HTML5 audio handle HTTP 206 range streaming directly on external CDNs;
+              // explicit offline recitation caching is managed safely in CacheStorage via offlineQuran.ts.
+              urlPattern:
+                /^https:\/\/(?:verses\.quran\.foundation|everyayah\.com|cdn\.islamic\.network)\/.*/i,
+              handler: 'NetworkOnly',
             },
           ],
         },

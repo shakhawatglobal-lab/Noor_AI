@@ -9,12 +9,10 @@ import {
   HeartHandshake,
   HelpCircle,
   RotateCw,
-  Smartphone,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import type { ToolId } from '../../types/noor';
 import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
-import { PrayerWidgetHub } from '../widgets/PrayerWidgetHub';
 import { CalendarTool } from './CalendarTool';
 import { DuaTool } from './DuaTool';
 import { HadithTool } from './HadithTool';
@@ -35,12 +33,6 @@ const TOOLS_LIST: Array<{
     title: 'Prayer Times & Tracker',
     subtitle: 'Fajr to Isha schedules, countdown, calculation methods & Salah check-ins',
     icon: Clock,
-  },
-  {
-    id: 'prayer-widget',
-    title: 'Mobile Prayer Widget',
-    subtitle: 'Futuristic HUD countdown widget & mobile home screen pin experience',
-    icon: Smartphone,
   },
   {
     id: 'qibla',
@@ -87,7 +79,7 @@ const TOOLS_LIST: Array<{
 ];
 
 export function IslamicToolsHub() {
-  const { activeTool, openTool, enterWidgetMode } = useNoor();
+  const { activeTool, openTool } = useNoor();
 
   if (activeTool !== 'overview') {
     return (
@@ -102,9 +94,6 @@ export function IslamicToolsHub() {
         </button>
 
         {activeTool === 'prayer-times' && <PrayerTimesTool />}
-        {activeTool === 'prayer-widget' && (
-          <PrayerWidgetHub onLaunchStandaloneWidget={enterWidgetMode} />
-        )}
         {activeTool === 'qibla' && <QiblaTool />}
         {activeTool === 'dua' && <DuaTool />}
         {activeTool === 'hadith' && <HadithTool />}

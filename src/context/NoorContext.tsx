@@ -14,6 +14,15 @@ import {
 import { VERIFIED_TASBIH_PRESETS } from '../data/tasbihPresets';
 import { api, getApiOrigin, setApiAuthToken } from '../services/api';
 import { adhanPlayer, type AdhanPlayerState } from '../services/adhanPlayer';
+import {
+  checkLocationPermission,
+  getDeviceCoordinates,
+  hasMeaningfulLocationChange,
+  isUnresolvedLocationName,
+  resolveLocalTimezoneForCoords,
+  reverseGeocodeCoordinates,
+  watchLocationPermissionChange,
+} from '../services/locationService';
 import { offlineDb } from '../services/offlineDb';
 import { seedBundledCoreSurahsOffline } from '../services/offlineQuran';
 import {
@@ -22,7 +31,7 @@ import {
   schedulePrayerNotifications,
   type BrowserNotificationSupport,
 } from '../services/prayerNotifications';
-import { useOnlineStatus } from '../services/pwa';
+import { useOnlineStatus, verifyOnlineConnectivity } from '../services/pwa';
 import type {
   AIChatMessage,
   AIConversation,
@@ -34,6 +43,8 @@ import type {
   FavoriteItem,
   GuestMergeSummary,
   LearningProgressState,
+  LocationDetectionStatus,
+  LocationPermissionState,
   MainTab,
   PrayerLogDay,
   PrayerTimesResponse,
@@ -43,6 +54,7 @@ import type {
   TasbihItem,
   ToolId,
   UserAccountSnapshot,
+  UserLocation,
   UserPreferences,
 } from '../types/noor';
 import {
@@ -50,12 +62,12 @@ import {
   normalizeLearningProgress,
 } from '../utils/learningEngine';
 import { calculatePrayerTimesOffline } from '../utils/offlinePrayers';
-import {
-  DEFAULT_WIDGET_PREFERENCES,
-  getRequestedInitialTool,
-  isWidgetLaunchMode,
-  normalizeWidgetPreferences,
-} from '../utils/prayerWidgetUtils';
+
+function getRequestedInitialTool(): 'qibla' | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  return params.get('tool') === 'qibla' ? 'qibla' : null;
+}
 
 const FALLBACK_PREFS: UserPreferences = {
   language: 'en',
@@ -68,6 +80,7 @@ const FALLBACK_PREFS: UserPreferences = {
     timezone: 'Asia/Dhaka',
     source: 'preset',
   },
+  locationAutoMode: true,
   calculationMethod: 'Karachi',
   madhab: 'Hanafi',
   notifications: {
@@ -81,7 +94,6 @@ const FALLBACK_PREFS: UserPreferences = {
     adhanAudio: 'chime',
   },
   adhanSettings: createDefaultAdhanSettings(),
-  widgetPreferences: DEFAULT_WIDGET_PREFERENCES,
   quranShowArabic: true,
   quranShowBengali: true,
   quranShowEnglish: false,
@@ -132,13 +144,13 @@ function sanitizePreferences(raw?: Partial<UserPreferences>): UserPreferences {
   return {
     ...FALLBACK_PREFS,
     ...(raw ?? {}),
+    locationAutoMode: raw?.locationAutoMode !== false,
     location: {
       ...FALLBACK_PREFS.location,
       ...(raw?.location ?? {}),
     },
     notifications,
     adhanSettings: normalizeAdhanSettings(raw?.adhanSettings, notifications),
-    widgetPreferences: normalizeWidgetPreferences(raw?.widgetPreferences),
   };
 }
 
@@ -181,9 +193,6 @@ interface NoorContextValue {
   prefilledAiPrompt: string;
   askAiWithPrompt: (prompt: string) => void;
   clearPrefilledAiPrompt: () => void;
-  isWidgetMode: boolean;
-  enterWidgetMode: () => void;
-  exitWidgetMode: (targetTool?: ToolId) => void;
 
   isOnline: boolean;
   syncStatus: SyncStatusMode;
@@ -199,6 +208,13 @@ interface NoorContextValue {
   prayerLoading: boolean;
   prayerError: string | null;
   refreshPrayerTimes: () => Promise<void>;
+
+  locationPermission: LocationPermissionState;
+  locationStatus: LocationDetectionStatus;
+  locationStatusMessage: string | null;
+  locationIsOutdated: boolean;
+  locationLastUpdatedAt: string | null;
+  refreshAutoLocation: (options?: { userInitiated?: boolean }) => Promise<void>;
 
   notificationPermission: BrowserNotificationSupport;
   scheduledNotificationCount: number;
@@ -310,15 +326,6 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   );
   const [selectedSurahToOpen, setSelectedSurahToOpen] = useState<number | null>(null);
   const [prefilledAiPrompt, setPrefilledAiPrompt] = useState('');
-  const [isWidgetMode, setIsWidgetMode] = useState<boolean>(() => isWidgetLaunchMode());
-
-  useEffect(() => {
-    const onPopState = () => {
-      setIsWidgetMode(isWidgetLaunchMode());
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
 
   const [loadingState, setLoadingState] = useState(true);
   const [stateError] = useState<string | null>(null);
@@ -368,6 +375,15 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   });
   const [prayerLoading, setPrayerLoading] = useState(false);
   const [prayerError, setPrayerError] = useState<string | null>(null);
+
+  const [locationPermission, setLocationPermission] =
+    useState<LocationPermissionState>('unknown');
+  const [locationStatus, setLocationStatus] = useState<LocationDetectionStatus>('idle');
+  const [locationStatusMessage, setLocationStatusMessage] = useState<string | null>(null);
+  const [locationIsOutdated, setLocationIsOutdated] = useState(false);
+  const [locationLastUpdatedAt, setLocationLastUpdatedAt] = useState<string | null>(null);
+  const locationInFlightRef = useRef<Promise<void> | null>(null);
+  const lastGpsFallbackRef = useRef<UserLocation | null>(null);
 
   const [notificationPermission, setNotificationPermission] =
     useState<BrowserNotificationSupport>(() => getNotificationPermissionState());
@@ -482,6 +498,16 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       if (Array.isArray(snapshot.conversations) && snapshot.conversations.length > 0) {
         setConversations(snapshot.conversations);
       }
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        ...snapshot,
+        preferences: nextPrefs,
+        tasbih: nextTasbih,
+        learningProgress: normLearning,
+      };
+      if (nextPrefs.location.updatedAt) {
+        setLocationLastUpdatedAt(nextPrefs.location.updatedAt);
+      }
       computeLocalPrayers(nextPrefs);
     },
     [computeLocalPrayers]
@@ -507,13 +533,16 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     async (snapshot: UserAccountSnapshot) => {
       if (!authUserRef.current) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        setSyncStatus('offline_local');
-        await offlineDb.saveAccountSnapshot(authUserRef.current.id, {
-          snapshot,
-          updatedAt: new Date().toISOString(),
-          dirtySync: true,
-        });
-        return;
+        const reachable = await verifyOnlineConnectivity();
+        if (!reachable) {
+          setSyncStatus('offline_local');
+          await offlineDb.saveAccountSnapshot(authUserRef.current.id, {
+            snapshot,
+            updatedAt: new Date().toISOString(),
+            dirtySync: true,
+          });
+          return;
+        }
       }
       setSyncStatus('syncing');
       try {
@@ -525,8 +554,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         });
         setLastSyncedAt(res.updatedAt);
         setSyncStatus('synced');
-      } catch {
-        setSyncStatus('offline_local');
+      } catch (err) {
+        const isOfflineNet =
+          err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine);
+        setSyncStatus(isOfflineNet ? 'offline_local' : 'sync_error');
         await offlineDb.saveAccountSnapshot(authUserRef.current.id, {
           snapshot,
           updatedAt: new Date().toISOString(),
@@ -542,12 +573,34 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     let mounted = true;
     (async () => {
       // Phase A: Immediate local hydration from IndexedDB (0 network blocking)
-      const [storedSession, storedGuest] = await Promise.all([
+      const [storedSession, storedGuest, storedLastGps] = await Promise.all([
         offlineDb.getAuthSession(),
         offlineDb.getGuestSnapshot(),
+        offlineDb.getLastGpsLocation(),
       ]);
 
       if (!mounted) return;
+      if (storedLastGps && Number.isFinite(storedLastGps.latitude) && Number.isFinite(storedLastGps.longitude)) {
+        lastGpsFallbackRef.current = storedLastGps;
+      }
+
+      const withHydratedGpsFallback = (snap: UserAccountSnapshot): UserAccountSnapshot => {
+        const sanitized = sanitizePreferences(snap.preferences);
+        if (
+          sanitized.locationAutoMode !== false &&
+          sanitized.location.source === 'preset' &&
+          lastGpsFallbackRef.current
+        ) {
+          return {
+            ...snap,
+            preferences: {
+              ...sanitized,
+              location: lastGpsFallbackRef.current,
+            },
+          };
+        }
+        return snap;
+      };
 
       if (storedSession?.token && storedSession?.user) {
         setApiAuthToken(storedSession.token);
@@ -555,13 +608,29 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         authUserRef.current = storedSession.user;
         const accountEnv = await offlineDb.getAccountSnapshot(storedSession.user.id);
         if (accountEnv?.snapshot) {
-          applySnapshotToState(accountEnv.snapshot);
+          applySnapshotToState(withHydratedGpsFallback(accountEnv.snapshot));
           setLastSyncedAt(accountEnv.updatedAt);
         } else if (storedGuest?.snapshot) {
-          applySnapshotToState(storedGuest.snapshot);
+          applySnapshotToState(withHydratedGpsFallback(storedGuest.snapshot));
+        } else if (lastGpsFallbackRef.current) {
+          applySnapshotToState({
+            ...stateSnapshotRef.current,
+            preferences: {
+              ...FALLBACK_PREFS,
+              location: lastGpsFallbackRef.current,
+            },
+          });
         }
       } else if (storedGuest?.snapshot) {
-        applySnapshotToState(storedGuest.snapshot);
+        applySnapshotToState(withHydratedGpsFallback(storedGuest.snapshot));
+      } else if (lastGpsFallbackRef.current) {
+        applySnapshotToState({
+          ...stateSnapshotRef.current,
+          preferences: {
+            ...FALLBACK_PREFS,
+            location: lastGpsFallbackRef.current,
+          },
+        });
       }
 
       // Immediately release loading lock so UI opens instantaneously offline or online
@@ -570,8 +639,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       // Warm pre-bundled offline core Surahs in background
       void seedBundledCoreSurahsOffline();
 
-      // Phase B: Silent online reconciliation
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      // Phase B: Silent online reconciliation (verify actual reachability rather than trusting stale navigator.onLine)
+      const reachable = await verifyOnlineConnectivity();
+      if (!mounted) return;
+      if (!reachable) {
         setSyncStatus('offline_local');
         return;
       }
@@ -582,6 +653,26 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // non-fatal
       }
+
+      const preserveActiveGpsLocation = (serverSnap: UserAccountSnapshot): UserAccountSnapshot => {
+        const currentPrefs = stateSnapshotRef.current.preferences;
+        const incomingPrefs = sanitizePreferences(serverSnap.preferences);
+        if (
+          currentPrefs.locationAutoMode !== false &&
+          currentPrefs.location.source === 'gps' &&
+          incomingPrefs.location.source !== 'gps'
+        ) {
+          return {
+            ...serverSnap,
+            preferences: {
+              ...incomingPrefs,
+              location: currentPrefs.location,
+              locationAutoMode: true,
+            },
+          };
+        }
+        return serverSnap;
+      };
 
       if (storedSession?.token && storedSession?.user) {
         try {
@@ -603,9 +694,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             } else {
               const cloud = await api.account.getData();
               if (cloud.snapshot) {
-                applySnapshotToState(cloud.snapshot);
+                const mergedSnap = preserveActiveGpsLocation(cloud.snapshot);
+                applySnapshotToState(mergedSnap);
                 await offlineDb.saveAccountSnapshot(me.user.id, {
-                  snapshot: cloud.snapshot,
+                  snapshot: mergedSnap,
                   updatedAt: cloud.updatedAt ?? new Date().toISOString(),
                   dirtySync: false,
                 });
@@ -620,8 +712,11 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           setAuthUser(null);
           authUserRef.current = null;
           await offlineDb.clearAuthSession();
-        } catch {
-          if (mounted) setSyncStatus('offline_local');
+        } catch (err) {
+          if (mounted) {
+            const isNetErr = err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine);
+            setSyncStatus(isNetErr ? 'offline_local' : 'sync_error');
+          }
           return;
         }
       }
@@ -630,7 +725,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       try {
         const data = await api.getState();
         if (!mounted) return;
-        const serverSnap: UserAccountSnapshot = {
+        const serverSnap = preserveActiveGpsLocation({
           preferences: sanitizePreferences(data.preferences),
           bookmarks: data.bookmarks ?? [],
           favorites: data.favorites ?? [],
@@ -640,7 +735,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           quizAttempts: data.quizAttempts ?? [],
           learningProgress: normalizeLearningProgress(data.learningProgress),
           conversations: data.conversations ?? [],
-        };
+        });
         applySnapshotToState(serverSnap);
         setConversations(data.conversations ?? []);
         setActiveConversationId(data.activeConversationId ?? 'conv-default');
@@ -656,8 +751,11 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         });
         setLastSyncedAt(new Date().toISOString());
         setSyncStatus('synced');
-      } catch {
-        if (mounted) setSyncStatus('offline_local');
+      } catch (err) {
+        if (mounted) {
+          const isNetErr = err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine);
+          setSyncStatus(isNetErr ? 'offline_local' : 'sync_error');
+        }
       }
     })();
     return () => {
@@ -738,37 +836,32 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
   const updatePreferences = useCallback(
     async (patch: Partial<UserPreferences>) => {
+      const currentPrefs = stateSnapshotRef.current.preferences;
       const nextNotifications = patch.notifications
-        ? { ...preferences.notifications, ...patch.notifications }
-        : preferences.notifications;
+        ? { ...currentPrefs.notifications, ...patch.notifications }
+        : currentPrefs.notifications;
       const nextAdhanSettings = normalizeAdhanSettings(
         patch.adhanSettings
           ? {
-              ...preferences.adhanSettings,
+              ...currentPrefs.adhanSettings,
               ...patch.adhanSettings,
               perPrayer: patch.adhanSettings.perPrayer
                 ? {
-                    ...(preferences.adhanSettings?.perPrayer ??
+                    ...(currentPrefs.adhanSettings?.perPrayer ??
                       createDefaultAdhanSettings().perPrayer),
                     ...patch.adhanSettings.perPrayer,
                   }
-                : preferences.adhanSettings?.perPrayer,
+                : currentPrefs.adhanSettings?.perPrayer,
             }
-          : preferences.adhanSettings,
+          : currentPrefs.adhanSettings,
         nextNotifications
       );
       const next: UserPreferences = {
-        ...preferences,
+        ...currentPrefs,
         ...patch,
-        location: patch.location ? { ...patch.location } : preferences.location,
+        location: patch.location ? { ...patch.location } : currentPrefs.location,
         notifications: nextNotifications,
         adhanSettings: nextAdhanSettings,
-        widgetPreferences: patch.widgetPreferences
-          ? normalizeWidgetPreferences({
-              ...preferences.widgetPreferences,
-              ...patch.widgetPreferences,
-            })
-          : normalizeWidgetPreferences(preferences.widgetPreferences),
       };
       setPreferences(next);
       adhanPlayer.setVolume(nextAdhanSettings.volume);
@@ -784,6 +877,11 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       if (patch.location || patch.calculationMethod || patch.madhab) {
         computeLocalPrayers(next);
       }
+      if (patch.location && patch.location.source !== 'gps' && patch.locationAutoMode === false) {
+        setLocationStatus('ready');
+        setLocationStatusMessage(null);
+        setLocationIsOutdated(false);
+      }
 
       if (authUserRef.current) {
         await syncAccountToCloudIfSignedIn(nextSnapshot);
@@ -796,13 +894,264 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [
-      preferences,
       persistSnapshotLocally,
       computeLocalPrayers,
       syncAccountToCloudIfSignedIn,
       isOnline,
     ]
   );
+
+  const refreshAutoLocation = useCallback(
+    async (options?: { userInitiated?: boolean }) => {
+      if (locationInFlightRef.current) {
+        return locationInFlightRef.current;
+      }
+
+      const task = (async () => {
+        const userInitiated = Boolean(options?.userInitiated);
+        setLocationStatus('detecting');
+        setLocationStatusMessage(
+          userInitiated
+            ? 'Detecting your current GPS location...'
+            : 'Updating local location & prayer times...'
+        );
+
+        const coordsRes = await getDeviceCoordinates();
+        if (!coordsRes.ok) {
+          if (coordsRes.reason === 'permission_denied') {
+            setLocationPermission('denied');
+            setLocationStatus('permission_denied');
+          } else if (coordsRes.reason === 'unsupported') {
+            setLocationPermission('unsupported');
+            setLocationStatus('unavailable');
+          } else if (coordsRes.reason === 'timeout') {
+            setLocationStatus('timeout');
+          } else {
+            setLocationStatus('gps_disabled');
+          }
+          setLocationStatusMessage(coordsRes.message);
+          setLocationIsOutdated(true);
+          return;
+        }
+
+        setLocationPermission('granted');
+        const currentPrefs = stateSnapshotRef.current.preferences;
+        const currentLoc = currentPrefs.location;
+        const fallbackRef = lastGpsFallbackRef.current ?? currentLoc;
+        const meaningfulMove = hasMeaningfulLocationChange(
+          currentLoc,
+          coordsRes.latitude,
+          coordsRes.longitude,
+          0.3
+        );
+
+        const provisionalTz = resolveLocalTimezoneForCoords(
+          coordsRes.latitude,
+          coordsRes.longitude
+        );
+
+        // Immediately recalculate local prayer times using detected coordinates before reverse-geocode completes
+        if (meaningfulMove || userInitiated) {
+          const provisionalLocation: UserLocation = {
+            ...currentLoc,
+            latitude: coordsRes.latitude,
+            longitude: coordsRes.longitude,
+            timezone: provisionalTz,
+            source: 'gps',
+            accuracyMeters: coordsRes.accuracyMeters,
+          };
+          computeLocalPrayers({
+            ...currentPrefs,
+            location: provisionalLocation,
+          });
+        }
+
+        const needsReverseGeocode =
+          meaningfulMove ||
+          userInitiated ||
+          isUnresolvedLocationName(currentLoc.city, currentLoc.country);
+
+        if (!needsReverseGeocode) {
+          const updatedAt = new Date().toISOString();
+          setLocationLastUpdatedAt(updatedAt);
+          setLocationIsOutdated(false);
+          setLocationStatus('ready');
+          setLocationStatusMessage(null);
+          return;
+        }
+
+        setLocationStatus('geocoding');
+        setLocationStatusMessage('Resolving neighborhood & city name...');
+
+        const geo = await reverseGeocodeCoordinates(
+          coordsRes.latitude,
+          coordsRes.longitude,
+          currentPrefs.language ?? 'en',
+          fallbackRef,
+          typeof navigator === 'undefined' ? true : navigator.onLine
+        );
+
+        const finalTz = resolveLocalTimezoneForCoords(
+          coordsRes.latitude,
+          coordsRes.longitude,
+          geo.timezone
+        );
+
+        const nowIso = new Date().toISOString();
+        const resolvedLocation: UserLocation = {
+          area: geo.area,
+          city: geo.city,
+          country: geo.country,
+          latitude: coordsRes.latitude,
+          longitude: coordsRes.longitude,
+          timezone: finalTz,
+          source: 'gps',
+          accuracyMeters: coordsRes.accuracyMeters,
+          updatedAt: nowIso,
+        };
+
+        lastGpsFallbackRef.current = resolvedLocation;
+        await offlineDb.saveLastGpsLocation(resolvedLocation);
+        await updatePreferences({
+          location: resolvedLocation,
+          locationAutoMode: true,
+        });
+
+        setLocationLastUpdatedAt(nowIso);
+        setLocationIsOutdated(Boolean(geo.outdated));
+
+        if (!geo.resolved) {
+          setLocationStatus('offline_cached');
+          setLocationStatusMessage(
+            'Local prayer times calculated for GPS coordinates · Connect online to resolve neighborhood name.'
+          );
+        } else if (geo.outdated) {
+          setLocationStatus('offline_cached');
+          setLocationStatusMessage(
+            'Prayer times updated from GPS · Using cached area name while offline.'
+          );
+        } else {
+          setLocationStatus('ready');
+          setLocationStatusMessage(null);
+        }
+      })();
+
+      locationInFlightRef.current = task;
+      try {
+        await task;
+      } finally {
+        if (locationInFlightRef.current === task) {
+          locationInFlightRef.current = null;
+        }
+      }
+    },
+    [computeLocalPrayers, updatePreferences]
+  );
+
+  // Automatic permission inspection + background GPS detection after hydration
+  useEffect(() => {
+    if (loadingState) return;
+    let active = true;
+
+    const initLocation = async () => {
+      const perm = await checkLocationPermission();
+      if (!active) return;
+      setLocationPermission(perm);
+
+      const autoEnabled = stateSnapshotRef.current.preferences.locationAutoMode !== false;
+      if (!autoEnabled) {
+        setLocationStatus('ready');
+        setLocationIsOutdated(false);
+        return;
+      }
+
+      if (perm === 'granted') {
+        void refreshAutoLocation({ userInitiated: false });
+      } else if (perm === 'denied') {
+        setLocationStatus('permission_denied');
+        setLocationIsOutdated(true);
+        setLocationStatusMessage(
+          'Location access is blocked. Allow location in browser/device settings or select a city manually.'
+        );
+      } else if (perm === 'unsupported') {
+        setLocationStatus('unavailable');
+        setLocationIsOutdated(true);
+        setLocationStatusMessage(
+          'Automatic GPS is unavailable on this browser. Select a city manually.'
+        );
+      } else {
+        // 'prompt' or 'unknown': show clear explanation, and auto-trigger once on first launch
+        const alreadyPrompted = await offlineDb.getGpsPromptAttempted();
+        if (!active) return;
+        setLocationStatus('permission_prompt');
+        setLocationStatusMessage(
+          'Enable location access so Noor AI can automatically detect your area and calculate exact local Salah times.'
+        );
+        if (!alreadyPrompted) {
+          await offlineDb.markGpsPromptAttempted();
+          if (active) {
+            void refreshAutoLocation({ userInitiated: false });
+          }
+        }
+      }
+    };
+
+    void initLocation();
+
+    const stopWatching = watchLocationPermissionChange((nextPerm) => {
+      if (!active) return;
+      setLocationPermission(nextPerm);
+      if (nextPerm === 'granted') {
+        if (stateSnapshotRef.current.preferences.locationAutoMode !== false) {
+          void refreshAutoLocation({ userInitiated: false });
+        }
+      } else if (nextPerm === 'denied') {
+        setLocationStatus('permission_denied');
+        setLocationIsOutdated(true);
+        setLocationStatusMessage(
+          'Location permission is disabled. Enable it in site/device settings or choose a city manually.'
+        );
+      }
+    });
+
+    return () => {
+      active = false;
+      stopWatching();
+    };
+  }, [loadingState, refreshAutoLocation]);
+
+  // If device reconnects online and GPS location still has unresolved area name, resolve it automatically
+  useEffect(() => {
+    if (!isOnline || loadingState) return;
+    const loc = stateSnapshotRef.current.preferences.location;
+    if (loc.source === 'gps' && isUnresolvedLocationName(loc.city, loc.country)) {
+      void (async () => {
+        const geo = await reverseGeocodeCoordinates(
+          loc.latitude,
+          loc.longitude,
+          stateSnapshotRef.current.preferences.language ?? 'en',
+          loc,
+          true
+        );
+        if (geo.resolved) {
+          const updatedLoc: UserLocation = {
+            ...loc,
+            area: geo.area,
+            city: geo.city,
+            country: geo.country,
+            timezone: resolveLocalTimezoneForCoords(loc.latitude, loc.longitude, geo.timezone),
+            updatedAt: new Date().toISOString(),
+          };
+          lastGpsFallbackRef.current = updatedLoc;
+          await offlineDb.saveLastGpsLocation(updatedLoc);
+          await updatePreferences({ location: updatedLoc, locationAutoMode: true });
+          setLocationIsOutdated(false);
+          setLocationStatus('ready');
+          setLocationStatusMessage(null);
+        }
+      })();
+    }
+  }, [isOnline, loadingState, updatePreferences]);
 
   const updateAdhanSettings = useCallback(
     async (patch: Partial<AdhanSettings>) => {
@@ -1354,8 +1703,11 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
   const syncNow = useCallback(async () => {
     if (!isOnline) {
-      setSyncStatus('offline_local');
-      return;
+      const reachable = await verifyOnlineConnectivity();
+      if (!reachable) {
+        setSyncStatus('offline_local');
+        return;
+      }
     }
     if (authUserRef.current) {
       await syncAccountToCloudIfSignedIn(stateSnapshotRef.current);
@@ -1389,29 +1741,6 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
   }, []);
 
-  const enterWidgetMode = useCallback(() => {
-    setIsWidgetMode(true);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('widget', 'prayer');
-      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-    }
-  }, []);
-
-  const exitWidgetMode = useCallback((targetTool?: ToolId) => {
-    setIsWidgetMode(false);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('widget');
-      url.searchParams.delete('mode');
-      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-    }
-    if (targetTool) {
-      setActiveTool(targetTool);
-      setActiveTab('tools');
-    }
-  }, []);
-
   const value = useMemo<NoorContextValue>(
     () => ({
       activeTab,
@@ -1423,9 +1752,6 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       prefilledAiPrompt,
       askAiWithPrompt,
       clearPrefilledAiPrompt,
-      isWidgetMode,
-      enterWidgetMode,
-      exitWidgetMode,
       isOnline,
       syncStatus,
       lastSyncedAt,
@@ -1438,6 +1764,12 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       prayerLoading,
       prayerError,
       refreshPrayerTimes,
+      locationPermission,
+      locationStatus,
+      locationStatusMessage,
+      locationIsOutdated,
+      locationLastUpdatedAt,
+      refreshAutoLocation,
       notificationPermission,
       scheduledNotificationCount,
       scheduledAdhanCount,
@@ -1494,9 +1826,6 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       prefilledAiPrompt,
       askAiWithPrompt,
       clearPrefilledAiPrompt,
-      isWidgetMode,
-      enterWidgetMode,
-      exitWidgetMode,
       isOnline,
       syncStatus,
       lastSyncedAt,
@@ -1509,6 +1838,12 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       prayerLoading,
       prayerError,
       refreshPrayerTimes,
+      locationPermission,
+      locationStatus,
+      locationStatusMessage,
+      locationIsOutdated,
+      locationLastUpdatedAt,
+      refreshAutoLocation,
       notificationPermission,
       scheduledNotificationCount,
       scheduledAdhanCount,

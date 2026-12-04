@@ -193,6 +193,80 @@ class HttpRequestError extends Error {
   }
 }
 
+function mapWorkerAiUpstreamError(
+  err: unknown,
+  context: 'chat' | 'quiz'
+): { status: number; message: string } {
+  const rawMessage =
+    err instanceof Error ? err.message : String(err ?? '');
+  const numericStatus =
+    err && typeof err === 'object' && 'status' in err && typeof (err as { status?: unknown }).status === 'number'
+      ? (err as { status: number }).status
+      : undefined;
+
+  if (
+    numericStatus === 402 ||
+    /\b402\b|PAYMENT_REQUIRED|billing required/i.test(rawMessage)
+  ) {
+    return {
+      status: 402,
+      message:
+        'Gemini AI service billing or quota payment is required (HTTP 402). Please verify your AI Studio or Google Cloud billing status.',
+    };
+  }
+
+  if (rawMessage.includes('GEMINI_API_KEY')) {
+    return {
+      status: 503,
+      message:
+        context === 'chat'
+          ? 'Islamic AI service is not configured on the server.'
+          : 'AI quiz generator is not configured on the server.',
+    };
+  }
+
+  if (
+    numericStatus === 401 ||
+    numericStatus === 403 ||
+    /API_KEY_INVALID|PERMISSION_DENIED|\b401\b|\b403\b/i.test(rawMessage)
+  ) {
+    return {
+      status: 503,
+      message: 'Gemini AI service credentials are restricted or invalid on the server.',
+    };
+  }
+
+  if (
+    numericStatus === 429 ||
+    /\b429\b|TOO_MANY_REQUESTS|quota exceeded/i.test(rawMessage)
+  ) {
+    return {
+      status: 429,
+      message:
+        'Gemini AI rate or quota limit reached (HTTP 429). Please wait a moment and try again.',
+    };
+  }
+
+  if (
+    numericStatus === 503 ||
+    /503|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|timed out/i.test(rawMessage)
+  ) {
+    return {
+      status: 503,
+      message:
+        'Noor AI language service is experiencing temporary high demand. Please retry in a moment.',
+    };
+  }
+
+  return {
+    status: 500,
+    message:
+      context === 'chat'
+        ? 'Islamic AI assistant encountered an unexpected error. Please try again.'
+        : 'Unable to generate AI quiz questions right now. Please try again.',
+  };
+}
+
 async function parseJsonBody<T = Record<string, unknown>>(request: Request): Promise<T> {
   const contentLen = Number(request.headers.get('content-length') || 0);
   if (contentLen > MAX_JSON_BODY_BYTES) {
@@ -1416,6 +1490,86 @@ async function routeRequest(
     }
   }
 
+  // 30b. Quran Audio Stream Fallback GET|HEAD /api/quran/audio/:surah/:ayah
+  const audioMatch = pathname.match(/^\/api\/quran\/audio\/([^/]+)\/([^/]+)$/);
+  if ((method === 'GET' || method === 'HEAD') && audioMatch) {
+    const surahNum = Number(audioMatch[1]);
+    const ayahNum = Number(audioMatch[2]);
+    const meta = SURAHS_META.find((s) => s.number === surahNum);
+
+    if (
+      !meta ||
+      !Number.isInteger(surahNum) ||
+      !Number.isInteger(ayahNum) ||
+      ayahNum < 1 ||
+      ayahNum > meta.ayahCount
+    ) {
+      return jsonResponse(
+        { error: `Invalid Surah or Ayah reference (${audioMatch[1]}:${audioMatch[2]}).` },
+        400
+      );
+    }
+
+    const code = `${String(surahNum).padStart(3, '0')}${String(ayahNum).padStart(3, '0')}`;
+    const mirrors = [
+      `https://verses.quran.foundation/Alafasy/mp3/${code}.mp3`,
+      `https://everyayah.com/data/Alafasy_128kbps/${code}.mp3`,
+    ];
+
+    const rawRange = (request.headers.get('Range') || '').trim();
+    const safeRange = /^bytes=\d*-\d*$/i.test(rawRange) ? rawRange : '';
+
+    for (const mirrorUrl of mirrors) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 9000);
+      try {
+        const upstreamHeaders = new Headers();
+        if (safeRange) upstreamHeaders.set('Range', safeRange);
+
+        const upstream = await fetch(mirrorUrl, {
+          method,
+          headers: upstreamHeaders,
+          signal: controller.signal,
+        });
+        clearTimeout(timeout);
+
+        const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+        const isAudio =
+          contentType.includes('audio/') ||
+          contentType.includes('application/octet-stream');
+
+        if (!upstream.ok || !isAudio) {
+          continue;
+        }
+
+        const outHeaders = new Headers({
+          'Content-Type': contentType.includes('audio/') ? contentType : 'audio/mpeg',
+          'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',
+          'Cache-Control': 'public, max-age=86400',
+        });
+        const contentLength = upstream.headers.get('content-length');
+        if (contentLength) outHeaders.set('Content-Length', contentLength);
+        const contentRange = upstream.headers.get('content-range');
+        if (contentRange) outHeaders.set('Content-Range', contentRange);
+
+        return new Response(method === 'HEAD' ? null : upstream.body, {
+          status: upstream.status,
+          headers: outHeaders,
+        });
+      } catch {
+        clearTimeout(timeout);
+        // try next mirror
+      }
+    }
+
+    return jsonResponse(
+      {
+        error: `Unable to stream Quran audio for ${surahNum}:${ayahNum} from recitation mirrors.`,
+      },
+      502
+    );
+  }
+
   // 31. Quran Search GET
   if (method === 'GET' && pathname === '/api/quran/search') {
     try {
@@ -1678,18 +1832,8 @@ async function routeRequest(
       if (err instanceof Error && err.message === 'FORBIDDEN_CONVERSATION_ACCESS') {
         return jsonResponse({ error: 'Conversation not found for this session.' }, 403);
       }
-      const rawMessage =
-        err instanceof Error ? err.message : 'Islamic AI assistant encountered an error.';
-      const isUnavailable =
-        rawMessage.includes('GEMINI_API_KEY') ||
-        /503|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|timed out/i.test(rawMessage);
-      const status = isUnavailable ? 503 : 500;
-      const friendlyMessage = isUnavailable
-        ? rawMessage.includes('GEMINI_API_KEY')
-          ? 'Islamic AI service is not configured on the server.'
-          : 'Noor AI language service is experiencing temporary high demand. Please retry in a moment.'
-        : 'Islamic AI assistant encountered an unexpected error. Please try again.';
-      return jsonResponse({ error: friendlyMessage }, status);
+      const mapped = mapWorkerAiUpstreamError(err, 'chat');
+      return jsonResponse({ error: mapped.message }, mapped.status);
     }
   }
 
@@ -1772,21 +1916,8 @@ async function routeRequest(
       if (err instanceof HttpRequestError) {
         return jsonResponse({ error: err.message }, err.status);
       }
-      const rawMessage =
-        err instanceof Error ? err.message : 'Unable to generate AI quiz questions.';
-      const isUnavailable =
-        rawMessage.includes('GEMINI_API_KEY') ||
-        /503|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|timed out/i.test(rawMessage);
-      return jsonResponse(
-        {
-          error: isUnavailable
-            ? rawMessage.includes('GEMINI_API_KEY')
-              ? 'AI quiz generator is not configured on the server.'
-              : 'Noor AI language service is experiencing temporary high demand. Please retry in a moment.'
-            : 'Unable to generate AI quiz questions right now. Please try again.',
-        },
-        isUnavailable ? 503 : 500
-      );
+      const mapped = mapWorkerAiUpstreamError(err, 'quiz');
+      return jsonResponse({ error: mapped.message }, mapped.status);
     }
   }
 

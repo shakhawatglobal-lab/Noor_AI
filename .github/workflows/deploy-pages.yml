@@ -45,8 +45,8 @@ jobs:
           # Non-secret frontend repository variables only — NEVER place backend secrets here.
           # Defaults to exact repository subpath /Noor_AI/ (can be overridden via vars.VITE_BASE_PATH, e.g. "/" for custom domain).
           VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || '/Noor_AI/' }}
-          # Placeholder until Cloudflare Worker is deployed in Stage 5 (configure via Repository Variable VITE_API_BASE_URL).
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
+          # Defaults to live Cloudflare Worker URL (can be overridden via Repository Variable VITE_API_BASE_URL).
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://noor-ai.shakhawat-global.workers.dev' }}
         run: npm run build
 
       - name: Upload GitHub Pages artifact

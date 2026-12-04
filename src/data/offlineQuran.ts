@@ -56,7 +56,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'In the name of Allah, the Entirely Merciful, the Especially Merciful.',
       bengali: 'পরম করুণাময় অতি দয়ালু আল্লাহর নামে শুরু করছি।',
       transliterationEnglish: 'Bismillaahir Rahmaanir Raheem',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001001.mp3',
     },
     {
       number: 2,
@@ -65,7 +65,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: '[All] praise is [due] to Allah, Lord of the worlds -',
       bengali: 'যাবতীয় প্রশংসা একমাত্র আল্লাহর জন্য, যিনি সকল সৃষ্টির প্রতিপালক।',
       transliterationEnglish: "Alhamdu lillaahi Rabbil 'aalameen",
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/2.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001002.mp3',
     },
     {
       number: 3,
@@ -74,7 +74,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'The Entirely Merciful, the Especially Merciful,',
       bengali: 'যিনি পরম করুণাময়, অতি দয়ালু।',
       transliterationEnglish: 'Ar-Rahmaanir-Raheem',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/3.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001003.mp3',
     },
     {
       number: 4,
@@ -83,7 +83,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'Sovereign of the Day of Recompense.',
       bengali: 'বিচার দিবসের একমাত্র মালিক।',
       transliterationEnglish: 'Maaliki Yawmid-Deen',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/4.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001004.mp3',
     },
     {
       number: 5,
@@ -92,7 +92,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'It is You we worship and You we ask for help.',
       bengali: 'আমরা কেবল আপনারই ইবাদত করি এবং কেবল আপনারই সাহায্য প্রার্থনা করি।',
       transliterationEnglish: "Iyyaaka na'budu wa Iyyaaka nasta'een",
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/5.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001005.mp3',
     },
     {
       number: 6,
@@ -101,7 +101,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'Guide us to the straight path -',
       bengali: 'আমাদেরকে সরল ও সঠিক পথ প্রদর্শন করুন।',
       transliterationEnglish: 'Ihdinas-Siraatal-Mustaqeem',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001006.mp3',
     },
     {
       number: 7,
@@ -113,7 +113,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
         'তাদের পথ, যাদেরকে আপনি অনুগ্রহ করেছেন; তাদের পথ নয়, যারা আপনার ক্রোধে পতিত এবং যারা পথভ্রষ্ট।',
       transliterationEnglish:
         "Siraatal-lazeena an'amta 'alaihim ghayril-maghdoobi 'alaihim wa lad-daaalleen",
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/7.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001007.mp3',
     },
   ]),
   105: buildStaticSurah(105, [
@@ -126,7 +126,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
         'Have you not considered, [O Muhammad], how your Lord dealt with the companions of the elephant?',
       bengali: 'আপনি কি দেখেননি আপনার পালনকর্তা হস্তীবাহিনীর সাথে কিরূপ ব্যবহার করেছেন?',
       transliterationEnglish: "Alam tara kaifa fa'ala rabbuka bi ashaabil feel",
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6189.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/105001.mp3',
     },
     {
       number: 6190,
@@ -135,7 +135,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'Did He not make their plan into misguidance?',
       bengali: 'তিনি কি তাদের চক্রান্ত নস্যাৎ করে দেননি?',
       transliterationEnglish: "Alam yaj'al kai dahum fee tad leel",
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6190.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/105002.mp3',
     },
     {
       number: 6191,
@@ -144,7 +144,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'And He sent against them birds in flocks,',
       bengali: 'তিনি তাদের উপর প্রেরণ করেছেন ঝাঁকে ঝাঁকে পাখী,',
       transliterationEnglish: "Wa arsala 'alaihim tairan abaabeel",
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6191.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/105003.mp3',
     },
     {
       number: 6192,
@@ -153,7 +153,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'Striking them with stones of hard clay,',
       bengali: 'যারা তাদের উপর পাথরের কংকর নিক্ষেপ করছিল।',
       transliterationEnglish: 'Tar meehim bi hi jaaratim min sij jeel',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6192.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/105004.mp3',
     },
     {
       number: 6193,
@@ -162,7 +162,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'And He made them like eaten straw.',
       bengali: 'অতঃপর তিনি তাদেরকে ভক্ষিত তৃণসদৃশ করে দেন।',
       transliterationEnglish: "Faja 'alahum ka'asfim m'akool",
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6193.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/105005.mp3',
     },
   ]),
   112: buildStaticSurah(112, [
@@ -173,7 +173,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'Say, "He is Allah, [who is] One,',
       bengali: 'বলুন, তিনিই আল্লাহ, এক ও অদ্বিতীয়।',
       transliterationEnglish: 'Qul huwal laahu ahad',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6222.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/112001.mp3',
     },
     {
       number: 6223,
@@ -182,7 +182,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'Allah, the Eternal Refuge.',
       bengali: 'আল্লাহ অমুখাপেক্ষী, সকলেই তাঁর মুখাপেক্ষী।',
       transliterationEnglish: 'Allaahus-Samad',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6223.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/112002.mp3',
     },
     {
       number: 6224,
@@ -191,7 +191,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'He neither begets nor is born,',
       bengali: 'তিনি কাউকে জন্ম দেননি এবং তাঁকেও জন্ম দেওয়া হয়নি।',
       transliterationEnglish: 'Lam yalid wa lam yoolad',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6224.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/112003.mp3',
     },
     {
       number: 6225,
@@ -200,7 +200,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'Nor is there to Him any equivalent."',
       bengali: 'আর তাঁর সমতুল্য কেউই নেই।',
       transliterationEnglish: 'Wa lam yakul-lahoo kufuwan ahad',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6225.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/112004.mp3',
     },
   ]),
   114: buildStaticSurah(114, [
@@ -211,7 +211,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'Say, "I seek refuge in the Lord of mankind,',
       bengali: 'বলুন, আমি আশ্রয় গ্রহণ করিতেছি মানুষের পালনকর্তার,',
       transliterationEnglish: "Qul a'uzu birabbin naas",
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6231.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/114001.mp3',
     },
     {
       number: 6232,
@@ -220,7 +220,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'The Sovereign of mankind.',
       bengali: 'মানুষের অধিপতির,',
       transliterationEnglish: 'Malikin naas',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6232.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/114002.mp3',
     },
     {
       number: 6233,
@@ -229,7 +229,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'The God of mankind,',
       bengali: 'মানুষের মা’বুদের',
       transliterationEnglish: 'Ilaahin naas',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6233.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/114003.mp3',
     },
     {
       number: 6234,
@@ -238,7 +238,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'From the evil of the retreating whisperer -',
       bengali: 'তার অনিষ্ট থেকে, যে কুমন্ত্রণা দেয় ও আত্নগোপন করে,',
       transliterationEnglish: 'Min sharril was waasil khannaas',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6234.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/114004.mp3',
     },
     {
       number: 6235,
@@ -247,7 +247,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'Who whispers [evil] into the breasts of mankind -',
       bengali: 'যে কুমন্ত্রণা দেয় মানুষের অন্তরে',
       transliterationEnglish: 'Al lazee yuwas wisu fee sudoorin naas',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6235.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/114005.mp3',
     },
     {
       number: 6236,
@@ -256,7 +256,7 @@ export const BUNDLED_OFFLINE_SURAHS: Record<number, SurahDetail> = {
       english: 'From among the jinn and mankind."',
       bengali: 'জ্বিনের মধ্য থেকে অথবা মানুষের মধ্য থেকে।',
       transliterationEnglish: 'Minal jinnati wan naas',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6236.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/114006.mp3',
     },
   ]),
 };

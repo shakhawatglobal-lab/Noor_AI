@@ -3,7 +3,6 @@ export type MainTab = 'home' | 'quran' | 'assistant' | 'tools' | 'profile';
 export type ToolId =
   | 'overview'
   | 'prayer-times'
-  | 'prayer-widget'
   | 'qibla'
   | 'dua'
   | 'hadith'
@@ -11,21 +10,6 @@ export type ToolId =
   | 'quiz'
   | 'zakat'
   | 'calendar';
-
-export type WidgetSize = 'compact' | 'medium' | 'expanded';
-
-export type WidgetThemeId =
-  | 'emerald_cyber'
-  | 'royal_turquoise'
-  | 'violet_crescent'
-  | 'gilded_midnight';
-
-export interface WidgetPreferences {
-  size: WidgetSize;
-  theme: WidgetThemeId;
-  showProgress: boolean;
-  showStatus: boolean;
-}
 
 export type AppLanguage = 'en' | 'bn' | 'ar';
 export type ThemeMode = 'light' | 'dark';
@@ -46,13 +30,36 @@ export type CalculationMethodId =
 
 export type MadhabId = 'Shafi' | 'Hanafi';
 
+export type LocationPermissionState =
+  | 'granted'
+  | 'prompt'
+  | 'denied'
+  | 'unsupported'
+  | 'unknown';
+
+export type LocationDetectionStatus =
+  | 'idle'
+  | 'checking'
+  | 'detecting'
+  | 'geocoding'
+  | 'ready'
+  | 'permission_prompt'
+  | 'permission_denied'
+  | 'gps_disabled'
+  | 'timeout'
+  | 'unavailable'
+  | 'offline_cached';
+
 export interface UserLocation {
+  area?: string;
   city: string;
   country: string;
   latitude: number;
   longitude: number;
   timezone?: string;
   source?: 'preset' | 'gps' | 'manual';
+  accuracyMeters?: number;
+  updatedAt?: string;
 }
 
 export type FontScale = 'sm' | 'md' | 'lg' | 'xl';
@@ -99,6 +106,7 @@ export interface UserPreferences {
   language: AppLanguage;
   theme: ThemeMode;
   location: UserLocation;
+  locationAutoMode?: boolean;
   calculationMethod: CalculationMethodId;
   madhab: MadhabId;
   notifications: {
@@ -112,7 +120,6 @@ export interface UserPreferences {
     adhanAudio?: 'silent' | 'chime';
   };
   adhanSettings?: AdhanSettings;
-  widgetPreferences?: WidgetPreferences;
   quranShowArabic: boolean;
   quranShowBengali: boolean;
   quranShowEnglish: boolean;

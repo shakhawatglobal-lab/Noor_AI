@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
+import { formatLocationLabel } from '../../services/locationService';
 import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
 
 const KAABA_LAT = 21.4225241;
@@ -211,9 +212,7 @@ export function QiblaTool() {
             className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-cyan-800/15 dark:border-cyan-400/25 bg-white/90 dark:bg-[#08161C] px-3.5 py-2 text-xs font-medium text-[#071A1E] dark:text-cyan-100 hover:border-cyan-500/50 transition-colors cursor-pointer"
           >
             <MapPin className="h-3.5 w-3.5 text-teal-700 dark:text-cyan-300" />
-            <span>
-              {preferences.location.city}, {preferences.location.country}
-            </span>
+            <span>{formatLocationLabel(preferences.location).displayFull}</span>
           </button>
         }
       />

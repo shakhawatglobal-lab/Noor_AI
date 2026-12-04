@@ -9,16 +9,14 @@ import {
   MapPin,
   Navigation,
   ShieldCheck,
-  Smartphone,
   Sunrise,
 } from 'lucide-react';
 import { getLocationDateKey, useNoor } from '../../context/NoorContext';
 import { normalizeAdhanSettings } from '../../data/adhanCatalog';
 import { PRESET_LOCATIONS } from '../../data/islamicEvents';
+import { formatLocationLabel } from '../../services/locationService';
 import type { CalculationMethodId, MadhabId } from '../../types/noor';
-import { normalizeWidgetPreferences } from '../../utils/prayerWidgetUtils';
 import { LoadingState, SectionHeader, SurfaceCard } from '../ui/CommonUI';
-import { PrayerWidgetCard } from '../widgets/PrayerWidgetCard';
 import { AdhanSettingsPanel } from './AdhanSettingsPanel';
 
 const METHODS: Array<{ id: CalculationMethodId; label: string }> = [
@@ -103,11 +101,12 @@ export function PrayerTimesTool() {
     prayerLogError,
     togglePrayerLogged,
     openTool,
-    enterWidgetMode,
+    locationStatus,
+    locationStatusMessage,
+    locationIsOutdated,
+    refreshAutoLocation,
   } = useNoor();
-  const widgetPrefs = normalizeWidgetPreferences(preferences.widgetPreferences);
 
-  const [geoStatus, setGeoStatus] = useState<string | null>(null);
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualName, setManualName] = useState(preferences.location.city);
   const [manualLat, setManualLat] = useState(String(preferences.location.latitude));
@@ -177,49 +176,12 @@ export function PrayerTimesTool() {
     return FALLBACK_TIMEZONES;
   }, []);
 
+  const isDetectingLocation =
+    locationStatus === 'detecting' || locationStatus === 'geocoding';
+  const formattedLocation = formatLocationLabel(preferences.location).displayFull;
+
   const handleUseCurrentLocation = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoStatus('Geolocation is not supported in this browser. Use manual entry or choose a city.');
-      return;
-    }
-    if (typeof window !== 'undefined' && !window.isSecureContext) {
-      setGeoStatus('GPS requires HTTPS or localhost. Choose a city or enter coordinates manually.');
-      return;
-    }
-    setGeoStatus('Requesting device coordinates...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        const acc = Math.round(pos.coords.accuracy);
-        const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-        setGeoStatus(
-          acc > 1000
-            ? `GPS updated (${lat.toFixed(3)}°, ${lng.toFixed(3)}°, coarse accuracy ±${Math.round(acc / 1000)} km).`
-            : `GPS updated (${lat.toFixed(3)}°, ${lng.toFixed(3)}°, ±${acc} m).`
-        );
-        void updatePreferences({
-          location: {
-            city: 'GPS Coordinates',
-            country: `${lat.toFixed(3)}°, ${lng.toFixed(3)}°`,
-            latitude: lat,
-            longitude: lng,
-            timezone: browserTz,
-            source: 'gps',
-          },
-        });
-      },
-      (err) => {
-        if (err.code === err.PERMISSION_DENIED) {
-          setGeoStatus('Location permission denied. Select a city or enter coordinates manually.');
-        } else if (err.code === err.TIMEOUT) {
-          setGeoStatus('GPS request timed out. Try again or enter coordinates manually.');
-        } else {
-          setGeoStatus('Location unavailable on this device. Select a city or enter coordinates manually.');
-        }
-      },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300_000 }
-    );
+    void refreshAutoLocation({ userInitiated: true });
   };
 
   const handleSaveManualLocation = async (e: React.FormEvent) => {
@@ -244,8 +206,8 @@ export function PrayerTimesTool() {
       return;
     }
     const cleanName = manualName.trim() || 'Custom Location';
-    setGeoStatus(null);
     await updatePreferences({
+      locationAutoMode: false,
       location: {
         city: cleanName,
         country: `${lat.toFixed(3)}°, ${lng.toFixed(3)}°`,
@@ -357,9 +319,8 @@ export function PrayerTimesTool() {
                   (l) => l.city === e.target.value
                 );
                 if (chosen) {
-                  setGeoStatus(null);
                   setManualError(null);
-                  void updatePreferences({ location: chosen });
+                  void updatePreferences({ location: chosen, locationAutoMode: false });
                 }
               }}
               className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm text-[#0D261E] dark:text-[#ECF3EF]"
@@ -367,9 +328,7 @@ export function PrayerTimesTool() {
               {(preferences.location.source === 'gps' ||
                 preferences.location.source === 'manual' ||
                 !PRESET_LOCATIONS.some((l) => l.city === preferences.location.city)) && (
-                <option value="custom">
-                  {preferences.location.city} ({preferences.location.country})
-                </option>
+                <option value="custom">{formattedLocation}</option>
               )}
               {PRESET_LOCATIONS.map((loc) => (
                 <option key={loc.city} value={loc.city}>
@@ -435,10 +394,15 @@ export function PrayerTimesTool() {
             <button
               type="button"
               onClick={handleUseCurrentLocation}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D7DDD7] dark:border-[#244135] px-3.5 py-2 text-xs font-semibold text-[#0D4A38] dark:text-emerald-300 hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+              disabled={isDetectingLocation}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D7DDD7] dark:border-[#244135] px-3.5 py-2 text-xs font-semibold text-[#0D4A38] dark:text-emerald-300 hover:bg-[#EEF3EF] dark:hover:bg-[#173026] disabled:opacity-60 cursor-pointer"
             >
-              <Navigation className="h-3.5 w-3.5" />
-              <span>Detect GPS Location</span>
+              <Navigation
+                className={`h-3.5 w-3.5 ${isDetectingLocation ? 'animate-pulse' : ''}`}
+              />
+              <span>
+                {isDetectingLocation ? 'Detecting GPS Location...' : 'Detect GPS Location'}
+              </span>
             </button>
 
             <button
@@ -452,10 +416,22 @@ export function PrayerTimesTool() {
           </div>
 
           <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8] flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            <MapPin
+              className={`h-3.5 w-3.5 shrink-0 ${
+                locationIsOutdated ? 'text-amber-500' : ''
+              }`}
+            />
             <span>
-              {geoStatus ??
-                `${preferences.location.latitude.toFixed(3)}°, ${preferences.location.longitude.toFixed(3)}° · ${activeTimezone ?? 'Local'}`}
+              {locationStatusMessage ??
+                `${formattedLocation} (${preferences.location.latitude.toFixed(3)}°, ${preferences.location.longitude.toFixed(3)}°) · ${activeTimezone ?? 'Local'}${
+                  preferences.location.accuracyMeters
+                    ? ` · ±${
+                        preferences.location.accuracyMeters > 1000
+                          ? `${Math.round(preferences.location.accuracyMeters / 1000)} km`
+                          : `${preferences.location.accuracyMeters} m`
+                      }`
+                    : ''
+                }`}
             </span>
           </p>
         </div>
@@ -683,51 +659,6 @@ export function PrayerTimesTool() {
 
       {/* Full Adhan Audio, Recordings & Notification Settings */}
       <AdhanSettingsPanel />
-
-      {/* Futuristic Mobile Prayer Widget Live Preview & Installer */}
-      <SurfaceCard className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-        <div className="lg:col-span-6 space-y-3">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-cyan-300">
-            <Smartphone className="h-4 w-4" />
-            <span>Mobile Home Screen Widget</span>
-          </div>
-          <h3 className="font-display text-xl font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
-            Pin Noor AI Prayer Countdown to Your Phone
-          </h3>
-          <p className="text-xs sm:text-sm leading-relaxed text-[#436468] dark:text-[#8FB4B8]">
-            Powered by your live {prayerTimes?.method ?? preferences.calculationMethod} ({prayerTimes?.madhab ?? preferences.madhab}) schedule for{' '}
-            {prayerTimes?.location.city ?? preferences.location.city}. Choose Compact 2×2, Wide 4×2, or Full HUD 4×4 styles and install onto Android or iPhone.
-          </p>
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => openTool('prayer-widget')}
-              className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-2 cursor-pointer"
-            >
-              <Smartphone className="h-4 w-4" />
-              <span>Customize &amp; Install Widget</span>
-            </button>
-            <button
-              type="button"
-              onClick={enterWidgetMode}
-              className="min-h-[44px] px-4 rounded-xl border border-cyan-900/15 dark:border-cyan-400/25 text-xs font-semibold text-[#071A1E] dark:text-cyan-100 hover:border-cyan-400/50 cursor-pointer"
-            >
-              Open Standalone Widget
-            </button>
-          </div>
-        </div>
-
-        <div className="lg:col-span-6">
-          <PrayerWidgetCard
-            size="medium"
-            theme={widgetPrefs.theme}
-            showProgress={widgetPrefs.showProgress}
-            showStatus={widgetPrefs.showStatus}
-            interactive
-            onCardClick={() => openTool('prayer-widget')}
-          />
-        </div>
-      </SurfaceCard>
 
       {/* Salah Tracker Statistics & 7-Day History */}
       <SurfaceCard className="p-5 sm:p-6 space-y-4">

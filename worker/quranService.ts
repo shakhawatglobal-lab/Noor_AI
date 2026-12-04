@@ -30,7 +30,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[1][0],
       tafsir:
         'Every Surah (except At-Tawbah) opens with Bismillah, invoking Allah’s mercy and blessing before recitation and action.',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001001.mp3',
     },
     {
       number: 2,
@@ -42,7 +42,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[1][1],
       tafsir:
         'Al-Hamd combines gratitude and praise for Allah’s perfection and His nurturing care over every realm of creation.',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/2.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001002.mp3',
     },
     {
       number: 3,
@@ -54,7 +54,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[1][2],
       tafsir:
         'Ar-Rahman expresses vast mercy encompassing all creation; Ar-Rahim expresses enduring, special mercy to believers.',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/3.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001003.mp3',
     },
     {
       number: 4,
@@ -66,7 +66,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[1][3],
       tafsir:
         'Reminds the believer of accountability and ultimate justice on the Day of Judgment.',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/4.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001004.mp3',
     },
     {
       number: 5,
@@ -78,7 +78,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[1][4],
       tafsir:
         'The core covenant of Tawhid: worship and ultimate reliance belong exclusively to Allah.',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/5.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001005.mp3',
     },
     {
       number: 6,
@@ -90,7 +90,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[1][5],
       tafsir:
         'A daily supplication for clarity, steadiness, and continuous moral and spiritual guidance.',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001006.mp3',
     },
     {
       number: 7,
@@ -105,7 +105,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[1][6],
       tafsir:
         'Asks to follow the path of the prophets, truthful, martyrs, and righteous who unite knowledge with sincere action.',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/7.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/001007.mp3',
     },
   ],
   112: [
@@ -118,7 +118,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationEnglish: 'Qul huwal laahu ahad',
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[112][0],
       tafsir: 'Affirmation of Allah’s absolute, indivisible Oneness (Tawhid).',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6222.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/112001.mp3',
     },
     {
       number: 6223,
@@ -129,7 +129,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationEnglish: 'Allaahus-Samad',
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[112][1],
       tafsir: 'As-Samad means the Self-Sufficient Master upon whom all creation depends.',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6223.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/112002.mp3',
     },
     {
       number: 6224,
@@ -140,7 +140,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationEnglish: 'Lam yalid wa lam yoolad',
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[112][2],
       tafsir: 'Negates any biological origin, offspring, or likeness to created beings.',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6224.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/112003.mp3',
     },
     {
       number: 6225,
@@ -151,7 +151,7 @@ const VERIFIED_FALLBACK: Record<number, AyahItem[]> = {
       transliterationEnglish: 'Wa lam yakul-lahoo kufuwan ahad',
       transliterationBengali: VERIFIED_BENGALI_TRANSLITERATION[112][3],
       tafsir: 'Nothing in creation resembles Allah in essence, attributes, or sovereignty.',
-      audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6225.mp3',
+      audioUrl: 'https://verses.quran.foundation/Alafasy/mp3/112004.mp3',
     },
   ],
 };
@@ -241,7 +241,7 @@ export async function getSurahDetail(
       english: englishEd.ayahs[idx]?.text ?? '',
       bengali: bengaliEd.ayahs[idx]?.text ?? '',
       transliterationEnglish: englishTranslitEd.ayahs[idx]?.text ?? '',
-      audioUrl: `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${ar.number}.mp3`,
+      audioUrl: `https://verses.quran.foundation/Alafasy/mp3/${String(surahNumber).padStart(3, '0')}${String(ar.numberInSurah).padStart(3, '0')}.mp3`,
     }));
 
     const attached = attachBengaliTransliteration(surahNumber, rawAyahs);

@@ -9,6 +9,7 @@ import {
   Download,
   HardDriveDownload,
   Info,
+  Loader2,
   Pause,
   Play,
   Search,
@@ -22,12 +23,14 @@ import { getTranslations } from '../../i18n/translations';
 import {
   cacheSurahAudioOffline,
   downloadSurahForOffline,
+  fetchCorsAudioBlobUrl,
   getAudioCachedSurahNumbers,
   getOfflineSurahNumbers,
   loadSurahOfflineFirst,
   resolveOfflinePlayableAudioUrl,
   searchQuranOffline,
 } from '../../services/offlineQuran';
+import { verifyOnlineConnectivity } from '../../services/pwa';
 import type { AyahItem, SurahDetail, SurahMeta } from '../../types/noor';
 import {
   EmptyState,
@@ -93,7 +96,11 @@ export function QuranModule() {
   // Audio playback with CacheStorage offline resolution & ObjectURL lifecycle cleanup
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const activeObjectUrlRef = useRef<string | null>(null);
+  const playTokenRef = useRef(0);
+  const surahDetailRef = useRef<SurahDetail | null>(null);
+  surahDetailRef.current = surahDetail;
   const [playingAyahNumber, setPlayingAyahNumber] = useState<number | null>(null);
+  const [loadingAyahNumber, setLoadingAyahNumber] = useState<number | null>(null);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
 
@@ -105,15 +112,19 @@ export function QuranModule() {
   };
 
   const stopAudioPlayback = () => {
+    playTokenRef.current += 1;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.onended = null;
+      audioRef.current.onpause = null;
+      audioRef.current.onplay = null;
       audioRef.current.onerror = null;
       audioRef.current.removeAttribute('src');
       audioRef.current.load();
     }
     revokeCurrentObjectUrl();
     setPlayingAyahNumber(null);
+    setLoadingAyahNumber(null);
     setIsAudioPlaying(false);
   };
 
@@ -218,6 +229,104 @@ export function QuranModule() {
     [bookmarks]
   );
 
+  const formatAudioFailureMessage = (
+    audio: HTMLAudioElement,
+    err: unknown,
+    online: boolean
+  ): string => {
+    const errName =
+      err && typeof err === 'object' && 'name' in err
+        ? String((err as { name?: string }).name)
+        : '';
+    if (errName === 'NotAllowedError') {
+      return 'Browser blocked audio playback. Tap the Play button directly to start recitation.';
+    }
+
+    const mediaCode = audio.error?.code;
+    if (!online) {
+      return 'Offline audio file unavailable for this Ayah. Connect briefly and tap "Download Audio" to save recitation.';
+    }
+    if (mediaCode === 2) {
+      return 'Network error while streaming Quran recitation (MEDIA_ERR_NETWORK). Please check your connection and try again.';
+    }
+    if (mediaCode === 3) {
+      return 'Browser failed to decode this MP3 recitation stream (MEDIA_ERR_DECODE).';
+    }
+    if (mediaCode === 4) {
+      return 'Audio source format or recitation stream is unsupported or blocked in this environment (MEDIA_ERR_SRC_NOT_SUPPORTED).';
+    }
+    if (mediaCode === 1) {
+      return 'Audio loading was aborted before playback began.';
+    }
+    if (err instanceof Error && err.message.trim()) {
+      return err.message;
+    }
+    return 'Unable to play Quran recitation across available audio mirrors.';
+  };
+
+  const playCandidateSource = (
+    audio: HTMLAudioElement,
+    candidateUrl: string,
+    token: number
+  ): Promise<void> => {
+    return new Promise((resolve, reject) => {
+      if (token !== playTokenRef.current) {
+        reject(new Error('Playback superseded'));
+        return;
+      }
+
+      let settled = false;
+      const finishResolve = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+      const finishReject = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      };
+
+      const onError = () => {
+        const code = audio.error?.code;
+        finishReject(
+          new Error(
+            code ? `Media load error (code ${code})` : 'Audio source failed to load'
+          )
+        );
+      };
+
+      const timer = window.setTimeout(() => {
+        finishReject(new Error('Timed out buffering audio stream'));
+      }, 12000);
+
+      const cleanup = () => {
+        window.clearTimeout(timer);
+        audio.removeEventListener('error', onError);
+      };
+
+      audio.addEventListener('error', onError, { once: true });
+      audio.preload = 'auto';
+      audio.src = candidateUrl;
+
+      audio
+        .play()
+        .then(() => {
+          if (token !== playTokenRef.current) {
+            audio.pause();
+            finishReject(new Error('Playback superseded'));
+            return;
+          }
+          finishResolve();
+        })
+        .catch((playErr) => {
+          finishReject(playErr);
+        });
+    });
+  };
+
   const playAyah = async (ayah: AyahItem) => {
     setAudioError(null);
     if (!audioRef.current) {
@@ -225,60 +334,178 @@ export function QuranModule() {
     }
     const audio = audioRef.current;
 
+    // 1. Toggle pause on the currently playing Ayah while keeping currentTime
     if (playingAyahNumber === ayah.number && isAudioPlaying) {
       audio.pause();
       setIsAudioPlaying(false);
+      setLoadingAyahNumber(null);
       return;
     }
 
-    try {
-      const resolved = await resolveOfflinePlayableAudioUrl(ayah.audioUrl);
-
-      if (!resolved.revokeAfterPlay && !isOnline) {
-        setAudioError(
-          'Audio for this Surah is not cached offline yet. Connect briefly and tap "Save Audio" to download recitation.'
-        );
+    // 2. Resume paused Ayah cleanly from its exact current playback position
+    if (
+      playingAyahNumber === ayah.number &&
+      !isAudioPlaying &&
+      Boolean(audio.currentSrc || audio.src) &&
+      !audio.ended &&
+      !audio.error
+    ) {
+      setLoadingAyahNumber(ayah.number);
+      try {
+        await audio.play();
+        setIsAudioPlaying(true);
+        setLoadingAyahNumber(null);
         return;
+      } catch (resumeErr) {
+        const resumeName =
+          resumeErr && typeof resumeErr === 'object' && 'name' in resumeErr
+            ? String((resumeErr as { name?: string }).name)
+            : '';
+        if (resumeName === 'NotAllowedError') {
+          setLoadingAyahNumber(null);
+          setAudioError(
+            'Browser blocked audio playback. Tap the Play button directly to start recitation.'
+          );
+          return;
+        }
+        // If buffered resource expired, fall through cleanly to reload source
       }
+    }
 
-      revokeCurrentObjectUrl();
-      if (resolved.revokeAfterPlay) {
-        activeObjectUrlRef.current = resolved.url;
-      }
+    const token = ++playTokenRef.current;
+    const targetSurahNumber =
+      surahDetailRef.current?.meta.number ??
+      surahDetail?.meta.number ??
+      activeSurahNumber ??
+      1;
 
-      audio.src = resolved.url;
-      audio.onended = () => {
-        revokeCurrentObjectUrl();
-        if (!surahDetail) {
+    audio.pause();
+    setPlayingAyahNumber(ayah.number);
+    setLoadingAyahNumber(ayah.number);
+    setIsAudioPlaying(false);
+
+    const bindLifecycleHandlers = () => {
+      audio.onplay = () => {
+        if (token !== playTokenRef.current) return;
+        setIsAudioPlaying(true);
+        setLoadingAyahNumber(null);
+      };
+      audio.onpause = () => {
+        if (token !== playTokenRef.current) return;
+        if (!audio.ended) {
           setIsAudioPlaying(false);
+          setLoadingAyahNumber(null);
+        }
+      };
+      audio.onended = () => {
+        if (token !== playTokenRef.current) return;
+        revokeCurrentObjectUrl();
+        const latestSurah = surahDetailRef.current;
+        if (!latestSurah) {
+          setIsAudioPlaying(false);
+          setPlayingAyahNumber(null);
+          setLoadingAyahNumber(null);
           return;
         }
         const nextIdx =
-          surahDetail.ayahs.findIndex((a) => a.number === ayah.number) + 1;
-        if (nextIdx < surahDetail.ayahs.length) {
-          void playAyah(surahDetail.ayahs[nextIdx]);
+          latestSurah.ayahs.findIndex((a) => a.number === ayah.number) + 1;
+        if (nextIdx > 0 && nextIdx < latestSurah.ayahs.length) {
+          void playAyah(latestSurah.ayahs[nextIdx]);
         } else {
           setIsAudioPlaying(false);
           setPlayingAyahNumber(null);
+          setLoadingAyahNumber(null);
         }
       };
-      audio.onerror = () => {
-        revokeCurrentObjectUrl();
-        setAudioError(
-          isOnline
-            ? 'Audio stream temporarily unavailable in this environment.'
-            : 'Offline audio file unavailable for this Ayah. Cache this Surah audio while online.'
-        );
-        setIsAudioPlaying(false);
-      };
+    };
 
-      await audio.play();
-      setPlayingAyahNumber(ayah.number);
-      setIsAudioPlaying(true);
-    } catch {
+    try {
+      const resolved = await resolveOfflinePlayableAudioUrl(targetSurahNumber, ayah);
+      if (token !== playTokenRef.current) {
+        if (resolved.revokeAfterPlay) URL.revokeObjectURL(resolved.url);
+        return;
+      }
+
+      const urlsToTry = resolved.revokeAfterPlay
+        ? [resolved.url]
+        : resolved.candidates.length > 0
+          ? resolved.candidates
+          : [ayah.audioUrl];
+
+      bindLifecycleHandlers();
+
+      let lastErr: unknown = null;
+
+      // Attempt direct HTML5 streaming across verified mirrors + backend fallback route
+      for (let idx = 0; idx < urlsToTry.length; idx++) {
+        if (token !== playTokenRef.current) return;
+        const candidateUrl = urlsToTry[idx];
+        revokeCurrentObjectUrl();
+        if (resolved.revokeAfterPlay && idx === 0) {
+          activeObjectUrlRef.current = candidateUrl;
+        }
+
+        try {
+          await playCandidateSource(audio, candidateUrl, token);
+          if (token !== playTokenRef.current) return;
+          setPlayingAyahNumber(ayah.number);
+          setIsAudioPlaying(true);
+          setLoadingAyahNumber(null);
+          return;
+        } catch (err) {
+          if (token !== playTokenRef.current) return;
+          lastErr = err;
+          const errName =
+            err && typeof err === 'object' && 'name' in err
+              ? String((err as { name?: string }).name)
+              : '';
+          if (errName === 'NotAllowedError') {
+            revokeCurrentObjectUrl();
+            setAudioError(formatAudioFailureMessage(audio, err, isOnline));
+            setIsAudioPlaying(false);
+            setLoadingAyahNumber(null);
+            return;
+          }
+        }
+      }
+
+      // If direct <audio src> failed in proxy/sandbox/range-restricted contexts, try CORS Blob fetch -> ObjectURL
+      if (!resolved.revokeAfterPlay && token === playTokenRef.current) {
+        const blobUrl = await fetchCorsAudioBlobUrl(urlsToTry);
+        if (token !== playTokenRef.current) {
+          if (blobUrl) URL.revokeObjectURL(blobUrl);
+          return;
+        }
+        if (blobUrl) {
+          revokeCurrentObjectUrl();
+          activeObjectUrlRef.current = blobUrl;
+          try {
+            await playCandidateSource(audio, blobUrl, token);
+            if (token !== playTokenRef.current) return;
+            setPlayingAyahNumber(ayah.number);
+            setIsAudioPlaying(true);
+            setLoadingAyahNumber(null);
+            return;
+          } catch (blobErr) {
+            lastErr = blobErr;
+          }
+        }
+      }
+
+      if (token !== playTokenRef.current) return;
       revokeCurrentObjectUrl();
-      setAudioError('Unable to start audio playback.');
+      const onlineStatus = isOnline ? true : await verifyOnlineConnectivity();
+      if (token !== playTokenRef.current) return;
+
+      setAudioError(formatAudioFailureMessage(audio, lastErr, onlineStatus));
       setIsAudioPlaying(false);
+      setLoadingAyahNumber(null);
+    } catch (err) {
+      if (token !== playTokenRef.current) return;
+      revokeCurrentObjectUrl();
+      setAudioError(formatAudioFailureMessage(audio, err, isOnline));
+      setIsAudioPlaying(false);
+      setLoadingAyahNumber(null);
     }
   };
 
@@ -309,8 +536,11 @@ export function QuranModule() {
   const handleDownloadSurahAudio = async () => {
     if (!surahDetail) return;
     if (!isOnline) {
-      setAudioError('Connect to the internet once to cache audio recitations offline.');
-      return;
+      const reachable = await verifyOnlineConnectivity();
+      if (!reachable) {
+        setAudioError('Connect to the internet once to cache audio recitations offline.');
+        return;
+      }
     }
     setAudioError(null);
     setOfflineNotice(null);
@@ -322,9 +552,15 @@ export function QuranModule() {
         (done, total) => setAudioCacheProgress({ done, total })
       );
       await refreshOfflineInventory();
-      setOfflineNotice(
-        `Cached ${result.cachedCount}/${result.total} Ayah audio files for offline listening.`
-      );
+      if (result.cachedCount === 0) {
+        setAudioError(
+          'Unable to download Ayah audio files from recitation mirrors right now. Please try again.'
+        );
+      } else {
+        setOfflineNotice(
+          `Cached ${result.cachedCount}/${result.total} Ayah audio files for offline listening.`
+        );
+      }
     } catch (err) {
       setAudioError(
         err instanceof Error ? err.message : 'Unable to cache Surah audio offline.'
@@ -484,7 +720,7 @@ export function QuranModule() {
               {!isSurahOfflineSaved && (
                 <button
                   type="button"
-                  disabled={savingTextOffline || !isOnline}
+                  disabled={savingTextOffline}
                   onClick={() => void handleSaveTextOffline(meta.number)}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50 cursor-pointer"
                 >
@@ -498,7 +734,7 @@ export function QuranModule() {
               {surahDetail && (
                 <button
                   type="button"
-                  disabled={Boolean(audioCacheProgress) || !isOnline}
+                  disabled={Boolean(audioCacheProgress)}
                   onClick={() => void handleDownloadSurahAudio()}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-teal-500/25 dark:border-cyan-500/25 bg-teal-500/10 dark:bg-[#0B222A] px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-cyan-200 hover:border-cyan-400/50 disabled:opacity-50 cursor-pointer"
                 >
@@ -571,16 +807,35 @@ export function QuranModule() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {surahDetail && surahDetail.ayahs.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => void playAyah(surahDetail.ayahs[0])}
-                    className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-teal-500/12 dark:bg-cyan-500/15 border border-teal-500/25 dark:border-cyan-400/30 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-cyan-200 cursor-pointer whitespace-nowrap"
-                  >
-                    <Volume2 className="h-4 w-4" />
-                    <span>{t.quran.playSurah}</span>
-                  </button>
-                )}
+                {surahDetail && surahDetail.ayahs.length > 0 && (() => {
+                  const activeHeaderAyah =
+                    (playingAyahNumber !== null
+                      ? surahDetail.ayahs.find((a) => a.number === playingAyahNumber)
+                      : undefined) ?? surahDetail.ayahs[0];
+                  const isHeaderLoading = loadingAyahNumber !== null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => void playAyah(activeHeaderAyah)}
+                      className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-teal-500/12 dark:bg-cyan-500/15 border border-teal-500/25 dark:border-cyan-400/30 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-cyan-200 cursor-pointer whitespace-nowrap"
+                    >
+                      {isHeaderLoading ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : isAudioPlaying ? (
+                        <Pause className="h-4 w-4" />
+                      ) : (
+                        <Volume2 className="h-4 w-4" />
+                      )}
+                      <span>
+                        {isAudioPlaying
+                          ? t.quran.pauseAudio
+                          : playingAyahNumber !== null
+                            ? 'Resume'
+                            : t.quran.playSurah}
+                      </span>
+                    </button>
+                  );
+                })()}
 
                 <form onSubmit={handleJumpToAyah} className="flex items-center gap-1.5">
                   <input
@@ -709,6 +964,8 @@ export function QuranModule() {
               const bookmarked = isBookmarked(bookmarkId);
               const isPlayingThis =
                 playingAyahNumber === ayah.number && isAudioPlaying;
+              const isLoadingThis =
+                loadingAyahNumber === ayah.number && !isPlayingThis;
               const isCurrentProgress =
                 readingProgress.surahNumber === surahDetail.meta.number &&
                 readingProgress.ayahNumber === ayah.numberInSurah;
@@ -738,11 +995,17 @@ export function QuranModule() {
                           type="button"
                           onClick={() => void playAyah(ayah)}
                           aria-label={
-                            isPlayingThis ? 'Pause Ayah' : 'Play Ayah recitation'
+                            isPlayingThis
+                              ? 'Pause Ayah'
+                              : isLoadingThis
+                                ? 'Loading Ayah recitation'
+                                : 'Play Ayah recitation'
                           }
                           className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-[#436468] dark:text-[#8FB4B8] hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 hover:text-teal-700 dark:hover:text-cyan-300 cursor-pointer"
                         >
-                          {isPlayingThis ? (
+                          {isLoadingThis ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : isPlayingThis ? (
                             <Pause className="h-4 w-4" />
                           ) : (
                             <Play className="h-4 w-4" />

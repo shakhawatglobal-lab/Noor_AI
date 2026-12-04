@@ -3,6 +3,7 @@ import type {
   SurahDetail,
   TasbihSessionRecord,
   UserAccountSnapshot,
+  UserLocation,
 } from '../types/noor';
 
 const DB_NAME = 'noor-ai-offline-v1';
@@ -19,6 +20,15 @@ export interface StoredAuthSession {
   token: string;
   user: AuthUser;
   savedAt: string;
+}
+
+export interface StoredGeocodeEntry {
+  area?: string;
+  city: string;
+  country: string;
+  timezone?: string;
+  provider: 'bigdatacloud' | 'nominatim';
+  resolvedAt: number;
 }
 
 export interface StoredLocalStateEnvelope {
@@ -219,6 +229,26 @@ export const offlineDb = {
   },
   clearGuestToken(): Promise<void> {
     return kvDelete('guest_token_v1');
+  },
+
+  // Automatic GPS location & reverse-geocoding cache
+  getLastGpsLocation(): Promise<UserLocation | null> {
+    return kvGet<UserLocation>('last_gps_location_v1');
+  },
+  saveLastGpsLocation(location: UserLocation): Promise<void> {
+    return kvSet('last_gps_location_v1', location);
+  },
+  getGeocodeCache(): Promise<Record<string, StoredGeocodeEntry> | null> {
+    return kvGet<Record<string, StoredGeocodeEntry>>('geocode_cache_v1');
+  },
+  saveGeocodeCache(cache: Record<string, StoredGeocodeEntry>): Promise<void> {
+    return kvSet('geocode_cache_v1', cache);
+  },
+  getGpsPromptAttempted(): Promise<boolean> {
+    return kvGet<boolean>('gps_prompt_attempted_v1').then(Boolean);
+  },
+  markGpsPromptAttempted(): Promise<void> {
+    return kvSet('gps_prompt_attempted_v1', true);
   },
 
   // Surah store

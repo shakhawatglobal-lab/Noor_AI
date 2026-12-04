@@ -19,6 +19,7 @@ import {
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
 import { api } from '../../services/api';
+import { verifyOnlineConnectivity } from '../../services/pwa';
 import type { AppLanguage, CitationVerificationStatus } from '../../types/noor';
 import { copyToClipboard, shareIslamicText } from '../../utils/shareUtils';
 import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
@@ -222,9 +223,12 @@ export function AIAssistantModule() {
     stopVoiceDictation();
 
     if (!isOnline) {
-      setError(t.assistant.offlineBannerTitle);
-      setLastFailedQuestion(trimmed);
-      return;
+      const reachable = await verifyOnlineConnectivity();
+      if (!reachable) {
+        setError(t.assistant.offlineBannerTitle);
+        setLastFailedQuestion(trimmed);
+        return;
+      }
     }
 
     setError(null);
@@ -279,12 +283,7 @@ export function AIAssistantModule() {
     if (prefilledAiPrompt) {
       const q = prefilledAiPrompt;
       clearPrefilledAiPrompt();
-      if (isOnline) {
-        void sendQuestion(q);
-      } else {
-        setInput(q);
-        setError(t.assistant.offlineBannerTitle);
-      }
+      void sendQuestion(q);
     }
   }, [prefilledAiPrompt]);
 
@@ -316,8 +315,11 @@ export function AIAssistantModule() {
 
   const handleStartNewConversation = async () => {
     if (!isOnline) {
-      setError(t.assistant.offlineBannerTitle);
-      return;
+      const reachable = await verifyOnlineConnectivity();
+      if (!reachable) {
+        setError(t.assistant.offlineBannerTitle);
+        return;
+      }
     }
     setError(null);
     setLastFailedQuestion(null);
@@ -332,8 +334,11 @@ export function AIAssistantModule() {
 
   const handleClearChat = async () => {
     if (!isOnline) {
-      setError(t.assistant.offlineBannerTitle);
-      return;
+      const reachable = await verifyOnlineConnectivity();
+      if (!reachable) {
+        setError(t.assistant.offlineBannerTitle);
+        return;
+      }
     }
     setError(null);
     setLastFailedQuestion(null);
@@ -373,7 +378,7 @@ export function AIAssistantModule() {
             <button
               type="button"
               onClick={() => void handleStartNewConversation()}
-              disabled={!isOnline}
+              disabled={loading}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3 py-1.5 text-xs font-medium text-teal-700 dark:text-cyan-300 hover:border-cyan-400/50 disabled:opacity-50 cursor-pointer"
             >
               <MessageSquarePlus className="h-4 w-4" />
@@ -382,7 +387,7 @@ export function AIAssistantModule() {
             <button
               type="button"
               onClick={() => void handleClearChat()}
-              disabled={!isOnline}
+              disabled={loading}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3 py-1.5 text-xs font-medium text-[#436468] dark:text-[#8FB4B8] hover:text-rose-500 disabled:opacity-50 cursor-pointer"
             >
               <Trash2 className="h-4 w-4" />
@@ -511,7 +516,7 @@ export function AIAssistantModule() {
           <button
             key={q}
             type="button"
-            disabled={!isOnline || loading}
+            disabled={loading}
             onClick={() => void sendQuestion(q)}
             className="text-left min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3.5 py-2 text-xs text-[#233F43] dark:text-[#CBE3E6] hover:border-cyan-400/50 disabled:opacity-55 transition-colors cursor-pointer"
           >
@@ -769,7 +774,7 @@ export function AIAssistantModule() {
                       <button
                         key={idx}
                         type="button"
-                        disabled={!isOnline || loading}
+                        disabled={loading}
                         onClick={() => void sendQuestion(f)}
                         className="min-h-[40px] text-left text-xs font-medium text-teal-800 dark:text-cyan-200 bg-teal-500/10 dark:bg-cyan-500/15 hover:bg-teal-500/20 dark:hover:bg-cyan-500/25 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
                       >
@@ -864,18 +869,16 @@ export function AIAssistantModule() {
             placeholder={
               isListening
                 ? 'Listening… spoken words appear here'
-                : isOnline
-                  ? t.assistant.sendPlaceholder
-                  : t.assistant.offlineBannerTitle
+                : t.assistant.sendPlaceholder
             }
-            disabled={!isOnline || loading}
+            disabled={loading}
             aria-label="Ask Noor AI"
             className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3.5 sm:px-4 text-sm text-[#071A1E] dark:text-[#E6F7F8] placeholder:text-[#6D8B8F] focus:outline-none focus:ring-2 focus:ring-cyan-500/60 disabled:opacity-60"
           />
 
           <button
             type="submit"
-            disabled={!isOnline || loading || !input.trim()}
+            disabled={loading || !input.trim()}
             className="noor-btn-3d min-h-[44px] px-3.5 sm:px-4 rounded-xl text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-45 cursor-pointer shrink-0"
           >
             <Send className="h-4 w-4 rtl:rotate-180" />

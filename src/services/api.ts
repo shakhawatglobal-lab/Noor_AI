@@ -31,6 +31,7 @@ import type {
 } from '../types/noor';
 
 import { offlineDb } from './offlineDb';
+import { reportNetworkOffline, reportNetworkReachable } from './pwa';
 
 export interface KnowledgeSourceSummary {
   sourceId: string;
@@ -138,6 +139,9 @@ async function requestJson<T>(
       signal: init?.signal ?? controller.signal,
     });
 
+    // Receiving any HTTP response confirms network connectivity
+    reportNetworkReachable();
+
     const nextGuestToken = res.headers.get('x-noor-guest-token');
     if (nextGuestToken && nextGuestToken.startsWith('g_') && nextGuestToken !== guestTokenMemory) {
       guestTokenMemory = nextGuestToken;
@@ -149,14 +153,30 @@ async function requestJson<T>(
     const data = isJson ? await res.json().catch(() => ({})) : {};
 
     if (!res.ok) {
-      const errMsg =
+      const serverErr =
         typeof (data as { error?: unknown })?.error === 'string'
           ? (data as { error: string }).error
-          : `Request failed (${res.status})`;
-      throw new Error(errMsg);
+          : '';
+      if (serverErr) {
+        throw new Error(serverErr);
+      }
+      if (res.status === 402) {
+        throw new Error(
+          'Service billing or quota limit reached (HTTP 402). Please check the API or hosting billing plan.'
+        );
+      }
+      if (res.status === 405) {
+        throw new Error(
+          'Backend API endpoint is unavailable on this host (HTTP 405). Check VITE_API_BASE_URL deployment configuration.'
+        );
+      }
+      throw new Error(`Request failed (${res.status})`);
     }
     return data as T;
   } catch (err) {
+    if (err instanceof TypeError) {
+      reportNetworkOffline();
+    }
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error('Network request timed out. Please check your connection and retry.');
     }
@@ -312,7 +332,7 @@ export const api = {
     }>('/api/ai/ask', {
       method: 'POST',
       body: JSON.stringify(params),
-      timeoutMs: 30_000,
+      timeoutMs: 90_000,
     }),
 
   clearAIHistory: (conversationId: string) =>
@@ -331,7 +351,7 @@ export const api = {
     requestJson<{ questions: QuizQuestion[] }>('/api/ai/quiz', {
       method: 'POST',
       body: JSON.stringify(params),
-      timeoutMs: 30_000,
+      timeoutMs: 90_000,
     }),
 
   saveQuizAttempt: (attempt: QuizAttempt) =>
