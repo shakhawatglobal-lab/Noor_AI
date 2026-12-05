@@ -9,6 +9,7 @@ export interface TranslationBundle {
     assistant: string;
     tools: string;
     profile: string;
+    settings: string;
     openSettings: string;
   };
   status: {
@@ -167,6 +168,7 @@ const EN: TranslationBundle = {
     assistant: 'AI Scholar',
     tools: 'Tools',
     profile: 'Profile',
+    settings: 'Settings',
     openSettings: 'Settings & Account',
   },
   status: {
@@ -332,6 +334,7 @@ const BN: TranslationBundle = {
     assistant: 'এআই স্কলার',
     tools: 'টুলস',
     profile: 'প্রোফাইল',
+    settings: 'সেটিংস',
     openSettings: 'সেটিংস ও অ্যাকাউন্ট',
   },
   status: {
@@ -497,6 +500,7 @@ const AR: TranslationBundle = {
     assistant: 'المساعد',
     tools: 'الأدوات',
     profile: 'الحساب',
+    settings: 'الإعدادات',
     openSettings: 'الإعدادات والحساب',
   },
   status: {

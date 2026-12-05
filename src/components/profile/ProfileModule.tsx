@@ -12,21 +12,18 @@ import {
   KeyRound,
   LogIn,
   LogOut,
-  MapPin,
-  Moon,
   RefreshCw,
   Search,
+  Settings,
   Share2,
   ShieldCheck,
   Smartphone,
-  Sun,
   Trash2,
   UserPlus,
   WifiOff,
   X,
 } from 'lucide-react';
 import { getLocationDateKey, useNoor } from '../../context/NoorContext';
-import { PRESET_LOCATIONS } from '../../data/islamicEvents';
 import { normalizeArabicForSearch } from '../../data/libraryValidation';
 import { getTranslations } from '../../i18n/translations';
 import { api } from '../../services/api';
@@ -35,20 +32,20 @@ import {
   getOfflineSurahNumbers,
 } from '../../services/offlineQuran';
 import { usePWAInstall } from '../../services/pwa';
-import type { AppLanguage, BookmarkType } from '../../types/noor';
+import type { BookmarkType } from '../../types/noor';
 import {
   copyToClipboard,
   formatSavedItemShareText,
   shareIslamicText,
 } from '../../utils/shareUtils';
+import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
 import { EmptyState, SectionHeader, SurfaceCard } from '../ui/CommonUI';
 
 export function ProfileModule() {
   const {
     preferences,
     prayerTimes,
-    updatePreferences,
-    toggleTheme,
+    setActiveTab,
     bookmarks,
     toggleBookmark,
     favorites,
@@ -725,160 +722,66 @@ export function ProfileModule() {
         )}
       </SurfaceCard>
 
-      {/* Preferences Section */}
+      {/* Global Arabic Display Style (Location B) & Centralized Settings Hub Shortcut */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <SurfaceCard className="p-6 space-y-5">
-          <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
-            {t.profile.appearanceTitle} &amp; {t.profile.languageTitle}
-          </h3>
-
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-[#071A1E] dark:text-[#E6F7F8]">
-                Theme Mode
-              </p>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
-                Switch between futuristic dark obsidian and serene frost light themes
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="min-h-[44px] px-4 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 inline-flex items-center gap-2 text-xs font-semibold text-[#071A1E] dark:text-[#E6F7F8] hover:border-cyan-400/50 cursor-pointer shrink-0"
-            >
-              {preferences.theme === 'dark' ? (
-                <>
-                  <Sun className="h-4 w-4 text-amber-400" />
-                  <span>{t.profile.lightMode}</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="h-4 w-4 text-teal-700" />
-                  <span>{t.profile.darkMode}</span>
-                </>
-              )}
-            </button>
-          </div>
-
+        <SurfaceCard className="p-6 space-y-4">
           <div>
-            <p className="text-sm font-medium text-[#071A1E] dark:text-[#E6F7F8] mb-2">
-              {t.profile.languageTitle}
+            <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              {preferences.language === 'bn'
+                ? 'আরবি ফন্ট স্টাইল (গ্লোবাল)'
+                : 'Global Arabic Typography Style'}
+            </h3>
+            <p className="mt-1 text-xs text-[#436468] dark:text-[#8FB4B8]">
+              {preferences.language === 'bn'
+                ? 'কুরআন, দোয়া, হাদিস ও বুকমার্কের আরবি লেখা নূরানী বা স্ট্যান্ডার্ড শৈলীতে দেখুন'
+                : 'Applies globally across Digital Quran, Duas, Hadiths & Bookmarks'}
             </p>
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23] border border-teal-500/15 dark:border-cyan-500/20">
-              {(
-                [
-                  { id: 'en', label: 'English' },
-                  { id: 'bn', label: 'বাংলা' },
-                  { id: 'ar', label: 'العربية' },
-                ] as Array<{ id: AppLanguage; label: string }>
-              ).map((lang) => (
-                <button
-                  key={lang.id}
-                  type="button"
-                  onClick={() => void updatePreferences({ language: lang.id })}
-                  className={`min-h-[38px] rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                    preferences.language === lang.id
-                      ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                      : 'text-[#436468] dark:text-[#8FB4B8]'
-                  }`}
-                >
-                  {lang.label}
-                </button>
-              ))}
-            </div>
           </div>
+          <ArabicStyleSelector />
         </SurfaceCard>
 
-        <SurfaceCard className="p-6 space-y-5">
-          <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
-            Prayer Location &amp; Alerts
-          </h3>
-
-          <div>
-            <label className="block text-xs font-medium text-[#436468] dark:text-[#8FB4B8] mb-1.5">
-              Default City
-            </label>
-            <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-teal-700 dark:text-cyan-300 shrink-0" />
-              <select
-                value={
-                  PRESET_LOCATIONS.some((l) => l.city === preferences.location.city)
-                    ? preferences.location.city
-                    : 'custom'
-                }
-                onChange={(e) => {
-                  const chosen = PRESET_LOCATIONS.find(
-                    (l) => l.city === e.target.value
-                  );
-                  if (chosen) void updatePreferences({ location: chosen });
-                }}
-                className="flex-1 min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3 text-sm text-[#071A1E] dark:text-[#E6F7F8]"
-              >
-                {!PRESET_LOCATIONS.some((l) => l.city === preferences.location.city) && (
-                  <option value="custom">
-                    {preferences.location.city} ({preferences.location.country})
-                  </option>
-                )}
-                {PRESET_LOCATIONS.map((loc) => (
-                  <option key={loc.city} value={loc.city}>
-                    {loc.city}, {loc.country}
-                  </option>
-                ))}
-              </select>
+        <SurfaceCard className="p-6 flex flex-col justify-between gap-4 islamic-lattice">
+          <div className="flex items-start gap-3.5">
+            <div className="h-11 w-11 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center text-teal-700 dark:text-cyan-300 shrink-0">
+              <Settings className="h-5 w-5" />
             </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-medium text-[#071A1E] dark:text-[#E6F7F8]">
-                Islamic Event Reminders
-              </p>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
-                Ramadan, Eid, Ashura &amp; Day of Arafah notices
+              <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                {preferences.language === 'bn'
+                  ? 'সব সেটিংস এক জায়গায়'
+                  : 'All App Preferences & Controls'}
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[#436468] dark:text-[#8FB4B8]">
+                Theme, language, GPS &amp; prayer methods, Quran reading layers, Adhan audio, browser alerts, and offline PDF storage are now organized cleanly inside Settings.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                void updatePreferences({
-                  notifications: {
-                    ...preferences.notifications,
-                    islamicEvents: !preferences.notifications.islamicEvents,
-                  },
-                })
-              }
-              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
-                preferences.notifications.islamicEvents
-                  ? 'noor-btn-3d text-white'
-                  : 'border border-teal-500/20 dark:border-cyan-500/25 text-[#436468] dark:text-[#8FB4B8]'
-              }`}
-            >
-              {preferences.notifications.islamicEvents && (
-                <Check className="h-3.5 w-3.5" />
-              )}
-              <span>
-                {preferences.notifications.islamicEvents ? 'Enabled' : 'Disabled'}
-              </span>
-            </button>
           </div>
 
-          <div className="pt-3 border-t border-teal-500/15 dark:border-cyan-500/15 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium text-[#071A1E] dark:text-[#E6F7F8]">
-                Adhan Audio &amp; Sound Controls
-              </p>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
-                Select full Adhan recordings, volume, and per-prayer audio
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 px-3 py-2 bg-teal-50/40 dark:bg-[#05141A]">
+              <span className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">Theme &amp; Language</span>
+              <p className="font-semibold text-[#071A1E] dark:text-[#E6F7F8] capitalize">
+                {preferences.theme} · {preferences.language.toUpperCase()}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => openTool('prayer-times')}
-              className="min-h-[44px] px-3.5 rounded-xl bg-teal-500/12 dark:bg-cyan-500/15 border border-teal-500/25 dark:border-cyan-400/25 text-xs font-semibold text-teal-700 dark:text-cyan-300 cursor-pointer shrink-0"
-            >
-              Adhan Settings
-            </button>
+            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 px-3 py-2 bg-teal-50/40 dark:bg-[#05141A]">
+              <span className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">Location &amp; Method</span>
+              <p className="font-semibold text-[#071A1E] dark:text-[#E6F7F8] truncate">
+                {preferences.location.city} · {preferences.madhab}
+              </p>
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('settings')}
+            className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Settings className="h-4 w-4" />
+            <span>
+              {preferences.language === 'bn' ? 'সেটিংস খুলুন' : 'Open Centralized Settings'}
+            </span>
+          </button>
         </SurfaceCard>
       </div>
 

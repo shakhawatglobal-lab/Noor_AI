@@ -13,6 +13,7 @@ import {
   validateHadithDataset,
 } from '../src/data/libraryValidation.ts';
 import { SURAHS_META } from '../src/data/surahs.ts';
+import { PRINTED_QURAN_PROXY_ALLOWLIST } from '../src/data/printedQuranEditions.ts';
 import type {
   AIChatMessage,
   AuthMergeStrategy,
@@ -322,10 +323,13 @@ function applyCorsHeaders(request: Request, env: Env, response: Response): Respo
         headers.set('Access-Control-Allow-Credentials', 'true');
         headers.set(
           'Access-Control-Allow-Headers',
-          'Content-Type, Authorization, X-Noor-Guest-Token'
+          'Content-Type, Authorization, X-Noor-Guest-Token, Range'
         );
-        headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-        headers.set('Access-Control-Expose-Headers', 'X-Noor-Guest-Token');
+        headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, HEAD');
+        headers.set(
+          'Access-Control-Expose-Headers',
+          'X-Noor-Guest-Token, Content-Length, Content-Range, Accept-Ranges'
+        );
       }
     } catch {
       // ignore invalid origin header
@@ -1568,6 +1572,64 @@ async function routeRequest(
       },
       502
     );
+  }
+
+  // 31b. Allowlisted Verified Printed Quran PDF Streaming Proxy (GET / HEAD + Range)
+  const printedPdfMatch = pathname.match(/^\/api\/printed-quran\/file\/([^/]+)$/);
+  if ((method === 'GET' || method === 'HEAD') && printedPdfMatch) {
+    const editionId = decodeURIComponent(printedPdfMatch[1]).trim();
+    const upstreamUrl = PRINTED_QURAN_PROXY_ALLOWLIST[editionId];
+    if (!upstreamUrl) {
+      return jsonResponse(
+        { error: 'No downloadable verified PDF source is registered for this Printed Quran edition.' },
+        404
+      );
+    }
+
+    const rawRange = (request.headers.get('range') || '').trim();
+    const safeRange = /^bytes=\d*-\d*$/i.test(rawRange) ? rawRange : '';
+    const upstreamHeaders: Record<string, string> = {};
+    if (safeRange) upstreamHeaders.Range = safeRange;
+
+    try {
+      const upstream = await fetch(upstreamUrl, {
+        method,
+        headers: upstreamHeaders,
+        redirect: 'follow',
+      });
+
+      if (!upstream.ok && upstream.status !== 206) {
+        return jsonResponse(
+          { error: `Verified PDF archive returned HTTP ${upstream.status}.` },
+          upstream.status === 416 ? 416 : 502
+        );
+      }
+
+      const ct = (upstream.headers.get('content-type') || '').toLowerCase();
+      if (ct && !ct.includes('pdf') && !ct.includes('octet-stream')) {
+        return jsonResponse({ error: 'Upstream archive response was not a valid PDF document.' }, 502);
+      }
+
+      const headers = new Headers({
+        'Content-Type': 'application/pdf',
+        'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',
+        'Cache-Control': 'public, max-age=86400',
+      });
+      const len = upstream.headers.get('content-length');
+      if (len) headers.set('Content-Length', len);
+      const rangeHeader = upstream.headers.get('content-range');
+      if (rangeHeader) headers.set('Content-Range', rangeHeader);
+
+      return new Response(method === 'HEAD' ? null : upstream.body, {
+        status: upstream.status,
+        headers,
+      });
+    } catch {
+      return jsonResponse(
+        { error: 'Unable to reach verified Quran PDF archive right now. Please retry shortly.' },
+        502
+      );
+    }
   }
 
   // 31. Quran Search GET

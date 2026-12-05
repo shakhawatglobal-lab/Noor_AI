@@ -1,0 +1,701 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Bookmark,
+  BookmarkCheck,
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Minimize2,
+  Moon,
+  RotateCcw,
+  Sun,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import type { PrintedQuranEdition } from '../../data/printedQuranEditions';
+import {
+  formatBytes,
+  readPdfByteRange,
+  saveReaderProgress,
+  togglePdfBookmark,
+  type PrintedQuranRecord,
+} from '../../services/printedQuranStorage';
+import { resolvePublicAsset } from '../../utils/assetUrl';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+class IndexedDbPdfRangeTransport extends pdfjsLib.PDFDataRangeTransport {
+  private isAborted = false;
+
+  constructor(
+    private readonly editionId: string,
+    private readonly chunkSize: number,
+    totalBytes: number
+  ) {
+    super(totalBytes, null, false);
+  }
+
+  override requestDataRange(begin: number, end: number): void {
+    if (this.isAborted) return;
+    void readPdfByteRange(this.editionId, this.chunkSize, this.length, begin, end)
+      .then((bytes) => {
+        if (!this.isAborted) {
+          this.onDataRange(begin, bytes);
+        }
+      })
+      .catch(() => {
+        if (!this.isAborted) {
+          this.onDataRange(begin, new Uint8Array(0));
+        }
+      });
+  }
+
+  override abort(): void {
+    this.isAborted = true;
+    super.abort();
+  }
+}
+
+interface PrintedQuranReaderProps {
+  edition: PrintedQuranEdition;
+  record: PrintedQuranRecord;
+  language: 'en' | 'bn' | 'ar';
+  initialDarkChrome: boolean;
+  onClose: () => void;
+}
+
+export function PrintedQuranReader({
+  edition,
+  record,
+  language,
+  initialDarkChrome,
+  onClose,
+}: PrintedQuranReaderProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
+  const pinchStartDistRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef<number>(1);
+  const savedCoverOnceRef = useRef<boolean>(Boolean(record.customCoverDataUrl));
+
+  const [numPages, setNumPages] = useState<number>(record.totalPages ?? 0);
+  const [pageNumber, setPageNumber] = useState<number>(Math.max(1, record.lastPage || 1));
+  const [pageInput, setPageInput] = useState<string>(String(Math.max(1, record.lastPage || 1)));
+  const [zoom, setZoom] = useState<number>(1);
+  const [darkChrome, setDarkChrome] = useState<boolean>(initialDarkChrome);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [bookmarks, setBookmarks] = useState<number[]>(record.bookmarks ?? []);
+  const [showBookmarksMenu, setShowBookmarksMenu] = useState<boolean>(false);
+  const [loadingDoc, setLoadingDoc] = useState<boolean>(true);
+  const [renderingPage, setRenderingPage] = useState<boolean>(false);
+  const [docError, setDocError] = useState<string | null>(null);
+  const [stageWidth, setStageWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? Math.min(window.innerWidth - 32, 920) : 820
+  );
+
+  // Open offline PDF document cleanly via IndexedDB range transport (no full 200 MB RAM copy)
+  useEffect(() => {
+    let cancelled = false;
+    let activeTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
+    let activeTransport: IndexedDbPdfRangeTransport | null = null;
+
+    setLoadingDoc(true);
+    setDocError(null);
+
+    (async () => {
+      try {
+        activeTransport = new IndexedDbPdfRangeTransport(
+          edition.id,
+          record.chunkSize,
+          record.totalBytes
+        );
+        activeTask = pdfjsLib.getDocument({
+          range: activeTransport,
+          rangeChunkSize: 256 * 1024,
+          disableAutoFetch: true,
+          disableStream: true,
+          wasmUrl: resolvePublicAsset('pdfjs/wasm/'),
+          standardFontDataUrl: resolvePublicAsset('pdfjs/standard_fonts/'),
+          cMapUrl: resolvePublicAsset('pdfjs/cmaps/'),
+          cMapPacked: true,
+        });
+        const pdf = await activeTask.promise;
+        if (cancelled) {
+          await pdf.cleanup();
+          return;
+        }
+        pdfDocRef.current = pdf;
+        setNumPages(pdf.numPages);
+        const clampedStart = Math.max(1, Math.min(pdf.numPages, record.lastPage || 1));
+        setPageNumber(clampedStart);
+        setPageInput(String(clampedStart));
+        void saveReaderProgress(edition.id, clampedStart, pdf.numPages);
+      } catch (err) {
+        if (!cancelled) {
+          setDocError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to open offline PDF file. The download may be incomplete.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingDoc(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (renderTaskRef.current) {
+        try {
+          renderTaskRef.current.cancel();
+        } catch {
+          // ignore cancel errors
+        }
+        renderTaskRef.current = null;
+      }
+      if (activeTransport) {
+        activeTransport.abort();
+      }
+      if (activeTask) {
+        void activeTask.destroy().catch(() => {});
+      }
+      if (pdfDocRef.current) {
+        void pdfDocRef.current.cleanup().catch(() => {});
+        pdfDocRef.current = null;
+      }
+    };
+  }, [edition.id, record.chunkSize, record.totalBytes]);
+
+  // Keep stageWidth responsive on resize / fullscreen toggle
+  useEffect(() => {
+    const updateWidth = () => {
+      if (stageRef.current) {
+        setStageWidth(Math.max(280, stageRef.current.clientWidth - 24));
+      }
+    };
+    updateWidth();
+    window.addEventListener('resize', updateWidth);
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+      setTimeout(updateWidth, 80);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => {
+      window.removeEventListener('resize', updateWidth);
+      document.removeEventListener('fullscreenchange', onFsChange);
+    };
+  }, []);
+
+  // Render active page at sharp devicePixelRatio without altering original colors/script
+  useEffect(() => {
+    const pdf = pdfDocRef.current;
+    const canvas = canvasRef.current;
+    if (!pdf || !canvas || loadingDoc || numPages === 0) return;
+
+    let cancelled = false;
+    setRenderingPage(true);
+
+    const renderCurrentPage = async () => {
+      if (renderTaskRef.current) {
+        try {
+          renderTaskRef.current.cancel();
+        } catch {
+          // ignore
+        }
+        renderTaskRef.current = null;
+      }
+
+      try {
+        const page = await pdf.getPage(pageNumber);
+        if (cancelled) return;
+
+        const baseViewport = page.getViewport({ scale: 1 });
+        const maxFitWidth = Math.min(stageWidth, 920);
+        const fitScale = Math.max(0.35, Math.min(2.4, maxFitWidth / baseViewport.width));
+        const effectiveScale = fitScale * zoom;
+        const viewport = page.getViewport({ scale: effectiveScale });
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.25);
+
+        const ctx = canvas.getContext('2d', { alpha: false });
+        if (!ctx) return;
+
+        canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
+        canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+        const renderContext = {
+          canvasContext: ctx,
+          viewport,
+          canvas,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+        };
+
+        const task = page.render(renderContext);
+        renderTaskRef.current = task;
+        await task.promise;
+        if (cancelled) return;
+        renderTaskRef.current = null;
+
+        // Capture a clean cover thumbnail for locally imported PDFs on first render of page 1
+        let capturedCover: string | undefined;
+        if (
+          record.sourceKind === 'imported' &&
+          pageNumber === 1 &&
+          !savedCoverOnceRef.current
+        ) {
+          try {
+            const thumbCanvas = document.createElement('canvas');
+            const thumbW = 280;
+            const thumbH = Math.max(180, Math.round((canvas.height / canvas.width) * thumbW));
+            thumbCanvas.width = thumbW;
+            thumbCanvas.height = thumbH;
+            const thumbCtx = thumbCanvas.getContext('2d');
+            if (thumbCtx) {
+              thumbCtx.fillStyle = '#ffffff';
+              thumbCtx.fillRect(0, 0, thumbW, thumbH);
+              thumbCtx.drawImage(canvas, 0, 0, thumbW, thumbH);
+              capturedCover = thumbCanvas.toDataURL('image/jpeg', 0.72);
+              savedCoverOnceRef.current = true;
+            }
+          } catch {
+            // ignore thumbnail export error
+          }
+        }
+
+        void saveReaderProgress(edition.id, pageNumber, numPages, capturedCover);
+      } catch (err) {
+        const errName =
+          err && typeof err === 'object' && 'name' in err
+            ? String((err as { name?: string }).name)
+            : '';
+        if (errName !== 'RenderingCancelledException' && !cancelled) {
+          setDocError(
+            err instanceof Error ? err.message : 'Unable to render this Mushaf page.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setRenderingPage(false);
+        }
+      }
+    };
+
+    void renderCurrentPage();
+
+    return () => {
+      cancelled = true;
+      if (renderTaskRef.current) {
+        try {
+          renderTaskRef.current.cancel();
+        } catch {
+          // ignore
+        }
+        renderTaskRef.current = null;
+      }
+    };
+  }, [edition.id, loadingDoc, numPages, pageNumber, zoom, stageWidth, record.sourceKind]);
+
+  const goToPage = useCallback(
+    (target: number) => {
+      if (numPages <= 0) return;
+      const clamped = Math.max(1, Math.min(numPages, Math.round(target)));
+      setPageNumber(clamped);
+      setPageInput(String(clamped));
+      if (stageRef.current) {
+        stageRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [numPages]
+  );
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'ArrowRight') {
+        goToPage(pageNumber + 1);
+      } else if (e.key === 'ArrowLeft') {
+        goToPage(pageNumber - 1);
+      } else if (e.key === '+' || e.key === '=') {
+        setZoom((z) => Math.min(2.8, Number((z + 0.15).toFixed(2))));
+      } else if (e.key === '-') {
+        setZoom((z) => Math.max(0.6, Number((z - 0.15).toFixed(2))));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [goToPage, pageNumber]);
+
+  const handleToggleFullscreen = async () => {
+    const el = containerRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else {
+        setIsFullscreen((v) => !v);
+      }
+    } catch {
+      setIsFullscreen((v) => !v);
+    }
+  };
+
+  const handleToggleBookmark = async () => {
+    const updated = await togglePdfBookmark(edition.id, pageNumber);
+    setBookmarks(updated);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDistRef.current = Math.hypot(dx, dy);
+      pinchStartZoomRef.current = zoom;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchStartDistRef.current) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const ratio = dist / pinchStartDistRef.current;
+      const nextZoom = Math.max(
+        0.6,
+        Math.min(2.8, Number((pinchStartZoomRef.current * ratio).toFixed(2)))
+      );
+      setZoom(nextZoom);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    pinchStartDistRef.current = null;
+  };
+
+  const isCurrentBookmarked = bookmarks.includes(pageNumber);
+  const displayTitle = language === 'bn' ? edition.titleBengali : edition.titleEnglish;
+
+  return (
+    <div
+      ref={containerRef}
+      className={`fixed inset-0 z-50 flex flex-col ${
+        darkChrome
+          ? 'bg-[#060E12] text-[#E6F7F8]'
+          : 'bg-[#EEF4F2] text-[#071A1E]'
+      }`}
+    >
+      {/* Top Reader Chrome Toolbar (Never alters PDF page typography/colors) */}
+      <header
+        className={`px-3 sm:px-5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+          darkChrome
+            ? 'bg-[#08151B] border-cyan-500/20'
+            : 'bg-white border-emerald-900/15'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className={`min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer border ${
+              darkChrome
+                ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-200 hover:bg-cyan-500/15'
+                : 'border-emerald-800/15 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+            }`}
+          >
+            <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+            <span className="hidden sm:inline">Library</span>
+          </button>
+
+          <div className="min-w-0">
+            <h2 className="text-xs sm:text-sm font-semibold truncate">{displayTitle}</h2>
+            <p
+              className={`text-[11px] truncate ${
+                darkChrome ? 'text-cyan-200/70' : 'text-emerald-800/70'
+              }`}
+            >
+              {edition.publisher} · {formatBytes(record.totalBytes)} Offline PDF
+            </p>
+          </div>
+        </div>
+
+        {/* Zoom, Bookmarks & Viewer Shell Controls */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <div
+            className={`inline-flex items-center rounded-xl border p-0.5 ${
+              darkChrome
+                ? 'border-cyan-500/20 bg-[#040D11]'
+                : 'border-emerald-900/15 bg-emerald-50/70'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.15).toFixed(2))))}
+              aria-label="Zoom out"
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-emerald-500/15 cursor-pointer"
+            >
+              <ZoomOut className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom(1)}
+              title="Reset zoom to fit width"
+              className="min-h-[34px] px-2 text-xs font-mono-num font-semibold cursor-pointer"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(2.8, Number((z + 0.15).toFixed(2))))}
+              aria-label="Zoom in"
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-emerald-500/15 cursor-pointer"
+            >
+              <ZoomIn className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => void handleToggleBookmark()}
+              title={isCurrentBookmarked ? 'Remove page bookmark' : 'Bookmark this page'}
+              className={`min-h-[38px] px-2.5 rounded-xl border inline-flex items-center gap-1 text-xs font-medium cursor-pointer ${
+                isCurrentBookmarked
+                  ? 'border-emerald-500 bg-emerald-600 text-white'
+                  : darkChrome
+                    ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-100'
+                    : 'border-emerald-900/15 bg-white text-emerald-900'
+              }`}
+            >
+              {isCurrentBookmarked ? (
+                <BookmarkCheck className="h-4 w-4" />
+              ) : (
+                <Bookmark className="h-4 w-4" />
+              )}
+              <span className="hidden sm:inline">
+                {isCurrentBookmarked ? 'Bookmarked' : 'Bookmark'}
+              </span>
+            </button>
+
+            {bookmarks.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowBookmarksMenu((v) => !v)}
+                className={`ml-1 min-h-[38px] px-2.5 rounded-xl border text-xs font-mono-num font-semibold cursor-pointer ${
+                  darkChrome
+                    ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-200'
+                    : 'border-emerald-900/15 bg-white text-emerald-900'
+                }`}
+                title="View bookmarked pages"
+              >
+                {bookmarks.length}
+              </button>
+            )}
+
+            {showBookmarksMenu && bookmarks.length > 0 && (
+              <div
+                className={`absolute right-0 mt-2 w-52 rounded-2xl border p-2 shadow-2xl z-30 max-h-64 overflow-y-auto ${
+                  darkChrome
+                    ? 'bg-[#081A22] border-cyan-500/30 text-cyan-50'
+                    : 'bg-white border-emerald-900/15 text-[#071A1E]'
+                }`}
+              >
+                <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider opacity-70">
+                  Saved Pages
+                </p>
+                <div className="space-y-1 mt-1">
+                  {bookmarks.map((bmPage) => (
+                    <button
+                      key={bmPage}
+                      type="button"
+                      onClick={() => {
+                        goToPage(bmPage);
+                        setShowBookmarksMenu(false);
+                      }}
+                      className={`w-full text-left px-2.5 py-2 rounded-lg text-xs font-mono-num flex items-center justify-between cursor-pointer ${
+                        bmPage === pageNumber
+                          ? 'bg-emerald-600 text-white'
+                          : 'hover:bg-emerald-500/15'
+                      }`}
+                    >
+                      <span>Page {bmPage}</span>
+                      <BookmarkCheck className="h-3.5 w-3.5" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setDarkChrome((d) => !d)}
+            title="Toggle reader toolbar light/dark frame (preserves original Quran page colors)"
+            className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border cursor-pointer ${
+              darkChrome
+                ? 'border-cyan-500/25 bg-[#0C2129] text-amber-300'
+                : 'border-emerald-900/15 bg-white text-emerald-900'
+            }`}
+          >
+            {darkChrome ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleToggleFullscreen()}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border cursor-pointer ${
+              darkChrome
+                ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-200'
+                : 'border-emerald-900/15 bg-white text-emerald-900'
+            }`}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4" />
+            ) : (
+              <Maximize2 className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Scrollable Mushaf Canvas Stage */}
+      <div
+        ref={stageRef}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        className="flex-1 overflow-auto flex justify-center items-start p-3 sm:p-6 select-none"
+      >
+        {loadingDoc ? (
+          <div className="my-auto text-center space-y-3 py-12">
+            <div className="h-10 w-10 mx-auto rounded-full border-2 border-emerald-500/25 border-t-emerald-500 animate-spin" />
+            <p className="text-sm font-medium opacity-80">
+              Opening offline Printed Quran ({formatBytes(record.totalBytes)})...
+            </p>
+          </div>
+        ) : docError ? (
+          <div className="my-auto max-w-md rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-center space-y-3">
+            <p className="text-sm font-semibold text-rose-500">{docError}</p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[40px] px-4 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+            >
+              Back to Printed Quran Library
+            </button>
+          </div>
+        ) : (
+          <div className="relative inline-block">
+            <canvas
+              ref={canvasRef}
+              className="pdf-reader-canvas block rounded-lg shadow-2xl border border-black/15"
+            />
+            {renderingPage && (
+              <div className="absolute top-3 right-3 rounded-lg bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white">
+                Rendering page {pageNumber}...
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Page Navigation Bar */}
+      <footer
+        className={`px-3 sm:px-6 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+          darkChrome
+            ? 'bg-[#08151B] border-cyan-500/20'
+            : 'bg-white border-emerald-900/15'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={pageNumber <= 1 || loadingDoc}
+            onClick={() => goToPage(pageNumber - 1)}
+            className={`min-h-[40px] px-3.5 rounded-xl border inline-flex items-center gap-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer ${
+              darkChrome
+                ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-100'
+                : 'border-emerald-900/15 bg-emerald-50 text-emerald-950'
+            }`}
+          >
+            <ChevronLeft className="h-4 w-4" />
+            <span>Prev Page</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={numPages === 0 || pageNumber >= numPages || loadingDoc}
+            onClick={() => goToPage(pageNumber + 1)}
+            className={`min-h-[40px] px-3.5 rounded-xl border inline-flex items-center gap-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer ${
+              darkChrome
+                ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-100'
+                : 'border-emerald-900/15 bg-emerald-50 text-emerald-950'
+            }`}
+          >
+            <span>Next Page</span>
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const parsed = Number(pageInput);
+            if (Number.isFinite(parsed) && parsed >= 1) {
+              goToPage(parsed);
+            }
+          }}
+          className="flex items-center gap-2"
+        >
+          <span className="text-xs font-mono-num opacity-80">Page</span>
+          <input
+            type="number"
+            min={1}
+            max={Math.max(1, numPages)}
+            value={pageInput}
+            onChange={(e) => setPageInput(e.target.value)}
+            aria-label="Go to PDF page number"
+            className={`w-20 min-h-[38px] rounded-xl border px-2.5 text-center text-xs font-mono-num ${
+              darkChrome
+                ? 'border-cyan-500/30 bg-[#040D11] text-white'
+                : 'border-emerald-900/20 bg-emerald-50/50 text-[#071A1E]'
+            }`}
+          />
+          <span className="text-xs font-mono-num opacity-80">
+            / {numPages || '--'}
+          </span>
+          <button
+            type="submit"
+            className="min-h-[38px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+          >
+            Go
+          </button>
+        </form>
+
+        <button
+          type="button"
+          onClick={() => {
+            setZoom(1);
+            goToPage(1);
+          }}
+          title="Jump to cover page & fit width"
+          className="hidden md:inline-flex min-h-[38px] px-3 rounded-xl border border-current/15 items-center gap-1.5 text-xs font-medium opacity-80 hover:opacity-100 cursor-pointer"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>Page 1</span>
+        </button>
+      </footer>
+    </div>
+  );
+}

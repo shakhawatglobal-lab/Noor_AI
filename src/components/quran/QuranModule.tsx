@@ -39,11 +39,15 @@ import {
   SectionHeader,
   SurfaceCard,
 } from '../ui/CommonUI';
+import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
+import { PrintedQuranGallery } from './PrintedQuranGallery';
 import { QuranReadingSettingsPanel } from './QuranReadingSettingsPanel';
 
 export function QuranModule() {
   const {
     selectedSurahToOpen,
+    quranSubView,
+    setQuranSubView,
     readingProgress,
     updateReadingProgress,
     preferences,
@@ -143,9 +147,10 @@ export function QuranModule() {
 
   useEffect(() => {
     if (selectedSurahToOpen) {
+      setQuranSubView('digital');
       setActiveSurahNumber(selectedSurahToOpen);
     }
-  }, [selectedSurahToOpen]);
+  }, [selectedSurahToOpen, setQuranSubView]);
 
   // Load Surah via Offline-First IndexedDB -> Server -> Bundled Fallback
   useEffect(() => {
@@ -804,6 +809,8 @@ export function QuranModule() {
                 >
                   Tafsir
                 </button>
+
+                <ArabicStyleSelector compact />
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -1157,7 +1164,7 @@ export function QuranModule() {
     );
   }
 
-  // SURAH DIRECTORY VIEW (ALL 114 SURAHS)
+  // SURAH DIRECTORY OR PRINTED QURAN GALLERY VIEW
   return (
     <div className="space-y-6">
       <QuranReadingSettingsPanel
@@ -1167,34 +1174,97 @@ export function QuranModule() {
 
       <SectionHeader
         title={t.quran.title}
-        subtitle={`All 114 Surahs · ${offlineSurahSet.size} saved offline · Verified Uthmani script, বাংলা & English layers`}
+        subtitle={
+          quranSubView === 'printed'
+            ? preferences.language === 'bn'
+              ? 'প্রিন্টেড কুরআন লাইব্রেরি · অফলাইনে পড়ার জন্য অনুমোদিত মুসহাফ পিডিএফ'
+              : 'Printed Quran Library · Verified Mushaf PDFs for offline reading'
+            : `All 114 Surahs · ${offlineSurahSet.size} saved offline · Verified Uthmani script, বাংলা & English layers`
+        }
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#071A1E] dark:text-[#E6F7F8] hover:border-cyan-400/50 cursor-pointer whitespace-nowrap"
-            >
-              <SlidersHorizontal className="h-4 w-4 text-teal-700 dark:text-cyan-300" />
-              <span>{t.quran.settingsBtn}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSurahNumber(readingProgress.surahNumber)}
-              className="noor-btn-3d inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
-            >
-              <BookOpen className="h-4 w-4" />
-              <span>
-                {t.quran.continueReading}: {readingProgress.surahNameEnglish} ({readingProgress.surahNumber}:
-                {readingProgress.ayahNumber})
-              </span>
-            </button>
+            {quranSubView === 'digital' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#071A1E] dark:text-[#E6F7F8] hover:border-cyan-400/50 cursor-pointer whitespace-nowrap"
+                >
+                  <SlidersHorizontal className="h-4 w-4 text-teal-700 dark:text-cyan-300" />
+                  <span>{t.quran.settingsBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSurahNumber(readingProgress.surahNumber)}
+                  className="noor-btn-3d inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
+                >
+                  <BookOpen className="h-4 w-4" />
+                  <span>
+                    {t.quran.continueReading}: {readingProgress.surahNameEnglish} ({readingProgress.surahNumber}:
+                    {readingProgress.ayahNumber})
+                  </span>
+                </button>
+              </>
+            )}
           </div>
         }
       />
 
-      {/* Search & Filter Bar */}
-      <div className="flex flex-col md:flex-row gap-3">
+      {/* Digital Quran vs Printed Quran Library Top Switcher + Global Arabic Style Bar */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Quran reading mode"
+          className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23] border border-teal-500/20 dark:border-cyan-500/25 self-start"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={quranSubView === 'digital'}
+            onClick={() => setQuranSubView('digital')}
+            className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-all whitespace-nowrap ${
+              quranSubView === 'digital'
+                ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
+                : 'text-[#436468] dark:text-[#8FB4B8] hover:text-[#071A1E] dark:hover:text-cyan-100'
+            }`}
+          >
+            {preferences.language === 'bn'
+              ? 'ডিজিটাল কুরআন (১১৪ সূরা)'
+              : 'Digital Quran · 114 Surahs'}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={quranSubView === 'printed'}
+            onClick={() => setQuranSubView('printed')}
+            className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-all whitespace-nowrap ${
+              quranSubView === 'printed'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'text-[#436468] dark:text-[#8FB4B8] hover:text-[#071A1E] dark:hover:text-cyan-100'
+            }`}
+          >
+            {preferences.language === 'bn'
+              ? 'প্রিন্টেড কুরআন লাইব্রেরি (PDF)'
+              : 'Printed Quran Library (PDF)'}
+          </button>
+        </div>
+
+        {quranSubView === 'digital' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-[#436468] dark:text-[#8FB4B8]">
+              {preferences.language === 'bn' ? 'আরবি ফন্ট:' : 'Arabic Style:'}
+            </span>
+            <ArabicStyleSelector compact />
+          </div>
+        )}
+      </div>
+
+      {quranSubView === 'printed' ? (
+        <PrintedQuranGallery />
+      ) : (
+        <>
+          {/* Search & Filter Bar */}
+          <div className="flex flex-col md:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="h-4 w-4 text-[#5A7A7E] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -1356,6 +1426,8 @@ export function QuranModule() {
               })}
             </div>
           )}
+        </>
+      )}
         </>
       )}
     </div>

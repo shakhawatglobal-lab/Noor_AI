@@ -3,6 +3,7 @@ import express from 'express';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
+import { Readable } from 'stream';
 import { createServer as createViteServer, type Plugin } from 'vite';
 import {
   clearSessionCookie,
@@ -86,6 +87,10 @@ import {
   validateHadithDataset,
 } from './src/data/libraryValidation.ts';
 import { SURAHS_META } from './src/data/surahs.ts';
+import {
+  PRINTED_QURAN_PROXY_ALLOWLIST,
+  getPrintedQuranEditionById,
+} from './src/data/printedQuranEditions.ts';
 import type {
   AIChatMessage,
   AuthMergeStrategy,
@@ -1193,6 +1198,173 @@ async function startServer() {
       error: `Unable to stream Quran audio for ${surahNum}:${ayahNum} from recitation mirrors.`,
     });
   });
+
+  // Verified Printed Quran PDF Streaming Proxy (strict allowlisted editions only; zero SSRF/DB changes)
+  const handlePrintedQuranFile = async (req: express.Request, res: express.Response) => {
+    const editionId = String(req.params.editionId || '').trim();
+    const edition = getPrintedQuranEditionById(editionId);
+    const upstreamUrl = PRINTED_QURAN_PROXY_ALLOWLIST[editionId];
+    if (!edition || edition.availability !== 'downloadable' || (!edition.localPublicAsset && !upstreamUrl)) {
+      res.status(404).json({
+        error: 'No downloadable verified PDF source is registered for this Printed Quran edition.',
+      });
+      return;
+    }
+
+    const rawRange =
+      typeof req.headers.range === 'string' ? req.headers.range.trim() : '';
+    const safeRange = /^bytes=\d*-\d*$/i.test(rawRange) ? rawRange : '';
+
+    // Serve centrally bundled static PDF directly from public/ (with exact HTTP Range 206 support)
+    if (edition.localPublicAsset) {
+      const publicRoot = path.resolve(process.cwd(), 'public');
+      const relAsset = edition.localPublicAsset.replace(/^\/+/, '');
+      const localPath = path.resolve(publicRoot, relAsset);
+      if (localPath.startsWith(`${publicRoot}${path.sep}`) && fs.existsSync(localPath)) {
+        const stat = fs.statSync(localPath);
+        const totalSize = stat.size;
+        const baseHeaders: Record<string, string> = {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `inline; filename="${path.basename(localPath)}"`,
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'public, max-age=86400',
+          'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
+        };
+
+        if (safeRange) {
+          const match = /^bytes=(\d*)-(\d*)$/i.exec(safeRange);
+          const startStr = match?.[1] ?? '';
+          const endStr = match?.[2] ?? '';
+          let start = startStr ? Number(startStr) : 0;
+          let end = endStr ? Number(endStr) : totalSize - 1;
+          if (!startStr && endStr) {
+            const suffixLen = Number(endStr);
+            start = Math.max(0, totalSize - suffixLen);
+            end = totalSize - 1;
+          }
+          if (!Number.isFinite(start) || !Number.isFinite(end) || start >= totalSize || start > end) {
+            res.status(416).set({
+              ...baseHeaders,
+              'Content-Range': `bytes */${totalSize}`,
+            }).end();
+            return;
+          }
+          end = Math.min(end, totalSize - 1);
+          const chunkLen = end - start + 1;
+          const rangeHeaders = {
+            ...baseHeaders,
+            'Content-Length': String(chunkLen),
+            'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+          };
+          if (req.method === 'HEAD') {
+            res.status(206).set(rangeHeaders).end();
+            return;
+          }
+          res.status(206).set(rangeHeaders);
+          fs.createReadStream(localPath, { start, end }).pipe(res);
+          return;
+        }
+
+        const fullHeaders = {
+          ...baseHeaders,
+          'Content-Length': String(totalSize),
+        };
+        if (req.method === 'HEAD') {
+          res.status(200).set(fullHeaders).end();
+          return;
+        }
+        res.status(200).set(fullHeaders);
+        fs.createReadStream(localPath).pipe(res);
+        return;
+      }
+    }
+
+    if (!upstreamUrl) {
+      res.status(404).json({
+        error: 'Verified static PDF file is missing on server.',
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    const onClose = () => controller.abort();
+    req.on('close', onClose);
+    const timeout = setTimeout(() => controller.abort(), 30_000);
+
+    try {
+      const upstreamHeaders: Record<string, string> = {};
+      if (safeRange) upstreamHeaders.Range = safeRange;
+
+      const upstream = await fetch(upstreamUrl, {
+        method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+        headers: upstreamHeaders,
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (!upstream.ok && upstream.status !== 206) {
+        res.status(upstream.status === 416 ? 416 : 502).json({
+          error: `Verified PDF archive returned HTTP ${upstream.status}.`,
+        });
+        return;
+      }
+
+      const ct = (upstream.headers.get('content-type') || '').toLowerCase();
+      if (ct && !ct.includes('pdf') && !ct.includes('octet-stream')) {
+        res.status(502).json({
+          error: 'Upstream archive response was not a valid PDF document.',
+        });
+        return;
+      }
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/pdf',
+        'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',
+        'Cache-Control': 'public, max-age=86400',
+        'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
+      };
+      const len = upstream.headers.get('content-length');
+      if (len) headers['Content-Length'] = len;
+      const rangeHeader = upstream.headers.get('content-range');
+      if (rangeHeader) headers['Content-Range'] = rangeHeader;
+
+      if (req.method === 'HEAD') {
+        res.status(upstream.status).set(headers).end();
+        return;
+      }
+
+      if (!upstream.body) {
+        res.status(502).json({ error: 'Upstream archive returned an empty stream.' });
+        return;
+      }
+
+      res.status(upstream.status).set(headers);
+      const nodeStream = Readable.fromWeb(
+        upstream.body as unknown as import('stream/web').ReadableStream
+      );
+      nodeStream.on('error', () => {
+        if (!res.headersSent) {
+          res.status(502).end();
+        } else {
+          res.destroy();
+        }
+      });
+      nodeStream.pipe(res);
+    } catch {
+      clearTimeout(timeout);
+      if (!res.headersSent) {
+        res.status(502).json({
+          error: 'Unable to reach verified Quran PDF archive right now. Please retry shortly.',
+        });
+      }
+    } finally {
+      req.off('close', onClose);
+    }
+  };
+
+  app.get('/api/printed-quran/file/:editionId', handlePrintedQuranFile);
+  app.head('/api/printed-quran/file/:editionId', handlePrintedQuranFile);
 
   app.get('/api/quran/search', async (req, res) => {
     try {

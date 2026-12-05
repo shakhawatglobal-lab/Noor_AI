@@ -97,15 +97,33 @@ export default defineConfig(({ mode }) => {
           clientsClaim: true,
           skipWaiting: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,jpg,webp,mp3}'],
-          globIgnores: ['assets/aistudio/**'],
+          globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2,jpg,webp,mp3,wasm}'],
+          globIgnores: ['assets/aistudio/**', '**/*.pdf'],
           navigateFallback: `${basePath}index.html`,
-          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, ...baseDenylistPrefix],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/auth\//,
+            /\/assets\/aistudio\//,
+            /\.pdf$/i,
+            ...baseDenylistPrefix,
+          ],
           runtimeCaching: [
             {
               // Never cache API, authentication, or OAuth responses (same-origin OR remote Worker)
               urlPattern: /^https?:\/\/[^/]+\/(?:api|auth)\//i,
               handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /\/pdfjs\/(?:wasm|standard_fonts|cmaps)\//i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'noor-pdfjs-runtime-v1',
+                expiration: {
+                  maxEntries: 250,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: { statuses: [0, 200] },
+              },
             },
             {
               urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
@@ -165,6 +183,63 @@ export default defineConfig(({ mode }) => {
             /<script id="vite-plugin-pwa:register-dev-sw"[\s\S]*?<\/script>\s*/g,
             ''
           );
+        },
+      },
+      // Serves & bundles pdfjs-dist runtime assets (wasm, standard_fonts, cmaps) for offline JPX/JBIG2 PDF rendering
+      {
+        name: 'noor-pdfjs-runtime-assets',
+        configureServer(server) {
+          const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
+          const allowedDirs = ['wasm', 'standard_fonts', 'cmaps'] as const;
+          const mimeTypes: Record<string, string> = {
+            '.wasm': 'application/wasm',
+            '.js': 'application/javascript; charset=utf-8',
+            '.mjs': 'application/javascript; charset=utf-8',
+            '.bcmap': 'application/octet-stream',
+            '.ttf': 'font/ttf',
+            '.pfb': 'application/octet-stream',
+          };
+
+          server.middlewares.use((req, res, next) => {
+            const rawUrl = (req.url || '').split('?')[0];
+            const stripped =
+              basePath !== '/' && rawUrl.startsWith(basePath)
+                ? `/${rawUrl.slice(basePath.length)}`
+                : rawUrl;
+            const match = /^\/pdfjs\/(wasm|standard_fonts|cmaps)\/(.+)$/.exec(stripped);
+            if (!match) {
+              next();
+              return;
+            }
+            const subDir = match[1] as (typeof allowedDirs)[number];
+            if (!allowedDirs.includes(subDir)) {
+              next();
+              return;
+            }
+            const relFile = decodeURIComponent(match[2]).replace(/^\/+/, '');
+            const baseDir = path.resolve(pdfjsRoot, subDir);
+            const resolved = path.resolve(baseDir, relFile);
+            if (!resolved.startsWith(`${baseDir}${path.sep}`) || !fs.existsSync(resolved)) {
+              res.statusCode = 404;
+              res.end('Not found');
+              return;
+            }
+            const ext = path.extname(resolved).toLowerCase();
+            res.setHeader('Content-Type', mimeTypes[ext] || 'application/octet-stream');
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            fs.createReadStream(resolved).pipe(res);
+          });
+        },
+        writeBundle() {
+          const distDir = path.resolve(__dirname, 'dist');
+          const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
+          for (const subDir of ['wasm', 'standard_fonts', 'cmaps'] as const) {
+            const srcDir = path.join(pdfjsRoot, subDir);
+            const destDir = path.join(distDir, 'pdfjs', subDir);
+            if (fs.existsSync(srcDir)) {
+              fs.cpSync(srcDir, destDir, { recursive: true, force: true });
+            }
+          }
         },
       },
       // Copies src/assets into dist/ and generates GitHub Pages 404.html SPA fallback

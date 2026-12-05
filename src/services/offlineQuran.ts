@@ -274,6 +274,20 @@ export function getAudioCachedSurahNumbers(): Set<number> {
   return readAudioSurahSet();
 }
 
+export async function clearOfflineQuranCaches(): Promise<void> {
+  await offlineDb.clearAllCachedSurahs();
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(AUDIO_SAVED_KEY);
+      if ('caches' in window) {
+        await window.caches.delete(AUDIO_CACHE_NAME);
+      }
+    }
+  } catch {
+    // ignore cache cleanup issues
+  }
+}
+
 export async function resolveOfflinePlayableAudioUrl(
   surahNumber: number,
   ayah: Pick<AyahItem, 'number' | 'numberInSurah' | 'audioUrl'>

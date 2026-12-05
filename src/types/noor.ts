@@ -1,4 +1,6 @@
-export type MainTab = 'home' | 'quran' | 'assistant' | 'tools' | 'profile';
+export type MainTab = 'home' | 'quran' | 'assistant' | 'tools' | 'profile' | 'settings';
+export type QuranSubView = 'digital' | 'printed';
+export type ArabicDisplayStyle = 'nurani' | 'standard';
 
 export type ToolId =
   | 'overview'
@@ -130,6 +132,7 @@ export interface UserPreferences {
   quranEnglishSize: 'sm' | 'md' | 'lg';
   quranTranslitSize: 'sm' | 'md' | 'lg';
   quranLayout: QuranLayoutMode;
+  arabicStyle?: ArabicDisplayStyle;
   hijriAdjustment?: -1 | 0 | 1;
 }
 

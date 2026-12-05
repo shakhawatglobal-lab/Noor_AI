@@ -5,6 +5,7 @@ import { NavigationShell } from './components/layout/NavigationShell';
 import { SplashScreen } from './components/layout/SplashScreen';
 import { ProfileModule } from './components/profile/ProfileModule';
 import { QuranModule } from './components/quran/QuranModule';
+import { SettingsModule } from './components/settings/SettingsModule';
 import { IslamicToolsHub } from './components/tools/IslamicToolsHub';
 import { LoadingState } from './components/ui/CommonUI';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
@@ -63,6 +64,11 @@ function NoorContent() {
       {activeTab === 'profile' && (
         <ErrorBoundary onReset={() => setActiveTab('home')}>
           <ProfileModule />
+        </ErrorBoundary>
+      )}
+      {activeTab === 'settings' && (
+        <ErrorBoundary onReset={() => setActiveTab('home')}>
+          <SettingsModule />
         </ErrorBoundary>
       )}
     </NavigationShell>

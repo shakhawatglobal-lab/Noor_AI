@@ -5,9 +5,17 @@
   :root {
     --font-display: 'Fraunces', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-arabic: 'Amiri', 'Traditional Arabic', serif;
+    --font-arabic: 'Scheherazade New', 'Amiri', 'Traditional Arabic', serif;
     --font-bengali: 'Hind Siliguri', sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  :root[data-arabic-style='nurani'] {
+    --font-arabic: 'Scheherazade New', 'Amiri', 'Traditional Arabic', serif;
+  }
+
+  :root[data-arabic-style='standard'] {
+    --font-arabic: 'IBM Plex Sans Arabic', 'Amiri', 'Segoe UI', sans-serif;
   }
 
   html {
@@ -24,7 +32,26 @@
   font-family: var(--font-arabic);
   direction: rtl;
   unicode-bidi: isolate;
-  line-height: 2.15;
+  line-height: 2.18;
+}
+
+.font-arabic-preview-nurani {
+  font-family: 'Scheherazade New', 'Amiri', 'Traditional Arabic', serif;
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2.1;
+}
+
+.font-arabic-preview-standard {
+  font-family: 'IBM Plex Sans Arabic', 'Amiri', 'Segoe UI', sans-serif;
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 1.95;
+}
+
+.pdf-reader-canvas {
+  font-family: initial;
+  filter: none !important;
 }
 
 .font-bengali {

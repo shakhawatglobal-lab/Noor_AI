@@ -3,6 +3,7 @@ import { Moon, RotateCcw, Sun, X } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
 import type { FontScale, QuranLayoutMode } from '../../types/noor';
+import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
 
 interface QuranReadingSettingsPanelProps {
   open: boolean;
@@ -165,11 +166,13 @@ export function QuranReadingSettingsPanel({
             </div>
           </section>
 
-          {/* 2. Typography Size Controls */}
+          {/* 2. Typography Style & Size Controls */}
           <section className="space-y-3.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-cyan-300">
-              Typography Sizes
+              Arabic Script &amp; Typography Sizes
             </h3>
+
+            <ArabicStyleSelector />
 
             <SizeSelector
               label="Arabic Font Size"

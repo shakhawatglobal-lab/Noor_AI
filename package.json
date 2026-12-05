@@ -14,7 +14,7 @@
     "worker:dev": "wrangler dev --local",
     "worker:d1:migrate:local": "wrangler d1 migrations apply noor-ai-db --local",
     "worker:d1:migrate:remote": "wrangler d1 migrations apply noor-ai-production --remote",
-   "worker:d1:migrations:list:remote": "wrangler d1 migrations list noor-ai-production --remote"
+    "worker:d1:migrations:list:remote": "wrangler d1 migrations list noor-ai-production --remote"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
@@ -26,6 +26,7 @@
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "three": "^0.187.0",

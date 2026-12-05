@@ -49,6 +49,7 @@ import type {
   PrayerLogDay,
   PrayerTimesResponse,
   QuizAttempt,
+  QuranSubView,
   ReadingProgress,
   SyncStatusMode,
   TasbihItem,
@@ -104,6 +105,7 @@ const FALLBACK_PREFS: UserPreferences = {
   quranEnglishSize: 'md',
   quranTranslitSize: 'md',
   quranLayout: 'comfortable',
+  arabicStyle: 'nurani',
   hijriAdjustment: 0,
 };
 
@@ -145,6 +147,7 @@ function sanitizePreferences(raw?: Partial<UserPreferences>): UserPreferences {
     ...FALLBACK_PREFS,
     ...(raw ?? {}),
     locationAutoMode: raw?.locationAutoMode !== false,
+    arabicStyle: raw?.arabicStyle === 'standard' ? 'standard' : 'nurani',
     location: {
       ...FALLBACK_PREFS.location,
       ...(raw?.location ?? {}),
@@ -188,6 +191,9 @@ interface NoorContextValue {
   setActiveTab: (tab: MainTab) => void;
   activeTool: ToolId;
   openTool: (tool: ToolId) => void;
+  quranSubView: QuranSubView;
+  setQuranSubView: React.Dispatch<React.SetStateAction<QuranSubView>>;
+  openPrintedQuran: () => void;
   selectedSurahToOpen: number | null;
   openSurah: (surahNumber: number) => void;
   prefilledAiPrompt: string;
@@ -324,6 +330,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   const [activeTool, setActiveTool] = useState<ToolId>(() =>
     initialShortcutTool ?? 'overview'
   );
+  const [quranSubView, setQuranSubView] = useState<QuranSubView>('digital');
   const [selectedSurahToOpen, setSelectedSurahToOpen] = useState<number | null>(null);
   const [prefilledAiPrompt, setPrefilledAiPrompt] = useState('');
 
@@ -446,7 +453,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     return adhanPlayer.subscribe(setAdhanPlayerState);
   }, []);
 
-  // Sync Tailwind dark class, lang & RTL direction on <html>
+  // Sync Tailwind dark class, lang, RTL direction & global Arabic script style on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (preferences.theme === 'dark') {
@@ -456,7 +463,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     }
     root.lang = preferences.language;
     root.dir = preferences.language === 'ar' ? 'rtl' : 'ltr';
-  }, [preferences.theme, preferences.language]);
+    root.dataset.arabicStyle = preferences.arabicStyle === 'standard' ? 'standard' : 'nurani';
+  }, [preferences.theme, preferences.language, preferences.arabicStyle]);
 
   const computeLocalPrayers = useCallback((prefs: UserPreferences) => {
     setPrayerLoading(true);
@@ -1724,7 +1732,14 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const openSurah = useCallback((surahNumber: number) => {
+    setQuranSubView('digital');
     setSelectedSurahToOpen(surahNumber);
+    setActiveTab('quran');
+  }, []);
+
+  const openPrintedQuran = useCallback(() => {
+    setSelectedSurahToOpen(null);
+    setQuranSubView('printed');
     setActiveTab('quran');
   }, []);
 
@@ -1747,6 +1762,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       setActiveTab,
       activeTool,
       openTool,
+      quranSubView,
+      setQuranSubView,
+      openPrintedQuran,
       selectedSurahToOpen,
       openSurah,
       prefilledAiPrompt,
@@ -1821,6 +1839,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       activeTab,
       activeTool,
       openTool,
+      quranSubView,
+      openPrintedQuran,
       selectedSurahToOpen,
       openSurah,
       prefilledAiPrompt,

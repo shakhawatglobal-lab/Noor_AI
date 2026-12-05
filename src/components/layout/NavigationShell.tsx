@@ -5,6 +5,7 @@ import {
   Home,
   Moon,
   RefreshCw,
+  Settings,
   Sparkles,
   Sun,
   User,
@@ -132,6 +133,21 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                 <Moon className="h-4 w-4 text-teal-700" />
               )}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              aria-label={t.nav.openSettings}
+              title={t.nav.openSettings}
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'settings'
+                  ? 'border-cyan-500 bg-cyan-500/15 text-teal-800 dark:border-cyan-400 dark:text-cyan-200'
+                  : 'border-cyan-800/15 dark:border-cyan-400/25 bg-white/90 dark:bg-[#08161C] text-[#071A1E] dark:text-cyan-100 hover:border-cyan-500/50'
+              }`}
+            >
+              <Settings className="h-4 w-4 text-teal-700 dark:text-cyan-300" />
+              <span className="hidden xl:inline">{t.nav.settings}</span>
+            </button>
           </div>
         </div>
       </header>
@@ -154,24 +170,42 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
             <WifiOff className="h-3.5 w-3.5 text-amber-500 shrink-0" aria-label={t.status.offline} />
           )}
           <span className="text-sm font-semibold text-[#071A1E] dark:text-cyan-50 truncate">
-            {navItems.find((i) => i.id === activeTab)?.label ?? t.nav.home}
+            {activeTab === 'settings'
+              ? t.nav.settings
+              : (navItems.find((i) => i.id === activeTab)?.label ?? t.nav.home)}
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={
-            preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
-          }
-          className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl border border-cyan-800/10 dark:border-cyan-400/20 text-teal-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-colors cursor-pointer"
-        >
-          {preferences.theme === 'dark' ? (
-            <Sun className="h-[18px] w-[18px] text-amber-300" />
-          ) : (
-            <Moon className="h-[18px] w-[18px]" />
-          )}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={
+              preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
+            }
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-cyan-800/10 dark:border-cyan-400/20 text-teal-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-colors cursor-pointer"
+          >
+            {preferences.theme === 'dark' ? (
+              <Sun className="h-[18px] w-[18px] text-amber-300" />
+            ) : (
+              <Moon className="h-[18px] w-[18px]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('settings')}
+            aria-label={t.nav.openSettings}
+            title={t.nav.openSettings}
+            className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+              activeTab === 'settings'
+                ? 'border-cyan-500 bg-cyan-500/15 text-teal-800 dark:border-cyan-400 dark:text-cyan-200'
+                : 'border-cyan-800/10 dark:border-cyan-400/20 text-teal-700 dark:text-cyan-300 hover:bg-cyan-500/10'
+            }`}
+          >
+            <Settings className="h-[18px] w-[18px]" />
+          </button>
+        </div>
       </header>
 
       {/* Contextual Offline & PWA Update Banners (clean single line, non-intrusive) */}

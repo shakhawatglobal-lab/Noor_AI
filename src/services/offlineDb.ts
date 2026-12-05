@@ -346,6 +346,42 @@ export const offlineDb = {
     });
   },
 
+  async clearAllCachedSurahs(): Promise<void> {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const toRemove: string[] = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          if (k && k.startsWith(`${LS_PREFIX}surah:`)) {
+            toRemove.push(k);
+          }
+        }
+        toRemove.forEach((k) => window.localStorage.removeItem(k));
+      }
+    } catch {
+      // ignore
+    }
+    const db = await openDb();
+    if (!db) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_SURAHS, 'readwrite');
+        tx.objectStore(STORE_SURAHS).clear();
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve();
+        };
+      } catch {
+        db.close();
+        resolve();
+      }
+    });
+  },
+
   // Tasbih sessions store
   async getTasbihSessions(): Promise<TasbihSessionRecord[]> {
     const db = await openDb();
