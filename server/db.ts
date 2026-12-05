@@ -10,6 +10,15 @@ import {
   VERIFIED_TASBIH_PRESETS,
 } from '../src/data/tasbihPresets.ts';
 import {
+  DEFAULT_DUA_REMINDERS,
+  evaluateDueAndNextEvent,
+  normalizeDuaReminders,
+  normalizeScheduleSettings,
+  PUSH_DUE_LOOKAHEAD_MS,
+  type NotificationScheduleSettings,
+} from './pushSchedule.ts';
+import { resolveLocationTimezone } from './prayers.ts';
+import {
   createDefaultLearningProgress,
   normalizeLearningProgress,
 } from '../src/utils/learningEngine.ts';
@@ -18,13 +27,16 @@ import type {
   AIConversation,
   AuthUser,
   BookmarkItem,
+  CalculationMethodId,
   FavoriteItem,
   LearningProgressState,
+  MadhabId,
   PrayerLogDay,
   QuizAttempt,
   ReadingProgress,
   TasbihItem,
   UserAccountSnapshot,
+  UserLocation,
   UserPreferences,
 } from '../src/types/noor.ts';
 
@@ -203,6 +215,50 @@ db.exec(`
     payload_json TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id TEXT PRIMARY KEY,
+    owner_scope TEXT NOT NULL,
+    endpoint TEXT UNIQUE NOT NULL,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    timezone TEXT NOT NULL DEFAULT 'UTC',
+    location_json TEXT NOT NULL,
+    calculation_method TEXT NOT NULL DEFAULT 'Karachi',
+    madhab TEXT NOT NULL DEFAULT 'Hanafi',
+    settings_json TEXT NOT NULL,
+    user_agent TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    next_due_at_ms INTEGER NOT NULL DEFAULT 0,
+    failure_count INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    last_sent_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_push_subs_owner
+    ON push_subscriptions(owner_scope, enabled);
+
+  CREATE INDEX IF NOT EXISTS idx_push_subs_due
+    ON push_subscriptions(enabled, next_due_at_ms);
+
+  CREATE TABLE IF NOT EXISTS push_delivery_log (
+    dedupe_key TEXT PRIMARY KEY,
+    owner_scope TEXT NOT NULL,
+    subscription_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    local_date TEXT NOT NULL,
+    sent_at_ms INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_push_log_sent_at
+    ON push_delivery_log(sent_at_ms);
+
+  CREATE INDEX IF NOT EXISTS idx_push_log_sub_sent
+    ON push_delivery_log(subscription_id, sent_at_ms);
 `);
 
 // Seamless migration: ensure conversation_id column exists on pre-Phase-3 chat_messages tables
@@ -246,6 +302,13 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
     isha: true,
     islamicEvents: true,
     browserEnabled: false,
+    prePrayerReminderEnabled: true,
+    exactPrayerTimeEnabled: true,
+    duaReminders: {
+      morning: { ...DEFAULT_DUA_REMINDERS.morning },
+      evening: { ...DEFAULT_DUA_REMINDERS.evening },
+      night: { ...DEFAULT_DUA_REMINDERS.night },
+    },
     adhanAudio: 'chime',
   },
   adhanSettings: createDefaultAdhanSettings(),
@@ -281,9 +344,18 @@ export function getPreferences(): UserPreferences {
   if (!row) return DEFAULT_PREFERENCES;
   try {
     const parsed = JSON.parse(row.payload) as Partial<UserPreferences>;
-    const notifications = {
+    const notifications: UserPreferences['notifications'] = {
       ...DEFAULT_PREFERENCES.notifications,
       ...(parsed.notifications ?? {}),
+      prePrayerReminderEnabled:
+        typeof parsed.notifications?.prePrayerReminderEnabled === 'boolean'
+          ? parsed.notifications.prePrayerReminderEnabled
+          : true,
+      exactPrayerTimeEnabled:
+        typeof parsed.notifications?.exactPrayerTimeEnabled === 'boolean'
+          ? parsed.notifications.exactPrayerTimeEnabled
+          : true,
+      duaReminders: normalizeDuaReminders(parsed.notifications?.duaReminders),
     };
     const base: UserPreferences = {
       ...DEFAULT_PREFERENCES,
@@ -886,9 +958,18 @@ export function getUserDataSnapshot(userId: string): {
   if (!row) return null;
   try {
     const parsed = JSON.parse(row.payload_json) as UserAccountSnapshot;
-    const notifications = {
+    const notifications: UserPreferences['notifications'] = {
       ...DEFAULT_PREFERENCES.notifications,
       ...(parsed.preferences?.notifications ?? {}),
+      prePrayerReminderEnabled:
+        typeof parsed.preferences?.notifications?.prePrayerReminderEnabled === 'boolean'
+          ? parsed.preferences.notifications.prePrayerReminderEnabled
+          : true,
+      exactPrayerTimeEnabled:
+        typeof parsed.preferences?.notifications?.exactPrayerTimeEnabled === 'boolean'
+          ? parsed.preferences.notifications.exactPrayerTimeEnabled
+          : true,
+      duaReminders: normalizeDuaReminders(parsed.preferences?.notifications?.duaReminders),
     };
     const snapshot: UserAccountSnapshot = {
       preferences: {
@@ -926,13 +1007,27 @@ export function saveUserDataSnapshot(
   snapshot: UserAccountSnapshot
 ): { snapshot: UserAccountSnapshot; updatedAt: string } {
   const now = new Date().toISOString();
+  const notifications: UserPreferences['notifications'] = {
+    ...DEFAULT_PREFERENCES.notifications,
+    ...(snapshot.preferences?.notifications ?? {}),
+    prePrayerReminderEnabled:
+      typeof snapshot.preferences?.notifications?.prePrayerReminderEnabled === 'boolean'
+        ? snapshot.preferences.notifications.prePrayerReminderEnabled
+        : true,
+    exactPrayerTimeEnabled:
+      typeof snapshot.preferences?.notifications?.exactPrayerTimeEnabled === 'boolean'
+        ? snapshot.preferences.notifications.exactPrayerTimeEnabled
+        : true,
+    duaReminders: normalizeDuaReminders(snapshot.preferences?.notifications?.duaReminders),
+  };
   const normalized: UserAccountSnapshot = {
     preferences: {
       ...DEFAULT_PREFERENCES,
       ...(snapshot.preferences ?? {}),
+      notifications,
       adhanSettings: normalizeAdhanSettings(
         snapshot.preferences?.adhanSettings,
-        snapshot.preferences?.notifications
+        notifications
       ),
     },
     bookmarks: Array.isArray(snapshot.bookmarks) ? snapshot.bookmarks.slice(0, 500) : [],
@@ -960,5 +1055,347 @@ export function saveUserDataSnapshot(
   ).run(userId, JSON.stringify(normalized), now);
 
   return { snapshot: normalized, updatedAt: now };
+}
+
+// =====================================================================
+// Web Push Subscriptions & Deduplicated Delivery Log (SQLite parity)
+// =====================================================================
+export interface NodeStoredPushSubscription {
+  id: string;
+  ownerScope: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  timezone: string;
+  location: UserLocation;
+  calculationMethod: CalculationMethodId;
+  madhab: MadhabId;
+  settings: NotificationScheduleSettings;
+  userAgent: string;
+  enabled: boolean;
+  nextDueAtMs: number;
+  failureCount: number;
+  lastError: string | null;
+  lastSentAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface RawNodePushRow {
+  id: string;
+  owner_scope: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  timezone: string;
+  location_json: string;
+  calculation_method: string;
+  madhab: string;
+  settings_json: string;
+  user_agent: string | null;
+  enabled: number;
+  next_due_at_ms: number;
+  failure_count: number;
+  last_error: string | null;
+  last_sent_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+function hydrateNodePushRow(row: RawNodePushRow): NodeStoredPushSubscription {
+  let location: UserLocation = { ...DEFAULT_PREFERENCES.location };
+  try {
+    const parsed = JSON.parse(row.location_json) as UserLocation;
+    if (parsed && Number.isFinite(Number(parsed.latitude)) && Number.isFinite(Number(parsed.longitude))) {
+      location = {
+        ...parsed,
+        timezone: resolveLocationTimezone({ ...parsed, timezone: parsed.timezone || row.timezone }),
+      };
+    }
+  } catch {
+    // default
+  }
+
+  let settings = normalizeScheduleSettings(null);
+  try {
+    settings = normalizeScheduleSettings(JSON.parse(row.settings_json) as NotificationScheduleSettings);
+  } catch {
+    // default
+  }
+
+  return {
+    id: row.id,
+    ownerScope: row.owner_scope,
+    endpoint: row.endpoint,
+    p256dh: row.p256dh,
+    auth: row.auth,
+    timezone: resolveLocationTimezone(location),
+    location,
+    calculationMethod: (row.calculation_method || 'Karachi') as CalculationMethodId,
+    madhab: row.madhab === 'Shafi' ? 'Shafi' : 'Hanafi',
+    settings,
+    userAgent: row.user_agent || '',
+    enabled: Number(row.enabled) === 1,
+    nextDueAtMs: Number(row.next_due_at_ms) || 0,
+    failureCount: Number(row.failure_count) || 0,
+    lastError: row.last_error ?? null,
+    lastSentAt: row.last_sent_at ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function getNodeRecentDedupeKeys(subscriptionId: string, nowMs: number): Set<string> {
+  const cutoff = nowMs - 48 * 60 * 60 * 1000;
+  const rows = db
+    .prepare('SELECT dedupe_key FROM push_delivery_log WHERE subscription_id = ? AND sent_at_ms >= ?')
+    .all(subscriptionId, cutoff) as Array<{ dedupe_key: string }>;
+  const prefix = `${subscriptionId}:`;
+  const set = new Set<string>();
+  for (const r of rows) {
+    set.add(r.dedupe_key.startsWith(prefix) ? r.dedupe_key.slice(prefix.length) : r.dedupe_key);
+  }
+  return set;
+}
+
+export function upsertNodePushSubscription(params: {
+  ownerScope: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  location: UserLocation;
+  calculationMethod: CalculationMethodId;
+  madhab: MadhabId;
+  settings: NotificationScheduleSettings;
+  userAgent?: string;
+  nowMs?: number;
+}): NodeStoredPushSubscription {
+  const nowMs = params.nowMs ?? Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const timezone = resolveLocationTimezone(params.location);
+  const normalizedLocation: UserLocation = { ...params.location, timezone };
+  const normalizedSettings = normalizeScheduleSettings(params.settings);
+
+  const existing = db
+    .prepare('SELECT * FROM push_subscriptions WHERE endpoint = ?')
+    .get(params.endpoint) as RawNodePushRow | undefined;
+
+  const subId = existing?.id || `push-${nowMs}-${Math.random().toString(36).slice(2, 10)}`;
+  const sentKeys = existing ? getNodeRecentDedupeKeys(subId, nowMs) : new Set<string>();
+
+  const evalRes = evaluateDueAndNextEvent({
+    nowMs,
+    location: normalizedLocation,
+    method: params.calculationMethod,
+    madhab: params.madhab,
+    settings: normalizedSettings,
+    sentDedupeKeys: sentKeys,
+  });
+
+  const nextDueAtMs = normalizedSettings.enabled
+    ? evalRes.dueEvents.find((e) => e.targetMs >= nowMs)?.targetMs ?? evalRes.nextDueAtMs
+    : 0;
+
+  db.prepare(
+    `INSERT INTO push_subscriptions (
+      id, owner_scope, endpoint, p256dh, auth, timezone, location_json,
+      calculation_method, madhab, settings_json, user_agent, enabled,
+      next_due_at_ms, failure_count, last_error, last_sent_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET
+      owner_scope = excluded.owner_scope,
+      p256dh = excluded.p256dh,
+      auth = excluded.auth,
+      timezone = excluded.timezone,
+      location_json = excluded.location_json,
+      calculation_method = excluded.calculation_method,
+      madhab = excluded.madhab,
+      settings_json = excluded.settings_json,
+      user_agent = excluded.user_agent,
+      enabled = excluded.enabled,
+      next_due_at_ms = excluded.next_due_at_ms,
+      failure_count = 0,
+      last_error = NULL,
+      updated_at = excluded.updated_at`
+  ).run(
+    subId,
+    params.ownerScope,
+    params.endpoint,
+    params.p256dh,
+    params.auth,
+    timezone,
+    JSON.stringify(normalizedLocation),
+    params.calculationMethod,
+    params.madhab,
+    JSON.stringify(normalizedSettings),
+    (params.userAgent || '').slice(0, 260),
+    normalizedSettings.enabled ? 1 : 0,
+    nextDueAtMs,
+    existing?.last_sent_at ?? null,
+    existing?.created_at ?? nowIso,
+    nowIso
+  );
+
+  const saved = db
+    .prepare('SELECT * FROM push_subscriptions WHERE id = ?')
+    .get(subId) as unknown as RawNodePushRow;
+  return hydrateNodePushRow(saved);
+}
+
+export function listNodePushSubscriptionsForOwner(
+  ownerScope: string
+): NodeStoredPushSubscription[] {
+  const rows = db
+    .prepare('SELECT * FROM push_subscriptions WHERE owner_scope = ? ORDER BY updated_at DESC')
+    .all(ownerScope) as unknown as RawNodePushRow[];
+  return rows.map(hydrateNodePushRow);
+}
+
+export function syncNodePushSubscriptionsScheduleForOwner(
+  ownerScope: string,
+  params: {
+    location: UserLocation;
+    calculationMethod: CalculationMethodId;
+    madhab: MadhabId;
+    settings: NotificationScheduleSettings;
+    nowMs?: number;
+  }
+): number {
+  const subs = listNodePushSubscriptionsForOwner(ownerScope);
+  if (subs.length === 0) return 0;
+
+  const nowMs = params.nowMs ?? Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const timezone = resolveLocationTimezone(params.location);
+  const normalizedLocation: UserLocation = { ...params.location, timezone };
+  const normalizedSettings = normalizeScheduleSettings(params.settings);
+
+  for (const sub of subs) {
+    const sentKeys = getNodeRecentDedupeKeys(sub.id, nowMs);
+    const evalRes = evaluateDueAndNextEvent({
+      nowMs,
+      location: normalizedLocation,
+      method: params.calculationMethod,
+      madhab: params.madhab,
+      settings: normalizedSettings,
+      sentDedupeKeys: sentKeys,
+    });
+    const nextDueAtMs = normalizedSettings.enabled
+      ? evalRes.dueEvents.find((e) => e.targetMs >= nowMs)?.targetMs ?? evalRes.nextDueAtMs
+      : 0;
+
+    db.prepare(
+      `UPDATE push_subscriptions
+       SET timezone = ?, location_json = ?, calculation_method = ?, madhab = ?,
+           settings_json = ?, enabled = ?, next_due_at_ms = ?, updated_at = ?
+       WHERE id = ? AND owner_scope = ?`
+    ).run(
+      timezone,
+      JSON.stringify(normalizedLocation),
+      params.calculationMethod,
+      params.madhab,
+      JSON.stringify(normalizedSettings),
+      normalizedSettings.enabled ? 1 : 0,
+      nextDueAtMs,
+      nowIso,
+      sub.id,
+      ownerScope
+    );
+  }
+
+  return subs.length;
+}
+
+export function removeNodePushSubscription(
+  ownerScope: string,
+  endpoint?: string | null
+): number {
+  if (endpoint && endpoint.trim()) {
+    const res = db
+      .prepare('DELETE FROM push_subscriptions WHERE owner_scope = ? AND endpoint = ?')
+      .run(ownerScope, endpoint.trim());
+    return Number(res.changes ?? 0);
+  }
+  const res = db
+    .prepare('DELETE FROM push_subscriptions WHERE owner_scope = ?')
+    .run(ownerScope);
+  return Number(res.changes ?? 0);
+}
+
+export function deleteNodePushSubscriptionById(id: string): void {
+  db.prepare('DELETE FROM push_subscriptions WHERE id = ?').run(id);
+}
+
+export function markNodePushSent(id: string, sentIso: string, nextDueAtMs?: number): void {
+  if (typeof nextDueAtMs === 'number') {
+    db.prepare(
+      'UPDATE push_subscriptions SET failure_count = 0, last_error = NULL, last_sent_at = ?, next_due_at_ms = ?, updated_at = ? WHERE id = ?'
+    ).run(sentIso, nextDueAtMs, sentIso, id);
+    return;
+  }
+  db.prepare(
+    'UPDATE push_subscriptions SET failure_count = 0, last_error = NULL, last_sent_at = ?, updated_at = ? WHERE id = ?'
+  ).run(sentIso, sentIso, id);
+}
+
+export function recordNodePushFailure(id: string, errMsg: string, updatedIso: string, nextDueAtMs?: number): void {
+  if (typeof nextDueAtMs === 'number') {
+    db.prepare(
+      'UPDATE push_subscriptions SET failure_count = failure_count + 1, last_error = ?, next_due_at_ms = ?, updated_at = ? WHERE id = ?'
+    ).run(errMsg, nextDueAtMs, updatedIso, id);
+    return;
+  }
+  db.prepare(
+    'UPDATE push_subscriptions SET failure_count = failure_count + 1, last_error = ?, updated_at = ? WHERE id = ?'
+  ).run(errMsg, updatedIso, id);
+}
+
+export function getDueNodePushSubscriptions(nowMs: number): NodeStoredPushSubscription[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM push_subscriptions
+       WHERE enabled = 1 AND next_due_at_ms > 0 AND next_due_at_ms <= ?
+       ORDER BY next_due_at_ms ASC LIMIT 25`
+    )
+    .all(nowMs + PUSH_DUE_LOOKAHEAD_MS) as unknown as RawNodePushRow[];
+  return rows.map(hydrateNodePushRow);
+}
+
+export function claimNodePushDeliveryLog(params: {
+  dedupeKey: string;
+  ownerScope: string;
+  subscriptionId: string;
+  eventType: string;
+  itemKey: string;
+  localDate: string;
+  sentAtMs: number;
+  createdAt: string;
+}): boolean {
+  const res = db
+    .prepare(
+      `INSERT OR IGNORE INTO push_delivery_log (
+        dedupe_key, owner_scope, subscription_id, event_type, item_key, local_date, sent_at_ms, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      params.dedupeKey,
+      params.ownerScope,
+      params.subscriptionId,
+      params.eventType,
+      params.itemKey,
+      params.localDate,
+      params.sentAtMs,
+      params.createdAt
+    );
+  return Number(res.changes ?? 0) === 1;
+}
+
+export function releaseNodePushDeliveryLog(dedupeKey: string): void {
+  db.prepare('DELETE FROM push_delivery_log WHERE dedupe_key = ?').run(dedupeKey);
+}
+
+export function pruneOldNodePushDeliveryLogs(nowMs: number): void {
+  const cutoff = nowMs - 7 * 24 * 60 * 60 * 1000;
+  db.prepare('DELETE FROM push_delivery_log WHERE sent_at_ms < ?').run(cutoff);
 }
 

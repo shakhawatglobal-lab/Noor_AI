@@ -426,4 +426,113 @@ export const api = {
         body: JSON.stringify(params),
       }),
   },
+
+  push: {
+    getConfig: () =>
+      requestJson<{ configured: boolean; publicKey: string | null; cronSchedule: string }>(
+        '/api/push/config',
+        { timeoutMs: 8000 }
+      ),
+    getStatus: (endpoint?: string | null) => {
+      const qs = endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : '';
+      return requestJson<{
+        subscribed: boolean;
+        subscriptionCount: number;
+        currentEndpointRegistered: boolean;
+        timezone: string | null;
+        nextDueAtMs: number;
+        nextScheduledIso: string | null;
+        lastSentAt: string | null;
+        lastError: string | null;
+        failureCount: number;
+        upcomingEvents: Array<{
+          dedupeKey: string;
+          title: string;
+          category: 'prayer' | 'dua';
+          formattedTime: string;
+          targetIso: string;
+          targetMs: number;
+        }>;
+      }>(`/api/push/status${qs}`, { timeoutMs: 8000 });
+    },
+    subscribe: (payload: {
+      subscription: {
+        endpoint: string;
+        keys: { p256dh: string; auth: string };
+      };
+      location: UserLocation;
+      calculationMethod: CalculationMethodId;
+      madhab: MadhabId;
+      settings: {
+        enabled: boolean;
+        prePrayerReminderEnabled: boolean;
+        exactPrayerTimeEnabled: boolean;
+        prayers: Record<'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha', boolean>;
+        duaReminders: {
+          morning: { enabled: boolean; time: string };
+          evening: { enabled: boolean; time: string };
+          night: { enabled: boolean; time: string };
+        };
+      };
+    }) =>
+      requestJson<{
+        ok: boolean;
+        subscribed: boolean;
+        timezone: string;
+        nextDueAtMs: number;
+        nextScheduledIso: string | null;
+        upcomingEvents: Array<{
+          dedupeKey: string;
+          title: string;
+          category: 'prayer' | 'dua';
+          formattedTime: string;
+          targetIso: string;
+          targetMs: number;
+        }>;
+      }>('/api/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    updateSettings: (payload: {
+      location: UserLocation;
+      calculationMethod: CalculationMethodId;
+      madhab: MadhabId;
+      settings: {
+        enabled: boolean;
+        prePrayerReminderEnabled: boolean;
+        exactPrayerTimeEnabled: boolean;
+        prayers: Record<'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha', boolean>;
+        duaReminders: {
+          morning: { enabled: boolean; time: string };
+          evening: { enabled: boolean; time: string };
+          night: { enabled: boolean; time: string };
+        };
+      };
+    }) =>
+      requestJson<{
+        ok: boolean;
+        updatedCount: number;
+        nextDueAtMs: number;
+        nextScheduledIso: string | null;
+      }>('/api/push/settings', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    unsubscribe: (endpoint?: string | null) =>
+      requestJson<{ ok: boolean; removed: number }>('/api/push/unsubscribe', {
+        method: 'POST',
+        body: JSON.stringify(endpoint ? { endpoint } : {}),
+      }),
+    sendTest: (endpoint?: string | null) =>
+      requestJson<{
+        ok: boolean;
+        sent: number;
+        failed: number;
+        removedExpired: number;
+        errors: string[];
+      }>('/api/push/test', {
+        method: 'POST',
+        body: JSON.stringify(endpoint ? { endpoint } : {}),
+      }),
+  },
 };

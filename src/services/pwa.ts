@@ -87,11 +87,20 @@ export async function verifyOnlineConnectivity(): Promise<boolean> {
 
 export function initPwaServiceWorker(): void {
   if (swRegistered || typeof window === 'undefined') return;
-  // Only register Service Worker in production builds; dev serves SPA HTML for /sw.js
+  swRegistered = true;
+
   if (typeof import.meta !== 'undefined' && !import.meta.env?.PROD) {
+    if ('serviceWorker' in navigator) {
+      const base = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
+      void navigator.serviceWorker
+        .register(`${base}push-sw.js`, { scope: base })
+        .catch(() => {
+          // Ignore in restricted iframe/sandbox contexts
+        });
+    }
     return;
   }
-  swRegistered = true;
+
   try {
     swUpdateFn = registerSW({
       immediate: true,
@@ -108,6 +117,26 @@ export function initPwaServiceWorker(): void {
     });
   } catch {
     // Graceful no-op when serviceWorker unsupported
+  }
+}
+
+export async function getActiveServiceWorkerRegistration(
+  timeoutMs = 3000
+): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    return null;
+  }
+  initPwaServiceWorker();
+  try {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (existing) return existing;
+    const readyPromise = navigator.serviceWorker.ready;
+    const timeoutPromise = new Promise<null>((resolve) =>
+      window.setTimeout(() => resolve(null), timeoutMs)
+    );
+    return await Promise.race([readyPromise, timeoutPromise]);
+  } catch {
+    return null;
   }
 }
 

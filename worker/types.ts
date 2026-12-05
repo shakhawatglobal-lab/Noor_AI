@@ -10,6 +10,9 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
   ALLOWED_REDIRECT_URIS?: string;
   NODE_ENV?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
 }
 
 export interface RequestContextMeta {

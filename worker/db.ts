@@ -22,6 +22,10 @@ import type {
   UserPreferences,
 } from '../src/types/noor.ts';
 import {
+  DEFAULT_DUA_REMINDERS,
+  normalizeDuaReminders,
+} from '../server/pushSchedule.ts';
+import {
   createDefaultLearningProgress,
   normalizeLearningProgress,
 } from '../src/utils/learningEngine.ts';
@@ -47,6 +51,13 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
     isha: true,
     islamicEvents: true,
     browserEnabled: false,
+    prePrayerReminderEnabled: true,
+    exactPrayerTimeEnabled: true,
+    duaReminders: {
+      morning: { ...DEFAULT_DUA_REMINDERS.morning },
+      evening: { ...DEFAULT_DUA_REMINDERS.evening },
+      night: { ...DEFAULT_DUA_REMINDERS.night },
+    },
     adhanAudio: 'chime',
   },
   adhanSettings: createDefaultAdhanSettings(),
@@ -80,7 +91,14 @@ export function createDefaultSnapshot(): UserAccountSnapshot {
     preferences: {
       ...DEFAULT_PREFERENCES,
       location: { ...DEFAULT_PREFERENCES.location },
-      notifications: { ...DEFAULT_PREFERENCES.notifications },
+      notifications: {
+        ...DEFAULT_PREFERENCES.notifications,
+        duaReminders: {
+          morning: { ...DEFAULT_DUA_REMINDERS.morning },
+          evening: { ...DEFAULT_DUA_REMINDERS.evening },
+          night: { ...DEFAULT_DUA_REMINDERS.night },
+        },
+      },
       adhanSettings: createDefaultAdhanSettings(),
     },
     bookmarks: [],
@@ -97,9 +115,19 @@ export function createDefaultSnapshot(): UserAccountSnapshot {
 }
 
 function normalizeSnapshot(raw: Partial<UserAccountSnapshot> | null | undefined): UserAccountSnapshot {
-  const notifications = {
+  const rawNotifs = raw?.preferences?.notifications;
+  const notifications: UserPreferences['notifications'] = {
     ...DEFAULT_PREFERENCES.notifications,
-    ...(raw?.preferences?.notifications ?? {}),
+    ...(rawNotifs ?? {}),
+    prePrayerReminderEnabled:
+      typeof rawNotifs?.prePrayerReminderEnabled === 'boolean'
+        ? rawNotifs.prePrayerReminderEnabled
+        : true,
+    exactPrayerTimeEnabled:
+      typeof rawNotifs?.exactPrayerTimeEnabled === 'boolean'
+        ? rawNotifs.exactPrayerTimeEnabled
+        : true,
+    duaReminders: normalizeDuaReminders(rawNotifs?.duaReminders),
   };
   return {
     preferences: {

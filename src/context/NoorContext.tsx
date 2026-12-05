@@ -27,10 +27,20 @@ import { offlineDb } from '../services/offlineDb';
 import { seedBundledCoreSurahsOffline } from '../services/offlineQuran';
 import {
   getNotificationPermissionState,
-  requestPrayerNotificationPermission,
   schedulePrayerNotifications,
   type BrowserNotificationSupport,
 } from '../services/prayerNotifications';
+import {
+  DEFAULT_CLIENT_DUA_REMINDERS,
+  disableWebPushNotifications,
+  enableWebPushNotifications,
+  fetchPushNotificationStatus,
+  getPushPlatformDiagnostics,
+  sendTestPushOrLocalNotification,
+  syncWebPushScheduleToServer,
+  type PushPlatformDiagnostics,
+  type PushSubscriptionStatusView,
+} from '../services/pushNotifications';
 import { useOnlineStatus, verifyOnlineConnectivity } from '../services/pwa';
 import type {
   AIChatMessage,
@@ -64,10 +74,56 @@ import {
 } from '../utils/learningEngine';
 import { calculatePrayerTimesOffline } from '../utils/offlinePrayers';
 
-function getRequestedInitialTool(): 'qibla' | null {
-  if (typeof window === 'undefined') return null;
+type DeepLinkDuaCategory = 'Morning' | 'Evening' | 'Sleep';
+
+const VALID_TABS = new Set<MainTab>([
+  'home',
+  'quran',
+  'assistant',
+  'tools',
+  'profile',
+  'settings',
+]);
+const VALID_TOOLS = new Set<ToolId>([
+  'overview',
+  'prayer-times',
+  'qibla',
+  'dua',
+  'hadith',
+  'tasbih',
+  'quiz',
+  'zakat',
+  'calendar',
+]);
+
+function getInitialDeepLinkState(): {
+  tab: MainTab;
+  tool: ToolId;
+  duaCategory: DeepLinkDuaCategory | null;
+  settingsSection: 'notifications' | null;
+} {
+  if (typeof window === 'undefined') {
+    return { tab: 'home', tool: 'overview', duaCategory: null, settingsSection: null };
+  }
   const params = new URLSearchParams(window.location.search);
-  return params.get('tool') === 'qibla' ? 'qibla' : null;
+  const rawTab = params.get('tab') as MainTab | null;
+  const rawTool = params.get('tool') as ToolId | null;
+  const rawCategory = params.get('category');
+  const rawSection = params.get('section');
+
+  const tool: ToolId = rawTool && VALID_TOOLS.has(rawTool) ? rawTool : 'overview';
+  const tab: MainTab =
+    rawTab && VALID_TABS.has(rawTab)
+      ? rawTab
+      : rawTool && VALID_TOOLS.has(rawTool)
+        ? 'tools'
+        : 'home';
+  const duaCategory: DeepLinkDuaCategory | null =
+    rawCategory === 'Morning' || rawCategory === 'Evening' || rawCategory === 'Sleep'
+      ? rawCategory
+      : null;
+  const settingsSection = rawSection === 'notifications' ? 'notifications' : null;
+  return { tab, tool, duaCategory, settingsSection };
 }
 
 const FALLBACK_PREFS: UserPreferences = {
@@ -92,6 +148,13 @@ const FALLBACK_PREFS: UserPreferences = {
     isha: true,
     islamicEvents: true,
     browserEnabled: false,
+    prePrayerReminderEnabled: true,
+    exactPrayerTimeEnabled: true,
+    duaReminders: {
+      morning: { ...DEFAULT_CLIENT_DUA_REMINDERS.morning },
+      evening: { ...DEFAULT_CLIENT_DUA_REMINDERS.evening },
+      night: { ...DEFAULT_CLIENT_DUA_REMINDERS.night },
+    },
     adhanAudio: 'chime',
   },
   adhanSettings: createDefaultAdhanSettings(),
@@ -139,9 +202,33 @@ const OFFLINE_WELCOME_MESSAGE: AIChatMessage = {
 };
 
 function sanitizePreferences(raw?: Partial<UserPreferences>): UserPreferences {
-  const notifications = {
+  const rawNotifs = raw?.notifications;
+  const rawDua = rawNotifs?.duaReminders;
+  const notifications: UserPreferences['notifications'] = {
     ...FALLBACK_PREFS.notifications,
-    ...(raw?.notifications ?? {}),
+    ...(rawNotifs ?? {}),
+    prePrayerReminderEnabled:
+      typeof rawNotifs?.prePrayerReminderEnabled === 'boolean'
+        ? rawNotifs.prePrayerReminderEnabled
+        : true,
+    exactPrayerTimeEnabled:
+      typeof rawNotifs?.exactPrayerTimeEnabled === 'boolean'
+        ? rawNotifs.exactPrayerTimeEnabled
+        : true,
+    duaReminders: {
+      morning: {
+        enabled: rawDua?.morning?.enabled ?? true,
+        time: rawDua?.morning?.time || '07:00',
+      },
+      evening: {
+        enabled: rawDua?.evening?.enabled ?? true,
+        time: rawDua?.evening?.time || '17:00',
+      },
+      night: {
+        enabled: rawDua?.night?.enabled ?? true,
+        time: rawDua?.night?.time || '21:00',
+      },
+    },
   };
   return {
     ...FALLBACK_PREFS,
@@ -226,6 +313,18 @@ interface NoorContextValue {
   scheduledNotificationCount: number;
   scheduledAdhanCount: number;
   enableBrowserNotifications: () => Promise<BrowserNotificationSupport>;
+  pushPlatform: PushPlatformDiagnostics;
+  pushStatus: PushSubscriptionStatusView | null;
+  pushLoading: boolean;
+  pushMessage: string | null;
+  refreshPushStatus: () => Promise<void>;
+  enableWebPush: () => Promise<void>;
+  disableWebPush: () => Promise<void>;
+  sendTestNotification: () => Promise<void>;
+  requestedDuaCategory: DeepLinkDuaCategory | null;
+  clearRequestedDuaCategory: () => void;
+  requestedSettingsSection: 'notifications' | null;
+  clearRequestedSettingsSection: () => void;
   adhanPlayerState: AdhanPlayerState;
   updateAdhanSettings: (patch: Partial<AdhanSettings>) => Promise<void>;
 
@@ -323,12 +422,14 @@ export function getLocationDateKey(timezone?: string): string {
 export function NoorProvider({ children }: { children: React.ReactNode }) {
   const isOnline = useOnlineStatus();
 
-  const initialShortcutTool = useMemo(() => getRequestedInitialTool(), []);
-  const [activeTab, setActiveTab] = useState<MainTab>(() =>
-    initialShortcutTool ? 'tools' : 'home'
+  const initialDeepLink = useMemo(() => getInitialDeepLinkState(), []);
+  const [activeTab, setActiveTab] = useState<MainTab>(() => initialDeepLink.tab);
+  const [activeTool, setActiveTool] = useState<ToolId>(() => initialDeepLink.tool);
+  const [requestedDuaCategory, setRequestedDuaCategory] = useState<DeepLinkDuaCategory | null>(
+    () => initialDeepLink.duaCategory
   );
-  const [activeTool, setActiveTool] = useState<ToolId>(() =>
-    initialShortcutTool ?? 'overview'
+  const [requestedSettingsSection, setRequestedSettingsSection] = useState<'notifications' | null>(
+    () => initialDeepLink.settingsSection
   );
   const [quranSubView, setQuranSubView] = useState<QuranSubView>('digital');
   const [selectedSurahToOpen, setSelectedSurahToOpen] = useState<number | null>(null);
@@ -396,6 +497,12 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     useState<BrowserNotificationSupport>(() => getNotificationPermissionState());
   const [scheduledNotificationCount, setScheduledNotificationCount] = useState(0);
   const [scheduledAdhanCount, setScheduledAdhanCount] = useState(0);
+  const [pushPlatform, setPushPlatform] = useState<PushPlatformDiagnostics>(() =>
+    getPushPlatformDiagnostics()
+  );
+  const [pushStatus, setPushStatus] = useState<PushSubscriptionStatusView | null>(null);
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [adhanPlayerState, setAdhanPlayerState] = useState<AdhanPlayerState>(() =>
     adhanPlayer.getState()
   );
@@ -900,6 +1007,21 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           // persisted locally in IndexedDB
         }
       }
+
+      if (
+        isOnline &&
+        (patch.location ||
+          patch.calculationMethod ||
+          patch.madhab ||
+          patch.notifications ||
+          patch.adhanSettings)
+      ) {
+        void syncWebPushScheduleToServer(next).then((synced) => {
+          if (synced) {
+            void fetchPushNotificationStatus().then(setPushStatus).catch(() => {});
+          }
+        });
+      }
     },
     [
       persistSnapshotLocally,
@@ -1194,25 +1316,182 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     [preferences.adhanSettings, preferences.notifications, updatePreferences]
   );
 
-  const enableBrowserNotifications = useCallback(async () => {
-    const status = await requestPrayerNotificationPermission();
-    setNotificationPermission(status);
-    if (status === 'granted') {
+  const refreshPushStatus = useCallback(async () => {
+    setPushPlatform(getPushPlatformDiagnostics());
+    setNotificationPermission(getNotificationPermissionState());
+    if (!isOnline) return;
+    try {
+      const nextStatus = await fetchPushNotificationStatus();
+      setPushStatus(nextStatus);
+    } catch {
+      // keep existing status when network unavailable
+    }
+  }, [isOnline]);
+
+  useEffect(() => {
+    if (loadingState) return;
+    void refreshPushStatus();
+  }, [loadingState, authUser?.id, refreshPushStatus]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const handleSwMessage = (event: MessageEvent) => {
+      const payload = event.data as
+        | {
+            type?: string;
+            data?: {
+              url?: string;
+              category?: string;
+              duaCategory?: DeepLinkDuaCategory;
+            };
+          }
+        | undefined;
+      if (!payload || typeof payload.type !== 'string') return;
+
+      if (payload.type === 'NOOR_NOTIFICATION_NAVIGATE') {
+        const data = payload.data ?? {};
+        if (data.duaCategory === 'Morning' || data.duaCategory === 'Evening' || data.duaCategory === 'Sleep') {
+          setActiveTab('tools');
+          setActiveTool('dua');
+          setRequestedDuaCategory(data.duaCategory);
+          return;
+        }
+        if (typeof data.url === 'string' && data.url.includes('section=notifications')) {
+          setActiveTab('settings');
+          setRequestedSettingsSection('notifications');
+          return;
+        }
+        if (data.category === 'dua') {
+          setActiveTab('tools');
+          setActiveTool('dua');
+          return;
+        }
+        if (data.category === 'prayer') {
+          setActiveTab('tools');
+          setActiveTool('prayer-times');
+        }
+      } else if (payload.type === 'NOOR_PUSH_SUBSCRIPTION_CHANGED') {
+        void syncWebPushScheduleToServer(stateSnapshotRef.current.preferences).then(() =>
+          refreshPushStatus()
+        );
+      }
+    };
+
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, [refreshPushStatus]);
+
+  const enableWebPush = useCallback(async () => {
+    setPushLoading(true);
+    setPushMessage(null);
+    try {
+      const result = await enableWebPushNotifications(stateSnapshotRef.current.preferences);
+      setNotificationPermission(result.permission);
+      setPushPlatform(getPushPlatformDiagnostics());
+
+      if (result.permission === 'granted') {
+        await updatePreferences({
+          notifications: {
+            ...stateSnapshotRef.current.preferences.notifications,
+            browserEnabled: true,
+          },
+        });
+      } else if (result.permission === 'denied') {
+        await updatePreferences({
+          notifications: {
+            ...stateSnapshotRef.current.preferences.notifications,
+            browserEnabled: false,
+          },
+        });
+      }
+
+      if (result.subscribedToServer && result.status) {
+        setPushStatus(result.status);
+        setPushMessage(
+          'Push notifications enabled. Prayer & Daily Dua schedules synced to this device.'
+        );
+      } else if (result.reason === 'ios_needs_home_screen') {
+        setPushMessage(
+          'On iPhone/iPad, tap Share → Add to Home Screen first, then open Noor AI from your Home Screen icon to enable Web Push.'
+        );
+      } else if (result.reason === 'ios_too_old') {
+        setPushMessage('Web Push on iPhone/iPad requires iOS / iPadOS 16.4 or newer.');
+      } else if (result.reason === 'permission_denied') {
+        setPushMessage(
+          'Notification permission is blocked in your browser/OS settings. Allow notifications for this site to receive alerts.'
+        );
+      } else if (result.reason === 'vapid_unconfigured') {
+        setPushMessage(
+          'Notification permission granted for open-app alerts. Backend VAPID keys are not configured yet for closed-app background push.'
+        );
+      } else if (result.reason === 'permission_dismissed') {
+        setPushMessage('Notification permission request was dismissed.');
+      } else {
+        setPushMessage('Notification permission enabled; background push registration unavailable in this browser.');
+      }
+    } finally {
+      setPushLoading(false);
+    }
+  }, [updatePreferences]);
+
+  const disableWebPush = useCallback(async () => {
+    setPushLoading(true);
+    setPushMessage(null);
+    try {
+      await disableWebPushNotifications();
       await updatePreferences({
         notifications: {
-          ...preferences.notifications,
-          browserEnabled: true,
-        },
-      });
-    } else if (status === 'denied') {
-      await updatePreferences({
-        notifications: {
-          ...preferences.notifications,
+          ...stateSnapshotRef.current.preferences.notifications,
           browserEnabled: false,
         },
       });
+      await refreshPushStatus();
+      setPushMessage('Prayer & Daily Dua notifications paused for this device.');
+    } finally {
+      setPushLoading(false);
     }
-    return status;
+  }, [updatePreferences, refreshPushStatus]);
+
+  const sendTestNotification = useCallback(async () => {
+    setPushLoading(true);
+    setPushMessage(null);
+    try {
+      const res = await sendTestPushOrLocalNotification();
+      setPushMessage(res.message);
+      await refreshPushStatus();
+    } finally {
+      setPushLoading(false);
+    }
+  }, [refreshPushStatus]);
+
+  const enableBrowserNotifications = useCallback(async () => {
+    setPushLoading(true);
+    try {
+      const result = await enableWebPushNotifications(stateSnapshotRef.current.preferences);
+      setNotificationPermission(result.permission);
+      setPushPlatform(getPushPlatformDiagnostics());
+      if (result.permission === 'granted') {
+        await updatePreferences({
+          notifications: {
+            ...preferences.notifications,
+            browserEnabled: true,
+          },
+        });
+        if (result.status) setPushStatus(result.status);
+      } else if (result.permission === 'denied') {
+        await updatePreferences({
+          notifications: {
+            ...preferences.notifications,
+            browserEnabled: false,
+          },
+        });
+      }
+      return result.permission;
+    } finally {
+      setPushLoading(false);
+    }
   }, [preferences.notifications, updatePreferences]);
 
   const toggleTheme = useCallback(() => {
@@ -1756,6 +2035,14 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
   }, []);
 
+  const clearRequestedDuaCategory = useCallback(() => {
+    setRequestedDuaCategory(null);
+  }, []);
+
+  const clearRequestedSettingsSection = useCallback(() => {
+    setRequestedSettingsSection(null);
+  }, []);
+
   const value = useMemo<NoorContextValue>(
     () => ({
       activeTab,
@@ -1792,6 +2079,18 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       scheduledNotificationCount,
       scheduledAdhanCount,
       enableBrowserNotifications,
+      pushPlatform,
+      pushStatus,
+      pushLoading,
+      pushMessage,
+      refreshPushStatus,
+      enableWebPush,
+      disableWebPush,
+      sendTestNotification,
+      requestedDuaCategory,
+      clearRequestedDuaCategory,
+      requestedSettingsSection,
+      clearRequestedSettingsSection,
       adhanPlayerState,
       updateAdhanSettings,
       bookmarks,
@@ -1868,6 +2167,18 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       scheduledNotificationCount,
       scheduledAdhanCount,
       enableBrowserNotifications,
+      pushPlatform,
+      pushStatus,
+      pushLoading,
+      pushMessage,
+      refreshPushStatus,
+      enableWebPush,
+      disableWebPush,
+      sendTestNotification,
+      requestedDuaCategory,
+      clearRequestedDuaCategory,
+      requestedSettingsSection,
+      clearRequestedSettingsSection,
       adhanPlayerState,
       updateAdhanSettings,
       bookmarks,

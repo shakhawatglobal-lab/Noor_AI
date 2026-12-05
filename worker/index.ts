@@ -1,5 +1,16 @@
 import { listKnowledgeSources } from '../server/knowledgeSources.ts';
-import { calculatePrayerTimes, validateCoordinates } from '../server/prayers.ts';
+import {
+  calculatePrayerTimes,
+  resolveLocationTimezone,
+  validateCoordinates,
+} from '../server/prayers.ts';
+import {
+  evaluateDueAndNextEvent,
+  extractScheduleSettingsFromPreferences,
+  normalizeScheduleSettings,
+  type NotificationScheduleSettings,
+} from '../server/pushSchedule.ts';
+import { base64UrlDecode, validateVapidPublicKey } from '../server/webPush.ts';
 import { normalizeAdhanSettings } from '../src/data/adhanCatalog.ts';
 import { DUA_CATEGORIES, VERIFIED_DUAS } from '../src/data/duas.ts';
 import {
@@ -87,6 +98,17 @@ import {
   upsertGoogleUser,
 } from './db.ts';
 import {
+  getRecentDedupeKeysForSubscription,
+  getVapidCredentialsFromEnv,
+  listPushSubscriptionsForOwner,
+  migrateGuestPushSubscriptionsToUser,
+  removePushSubscription,
+  runScheduledPushNotifications,
+  sendTestPushForOwner,
+  syncPushSubscriptionsScheduleForOwner,
+  upsertPushSubscription,
+} from './pushDb.ts';
+import {
   askIslamicAssistantWorker,
   buildWelcomeAssistantMessage,
   generateIslamicQuizWorker,
@@ -128,6 +150,21 @@ const ALLOWED_QUIZ_DIFFICULTIES = new Set<QuizDifficulty>([
   'Scholar',
 ]);
 const ALLOWED_QUIZ_LANGUAGES = new Set<'en' | 'bn' | 'ar'>(['en', 'bn', 'ar']);
+const ALLOWED_CALC_METHODS = new Set<UserPreferences['calculationMethod']>([
+  'MuslimWorldLeague',
+  'NorthAmerica',
+  'Egyptian',
+  'UmmAlQura',
+  'Karachi',
+  'Dubai',
+  'Singapore',
+  'Tehran',
+  'Turkey',
+  'MoonsightingCommittee',
+  'Kuwait',
+  'Qatar',
+]);
+const ALLOWED_MADHABS = new Set<UserPreferences['madhab']>(['Shafi', 'Hanafi']);
 
 const RATE_WINDOW_MS = 60_000;
 const AI_RATE_MAX_REQUESTS = 24;
@@ -834,6 +871,16 @@ async function routeRequest(
         validateCoordinates(snapshot.preferences.location);
       }
       const saved = await saveUserDataSnapshot(env.DB, authUser.id, snapshot);
+      try {
+        await syncPushSubscriptionsScheduleForOwner(env.DB, `user:${authUser.id}`, {
+          location: saved.snapshot.preferences.location,
+          calculationMethod: saved.snapshot.preferences.calculationMethod,
+          madhab: saved.snapshot.preferences.madhab,
+          settings: extractScheduleSettingsFromPreferences(saved.snapshot.preferences),
+        });
+      } catch {
+        // Never block cloud snapshot save if push sync fails
+      }
       return jsonResponse({
         snapshot: saved.snapshot,
         updatedAt: saved.updatedAt,
@@ -882,6 +929,20 @@ async function routeRequest(
         strategy
       );
       const saved = await saveUserDataSnapshot(env.DB, authUser.id, merged);
+      try {
+        const guest = await resolveOrCreateGuestIdentity(request, env).catch(() => null);
+        if (guest?.guestId) {
+          await migrateGuestPushSubscriptionsToUser(env.DB, guest.guestId, authUser.id);
+        }
+        await syncPushSubscriptionsScheduleForOwner(env.DB, `user:${authUser.id}`, {
+          location: saved.snapshot.preferences.location,
+          calculationMethod: saved.snapshot.preferences.calculationMethod,
+          madhab: saved.snapshot.preferences.madhab,
+          settings: extractScheduleSettingsFromPreferences(saved.snapshot.preferences),
+        });
+      } catch {
+        // Non-fatal
+      }
       return jsonResponse({
         snapshot: saved.snapshot,
         updatedAt: saved.updatedAt,
@@ -952,7 +1013,9 @@ async function routeRequest(
   // 15. Preferences PUT
   if (method === 'PUT' && pathname === '/api/preferences') {
     try {
+      const authUser = await resolveAuthUser(request, env);
       const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
       const { headers, cookies } = guestHeadersAndCookies(guest);
       const payload = await parseJsonBody<UserPreferences>(request);
       if (payload?.location) {
@@ -966,6 +1029,16 @@ async function routeRequest(
         adhanSettings: normalizeAdhanSettings(payload?.adhanSettings, payload?.notifications),
       };
       const updated = await saveGuestPreferences(env.DB, guest.guestId, normalizedPayload);
+      try {
+        await syncPushSubscriptionsScheduleForOwner(env.DB, scopeId, {
+          location: updated.location,
+          calculationMethod: updated.calculationMethod,
+          madhab: updated.madhab,
+          settings: extractScheduleSettingsFromPreferences(updated),
+        });
+      } catch {
+        // Non-fatal
+      }
       return jsonResponse(updated, 200, headers, cookies);
     } catch (err) {
       if (err instanceof HttpRequestError) {
@@ -1983,6 +2056,342 @@ async function routeRequest(
     }
   }
 
+  // 40. Web Push Config GET (never exposes VAPID_PRIVATE_KEY)
+  if (method === 'GET' && pathname === '/api/push/config') {
+    const vapid = getVapidCredentialsFromEnv(env);
+    let valid = false;
+    if (vapid) {
+      try {
+        validateVapidPublicKey(vapid.publicKey);
+        valid = true;
+      } catch {
+        valid = false;
+      }
+    }
+    return jsonResponse({
+      configured: valid,
+      publicKey: valid && vapid ? vapid.publicKey.trim() : null,
+      cronSchedule: '* * * * *',
+    });
+  }
+
+  // 41. Web Push Status GET (scoped to current authenticated user or guest)
+  if (method === 'GET' && pathname === '/api/push/status') {
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const endpointParam = (url.searchParams.get('endpoint') || '').trim();
+      const subs = await listPushSubscriptionsForOwner(env.DB, scopeId);
+      const activeSub =
+        (endpointParam ? subs.find((s) => s.endpoint === endpointParam) : undefined) ??
+        subs[0] ??
+        null;
+
+      let upcomingEvents: Array<{
+        dedupeKey: string;
+        title: string;
+        category: 'prayer' | 'dua';
+        formattedTime: string;
+        targetIso: string;
+        targetMs: number;
+      }> = [];
+
+      if (activeSub && activeSub.enabled) {
+        const nowMs = Date.now();
+        const sentKeys = await getRecentDedupeKeysForSubscription(env.DB, activeSub.id, nowMs);
+        upcomingEvents = evaluateDueAndNextEvent({
+          nowMs,
+          location: activeSub.location,
+          method: activeSub.calculationMethod,
+          madhab: activeSub.madhab,
+          settings: activeSub.settings,
+          sentDedupeKeys: sentKeys,
+        }).upcomingPreview;
+      }
+
+      return jsonResponse(
+        {
+          subscribed: Boolean(activeSub && activeSub.enabled),
+          subscriptionCount: subs.length,
+          currentEndpointRegistered: Boolean(
+            endpointParam ? subs.some((s) => s.endpoint === endpointParam && s.enabled) : activeSub?.enabled
+          ),
+          timezone: activeSub?.timezone ?? null,
+          nextDueAtMs: activeSub?.nextDueAtMs ?? 0,
+          nextScheduledIso:
+            activeSub && activeSub.nextDueAtMs > 0
+              ? new Date(activeSub.nextDueAtMs).toISOString()
+              : null,
+          lastSentAt: activeSub?.lastSentAt ?? null,
+          lastError: activeSub?.lastError ?? null,
+          failureCount: activeSub?.failureCount ?? 0,
+          upcomingEvents,
+        },
+        200,
+        headers,
+        cookies
+      );
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to load push subscription status.' },
+        500
+      );
+    }
+  }
+
+  // 42. Web Push Subscribe POST
+  if (method === 'POST' && pathname === '/api/push/subscribe') {
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const body = await parseJsonBody<{
+        subscription?: {
+          endpoint?: unknown;
+          keys?: { p256dh?: unknown; auth?: unknown };
+        };
+        location?: UserPreferences['location'];
+        calculationMethod?: UserPreferences['calculationMethod'];
+        madhab?: UserPreferences['madhab'];
+        settings?: Partial<NotificationScheduleSettings>;
+      }>(request);
+
+      const endpoint =
+        typeof body?.subscription?.endpoint === 'string' ? body.subscription.endpoint.trim() : '';
+      const p256dh =
+        typeof body?.subscription?.keys?.p256dh === 'string'
+          ? body.subscription.keys.p256dh.trim()
+          : '';
+      const authSecret =
+        typeof body?.subscription?.keys?.auth === 'string'
+          ? body.subscription.keys.auth.trim()
+          : '';
+
+      if (!endpoint || endpoint.length > 2000) {
+        return jsonResponse({ error: 'Valid Web Push endpoint URL is required.' }, 400, headers, cookies);
+      }
+
+      let parsedEndpoint: URL;
+      try {
+        parsedEndpoint = new URL(endpoint);
+      } catch {
+        return jsonResponse({ error: 'Invalid push endpoint URL.' }, 400, headers, cookies);
+      }
+
+      const isLocalLoopback =
+        parsedEndpoint.hostname === 'localhost' || parsedEndpoint.hostname === '127.0.0.1';
+      if (parsedEndpoint.protocol !== 'https:' && !isLocalLoopback) {
+        return jsonResponse(
+          { error: 'Push subscription endpoint must use HTTPS.' },
+          400,
+          headers,
+          cookies
+        );
+      }
+
+      try {
+        const pubBytes = base64UrlDecode(p256dh);
+        const authBytes = base64UrlDecode(authSecret);
+        if (pubBytes.length !== 65 || pubBytes[0] !== 0x04 || authBytes.length !== 16) {
+          return jsonResponse({ error: 'Invalid Web Push subscription encryption keys.' }, 400, headers, cookies);
+        }
+      } catch {
+        return jsonResponse({ error: 'Malformed Web Push encryption keys.' }, 400, headers, cookies);
+      }
+
+      const snapshot = authUser
+        ? (await getUserDataSnapshot(env.DB, authUser.id))?.snapshot ??
+          (await getGuestSnapshot(env.DB, guest.guestId))
+        : await getGuestSnapshot(env.DB, guest.guestId);
+
+      const location = body?.location ?? snapshot.preferences.location;
+      validateCoordinates(location);
+      const calculationMethod =
+        body?.calculationMethod && ALLOWED_CALC_METHODS.has(body.calculationMethod)
+          ? body.calculationMethod
+          : snapshot.preferences.calculationMethod;
+      const madhab =
+        body?.madhab && ALLOWED_MADHABS.has(body.madhab)
+          ? body.madhab
+          : snapshot.preferences.madhab;
+      const settings = normalizeScheduleSettings({
+        ...extractScheduleSettingsFromPreferences(snapshot.preferences, true),
+        ...(body?.settings ?? {}),
+      });
+
+      const saved = await upsertPushSubscription(env.DB, {
+        ownerScope: scopeId,
+        endpoint,
+        p256dh,
+        auth: authSecret,
+        location: { ...location, timezone: resolveLocationTimezone(location) },
+        calculationMethod,
+        madhab,
+        settings,
+        userAgent: request.headers.get('user-agent') || '',
+      });
+
+      const upcomingEvents = evaluateDueAndNextEvent({
+        nowMs: Date.now(),
+        location: saved.location,
+        method: saved.calculationMethod,
+        madhab: saved.madhab,
+        settings: saved.settings,
+      }).upcomingPreview;
+
+      return jsonResponse(
+        {
+          ok: true,
+          subscribed: saved.enabled,
+          timezone: saved.timezone,
+          nextDueAtMs: saved.nextDueAtMs,
+          nextScheduledIso:
+            saved.nextDueAtMs > 0 ? new Date(saved.nextDueAtMs).toISOString() : null,
+          upcomingEvents,
+        },
+        200,
+        headers,
+        cookies
+      );
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to save push subscription.' },
+        400
+      );
+    }
+  }
+
+  // 43. Web Push Settings Sync PUT
+  if (method === 'PUT' && pathname === '/api/push/settings') {
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const body = await parseJsonBody<{
+        location?: UserPreferences['location'];
+        calculationMethod?: UserPreferences['calculationMethod'];
+        madhab?: UserPreferences['madhab'];
+        settings?: Partial<NotificationScheduleSettings>;
+      }>(request);
+
+      const snapshot = authUser
+        ? (await getUserDataSnapshot(env.DB, authUser.id))?.snapshot ??
+          (await getGuestSnapshot(env.DB, guest.guestId))
+        : await getGuestSnapshot(env.DB, guest.guestId);
+
+      const location = body?.location ?? snapshot.preferences.location;
+      validateCoordinates(location);
+      const calculationMethod =
+        body?.calculationMethod && ALLOWED_CALC_METHODS.has(body.calculationMethod)
+          ? body.calculationMethod
+          : snapshot.preferences.calculationMethod;
+      const madhab =
+        body?.madhab && ALLOWED_MADHABS.has(body.madhab)
+          ? body.madhab
+          : snapshot.preferences.madhab;
+      const settings = normalizeScheduleSettings(body?.settings);
+
+      const updatedCount = await syncPushSubscriptionsScheduleForOwner(env.DB, scopeId, {
+        location: { ...location, timezone: resolveLocationTimezone(location) },
+        calculationMethod,
+        madhab,
+        settings,
+      });
+
+      const subs = await listPushSubscriptionsForOwner(env.DB, scopeId);
+      const firstSub = subs[0] ?? null;
+
+      return jsonResponse(
+        {
+          ok: true,
+          updatedCount,
+          nextDueAtMs: firstSub?.nextDueAtMs ?? 0,
+          nextScheduledIso:
+            firstSub && firstSub.nextDueAtMs > 0
+              ? new Date(firstSub.nextDueAtMs).toISOString()
+              : null,
+        },
+        200,
+        headers,
+        cookies
+      );
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to update push notification schedule.' },
+        400
+      );
+    }
+  }
+
+  // 44. Web Push Unsubscribe POST / DELETE
+  if (
+    (method === 'POST' && pathname === '/api/push/unsubscribe') ||
+    (method === 'DELETE' && pathname === '/api/push/subscription')
+  ) {
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const body =
+        method === 'POST'
+          ? await parseJsonBody<{ endpoint?: unknown }>(request).catch(() => ({ endpoint: undefined }))
+          : { endpoint: url.searchParams.get('endpoint') };
+      const endpoint = typeof body?.endpoint === 'string' ? body.endpoint.trim() : undefined;
+      const removed = await removePushSubscription(env.DB, scopeId, endpoint);
+      return jsonResponse({ ok: true, removed }, 200, headers, cookies);
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to remove push subscription.' },
+        400
+      );
+    }
+  }
+
+  // 45. Web Push Test Notification POST
+  if (method === 'POST' && pathname === '/api/push/test') {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `push-test:${ip}`, RATE_WINDOW_MS, AUTH_RATE_MAX_REQUESTS);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many test notifications sent. Please wait a moment.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+    try {
+      const authUser = await resolveAuthUser(request, env);
+      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+
+      const body = await parseJsonBody<{ endpoint?: unknown }>(request).catch(() => ({
+        endpoint: undefined,
+      }));
+      const endpoint = typeof body?.endpoint === 'string' ? body.endpoint.trim() : undefined;
+      const result = await sendTestPushForOwner(env, scopeId, endpoint);
+      return jsonResponse({ ok: result.sent > 0, ...result }, 200, headers, cookies);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to send test notification.';
+      const status = /not configured/i.test(msg) ? 503 : /no registered/i.test(msg) ? 404 : 500;
+      return jsonResponse({ error: msg }, status);
+    }
+  }
+
   return jsonResponse({ error: `Not found: ${method} ${pathname}` }, 404);
 }
 
@@ -1998,5 +2407,17 @@ export default {
       );
       return applyCorsHeaders(request, env, errRes);
     }
+  },
+
+  async scheduled(
+    controller: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext
+  ): Promise<void> {
+    ctx.waitUntil(
+      runScheduledPushNotifications(env, controller.scheduledTime || Date.now()).catch((err) => {
+        console.error('[Worker Scheduled Push Error]', err);
+      })
+    );
   },
 };

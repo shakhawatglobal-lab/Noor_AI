@@ -38,6 +38,7 @@ export default defineConfig(({ mode }) => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'push-sw.js',
           'audio/adhan/*.mp3',
         ],
         manifest: {
@@ -93,6 +94,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          importScripts: ['push-sw.js'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,

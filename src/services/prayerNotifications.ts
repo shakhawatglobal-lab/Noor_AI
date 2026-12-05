@@ -10,6 +10,7 @@ import type {
   UserPreferences,
 } from '../types/noor';
 import { adhanPlayer } from './adhanPlayer';
+import { getActiveServiceWorkerRegistration } from './pwa';
 
 export type BrowserNotificationSupport =
   | 'granted'
@@ -21,7 +22,7 @@ const DEDUPE_STORAGE_KEY = 'noor_notified_prayers_v1';
 const sessionTriggeredKeys = new Set<string>();
 
 export const NOTIFICATION_PLATFORM_LIMITATION =
-  'Browser platform reality: Full Adhan audio and timers run reliably while Noor AI is open. Standard web tabs may be suspended by iOS/Android when minimized or screen-locked, and closed apps cannot trigger Adhan alarms without a native mobile alarm or Web Push server.';
+  'On Android Chrome & Android installed PWA, background prayer & Dua notifications arrive even when Noor AI is closed via Web Push. On iPhone/iPad (iOS 16.4+), Web Push requires adding Noor AI to your Home Screen first (Share → Add to Home Screen) and opening it from the Home Screen icon. Full spoken Adhan audio playback is only allowed by mobile browsers while Noor AI is open.';
 
 export function getNotificationPermissionState(): BrowserNotificationSupport {
   if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -41,6 +42,59 @@ export async function requestPrayerNotificationPermission(): Promise<BrowserNoti
   } catch {
     return Notification.permission;
   }
+}
+
+export async function showNotificationViaServiceWorker(params: {
+  title: string;
+  body: string;
+  tag: string;
+  url?: string;
+  category?: 'prayer' | 'dua' | 'test';
+  prayerKey?: ObligatoryPrayerKey;
+  duaCategory?: 'Morning' | 'Evening' | 'Sleep';
+}): Promise<boolean> {
+  if (typeof window === 'undefined' || getNotificationPermissionState() !== 'granted') {
+    return false;
+  }
+
+  const base = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
+  const iconUrl = `${base}pwa-192x192.png`;
+
+  try {
+    const reg = await getActiveServiceWorkerRegistration(2000);
+    if (reg && typeof reg.showNotification === 'function') {
+      await reg.showNotification(params.title, {
+        body: params.body,
+        icon: iconUrl,
+        badge: iconUrl,
+        tag: params.tag,
+        data: {
+          url: params.url ?? '?tab=tools&tool=prayer-times',
+          category: params.category ?? 'prayer',
+          prayerKey: params.prayerKey,
+          duaCategory: params.duaCategory,
+        },
+      });
+      return true;
+    }
+  } catch {
+    // Fall through to desktop Notification API if SW is unavailable
+  }
+
+  if ('Notification' in window) {
+    try {
+      new Notification(params.title, {
+        body: params.body,
+        icon: iconUrl,
+        tag: params.tag,
+      });
+      return true;
+    } catch {
+      // Mobile browsers reject new Notification() without SW; caller handles false cleanly
+    }
+  }
+
+  return false;
 }
 
 export function playGentleAdhanChime(volume = 85, muted = false): void {
@@ -128,14 +182,14 @@ export function triggerPrayerAudioAndNotification(params: {
   kind?: 'prayer' | 'test';
 }): void {
   if (params.sendBrowserNotification && getNotificationPermissionState() === 'granted') {
-    try {
-      new Notification(`${params.prayerName} Prayer Time (${params.formattedTime})`, {
-        body: `${params.city} · ${params.method} (${params.madhab === 'Hanafi' ? 'Hanafi Asr' : 'Standard Asr'})`,
-        tag: `noor-prayer-${params.prayerKey}-${params.locationDate}`,
-      });
-    } catch {
-      // Notification construction may fail in restricted contexts
-    }
+    void showNotificationViaServiceWorker({
+      title: `${params.prayerName} Prayer Time (${params.formattedTime})`,
+      body: `It is now time for ${params.prayerName} Salah. · ${params.city}`,
+      tag: `noor-prayer-exact-${params.prayerKey}-${params.locationDate}`,
+      url: '?tab=tools&tool=prayer-times',
+      category: params.kind === 'test' ? 'test' : 'prayer',
+      prayerKey: params.prayerKey,
+    });
   }
 
   if (!params.adhanSettings.globalEnabled || !params.adhanEnabledForPrayer) {
@@ -190,6 +244,14 @@ export function schedulePrayerNotifications(
   const adhanSettings = normalizeAdhanSettings(rawAdhanSettings, notifications);
   const permissionGranted = getNotificationPermissionState() === 'granted';
   const browserAlertsOn = Boolean(notifications.browserEnabled) && permissionGranted;
+  const prePrayerOn =
+    typeof notifications.prePrayerReminderEnabled === 'boolean'
+      ? notifications.prePrayerReminderEnabled
+      : true;
+  const exactPrayerOn =
+    typeof notifications.exactPrayerTimeEnabled === 'boolean'
+      ? notifications.exactPrayerTimeEnabled
+      : true;
 
   const nowMs = Date.now();
   let scheduledCount = 0;
@@ -211,10 +273,11 @@ export function schedulePrayerNotifications(
     const targetMs = new Date(prayer.timeIso).getTime();
     const delayMs = targetMs - nowMs;
 
-    // Optional pre-prayer reminder notification (only when browser alerts are enabled)
-    if (wantsNotif && perPrayer.reminderMinutesBefore > 0) {
-      const reminderDelayMs = delayMs - perPrayer.reminderMinutesBefore * 60_000;
-      const reminderKey = `${prayerTimes.locationDate}:${key}:pre${perPrayer.reminderMinutesBefore}:${prayer.timeIso}`;
+    // 5-minute pre-prayer reminder (with ServiceWorker showNotification)
+    const reminderMinutes = perPrayer.reminderMinutesBefore > 0 ? perPrayer.reminderMinutesBefore : 5;
+    if (wantsNotif && prePrayerOn && reminderMinutes > 0) {
+      const reminderDelayMs = delayMs - reminderMinutes * 60_000;
+      const reminderKey = `${prayerTimes.locationDate}:${key}:pre${reminderMinutes}:${prayer.timeIso}`;
       if (
         Number.isFinite(reminderDelayMs) &&
         reminderDelayMs > 0 &&
@@ -224,17 +287,14 @@ export function schedulePrayerNotifications(
         const remTimer = setTimeout(() => {
           if (wasNotified(reminderKey)) return;
           markNotified(reminderKey);
-          try {
-            new Notification(
-              `${prayer.name} in ${perPrayer.reminderMinutesBefore} min (${prayer.formattedTime})`,
-              {
-                body: `${prayerTimes.location.city} · Upcoming obligatory prayer`,
-                tag: `noor-reminder-${key}-${prayerTimes.locationDate}`,
-              }
-            );
-          } catch {
-            // ignore
-          }
+          void showNotificationViaServiceWorker({
+            title: `${prayer.name} Prayer in ${reminderMinutes} Minutes`,
+            body: `${prayer.name} prayer begins in ${reminderMinutes} minutes. Prepare for Salah. (${prayer.formattedTime} · ${prayerTimes.location.city})`,
+            tag: `noor-prayer-pre5-${key}-${prayerTimes.locationDate}`,
+            url: '?tab=tools&tool=prayer-times',
+            category: 'prayer',
+            prayerKey: key,
+          });
         }, reminderDelayMs);
         timers.push(remTimer);
       }
@@ -249,8 +309,12 @@ export function schedulePrayerNotifications(
       continue;
     }
 
-    if (wantsNotif) scheduledCount++;
+    if (wantsNotif && exactPrayerOn) scheduledCount++;
     if (wantsAdhan) scheduledAdhanCount++;
+
+    if (!exactPrayerOn && !wantsAdhan) {
+      continue;
+    }
 
     const timerId = setTimeout(() => {
       if (wasNotified(dedupeKey)) return;
@@ -264,7 +328,7 @@ export function schedulePrayerNotifications(
         method: prayerTimes.method,
         madhab: prayerTimes.madhab,
         locationDate: prayerTimes.locationDate,
-        sendBrowserNotification: wantsNotif,
+        sendBrowserNotification: wantsNotif && exactPrayerOn,
         adhanEnabledForPrayer: wantsAdhan,
         adhanSettings,
         kind: 'prayer',

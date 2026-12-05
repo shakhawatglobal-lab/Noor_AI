@@ -126,12 +126,12 @@ export function AdhanSettingsPanel() {
   const {
     preferences,
     prayerTimes,
-    updatePreferences,
     updateAdhanSettings,
     notificationPermission,
     scheduledNotificationCount,
     scheduledAdhanCount,
     enableBrowserNotifications,
+    disableWebPush,
     adhanPlayerState,
   } = useNoor();
 
@@ -157,12 +157,7 @@ export function AdhanSettingsPanel() {
       preferences.notifications.browserEnabled &&
       notificationPermission === 'granted'
     ) {
-      await updatePreferences({
-        notifications: {
-          ...preferences.notifications,
-          browserEnabled: false,
-        },
-      });
+      await disableWebPush();
       return;
     }
     await enableBrowserNotifications();

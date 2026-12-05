@@ -67,7 +67,7 @@ export function createDefaultAdhanSettings(): AdhanSettings {
     notificationEnabled: true,
     adhanEnabled: true,
     adhanTrackId: trackId,
-    reminderMinutesBefore: 0 as const,
+    reminderMinutesBefore: 5 as const,
   });
 
   return {
@@ -121,7 +121,7 @@ export function normalizeAdhanSettings(
           ? incoming.adhanTrackId
           : 'default',
       reminderMinutesBefore:
-        rem === 0 || rem === 5 || rem === 10 || rem === 15 ? rem : 0,
+        rem === 0 || rem === 5 || rem === 10 || rem === 15 ? rem : 5,
     };
   }
 

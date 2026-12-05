@@ -61,6 +61,18 @@ import {
   upsertBookmark,
   upsertFavorite,
   upsertGoogleUser,
+  upsertNodePushSubscription,
+  listNodePushSubscriptionsForOwner,
+  syncNodePushSubscriptionsScheduleForOwner,
+  removeNodePushSubscription,
+  getNodeRecentDedupeKeys,
+  deleteNodePushSubscriptionById,
+  markNodePushSent,
+  recordNodePushFailure,
+  getDueNodePushSubscriptions,
+  claimNodePushDeliveryLog,
+  releaseNodePushDeliveryLog,
+  pruneOldNodePushDeliveryLogs,
 } from './server/db.ts';
 import {
   askIslamicAssistant,
@@ -68,7 +80,23 @@ import {
   generateIslamicQuiz,
 } from './server/gemini.ts';
 import { listKnowledgeSources } from './server/knowledgeSources.ts';
-import { calculatePrayerTimes, validateCoordinates } from './server/prayers.ts';
+import {
+  calculatePrayerTimes,
+  resolveLocationTimezone,
+  validateCoordinates,
+} from './server/prayers.ts';
+import {
+  evaluateDueAndNextEvent,
+  extractScheduleSettingsFromPreferences,
+  normalizeScheduleSettings,
+  type NotificationScheduleSettings,
+} from './server/pushSchedule.ts';
+import {
+  base64UrlDecode,
+  sendWebPushNotification,
+  validateVapidPublicKey,
+  type VapidCredentials,
+} from './server/webPush.ts';
 import {
   getLocalCachedOrFallbackSurahs,
   getSurahDetail,
@@ -285,6 +313,129 @@ async function startServer() {
   app.disable('x-powered-by');
   const httpServer = http.createServer(app);
   app.use(express.json({ limit: '2mb' }));
+
+  const getNodeVapid = (): VapidCredentials | null => {
+    const publicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
+    const privateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
+    const subject = (process.env.VAPID_SUBJECT || 'mailto:support@noorai.app').trim();
+    if (!publicKey || !privateKey) return null;
+    try {
+      validateVapidPublicKey(publicKey);
+      return { publicKey, privateKey, subject };
+    } catch {
+      return null;
+    }
+  };
+
+  const resolvePushOwnerScope = (req: express.Request, res: express.Response): string => {
+    const authUser = resolveAuthUser(req);
+    if (authUser) return `user:${authUser.id}`;
+    const rawGuest = String(req.header('x-noor-guest-token') || '').trim();
+    if (/^g_[A-Za-z0-9_.-]{8,}$/.test(rawGuest)) {
+      return `guest:${rawGuest}`;
+    }
+    const generated = `g_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    res.setHeader('x-noor-guest-token', generated);
+    return `guest:${generated}`;
+  };
+
+  const runNodeScheduledPushTick = async (nowMs = Date.now()) => {
+    const vapid = getNodeVapid();
+    if (!vapid) return;
+    const dueSubs = getDueNodePushSubscriptions(nowMs);
+    const nowIso = new Date(nowMs).toISOString();
+    for (const sub of dueSubs) {
+      const sentKeys = getNodeRecentDedupeKeys(sub.id, nowMs);
+      const evalRes = evaluateDueAndNextEvent({
+        nowMs,
+        location: sub.location,
+        method: sub.calculationMethod,
+        madhab: sub.madhab,
+        settings: sub.settings,
+        sentDedupeKeys: sentKeys,
+      });
+      let removed = false;
+      let sentAny = false;
+      for (const candidate of evalRes.dueEvents) {
+        const dbDedupeKey = `${sub.id}:${candidate.dedupeKey}`;
+        const claimed = claimNodePushDeliveryLog({
+          dedupeKey: dbDedupeKey,
+          ownerScope: sub.ownerScope,
+          subscriptionId: sub.id,
+          eventType: candidate.eventType,
+          itemKey: candidate.itemKey,
+          localDate: candidate.localDate,
+          sentAtMs: nowMs,
+          createdAt: nowIso,
+        });
+        if (!claimed) {
+          sentKeys.add(candidate.dedupeKey);
+          continue;
+        }
+        const duaCategoryMap: Record<'morning' | 'evening' | 'night', 'Morning' | 'Evening' | 'Sleep'> = {
+          morning: 'Morning',
+          evening: 'Evening',
+          night: 'Sleep',
+        };
+        const res = await sendWebPushNotification({
+          subscription: { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
+          payload: {
+            title: candidate.title,
+            body: candidate.body,
+            tag: candidate.tag,
+            url: candidate.urlPath,
+            category: candidate.category,
+            prayerKey: candidate.prayerKey,
+            duaCategory: candidate.duaSlot ? duaCategoryMap[candidate.duaSlot] : undefined,
+            timestamp: candidate.targetMs,
+          },
+          vapid,
+          ttlSeconds: candidate.eventType === 'prayer_pre5' ? 300 : 1200,
+          urgency: 'high',
+          topic: `${candidate.itemKey}-${candidate.eventType}`,
+        });
+        if (res.ok) {
+          sentAny = true;
+          sentKeys.add(candidate.dedupeKey);
+        } else if (res.expired) {
+          removed = true;
+          deleteNodePushSubscriptionById(sub.id);
+          break;
+        } else {
+          if (res.status === 0 || res.status >= 500) {
+            releaseNodePushDeliveryLog(dbDedupeKey);
+          } else {
+            sentKeys.add(candidate.dedupeKey);
+          }
+          recordNodePushFailure(sub.id, res.error ?? 'Push delivery failed', nowIso);
+        }
+      }
+      if (!removed) {
+        const refreshed = evaluateDueAndNextEvent({
+          nowMs,
+          location: sub.location,
+          method: sub.calculationMethod,
+          madhab: sub.madhab,
+          settings: sub.settings,
+          sentDedupeKeys: sentKeys,
+        });
+        if (sentAny) {
+          markNodePushSent(sub.id, nowIso, refreshed.nextDueAtMs);
+        } else {
+          syncNodePushSubscriptionsScheduleForOwner(sub.ownerScope, {
+            location: sub.location,
+            calculationMethod: sub.calculationMethod,
+            madhab: sub.madhab,
+            settings: sub.settings,
+            nowMs,
+          });
+        }
+      }
+    }
+    if (new Date(nowMs).getUTCMinutes() === 0) {
+      pruneOldNodePushDeliveryLogs(nowMs);
+    }
+  };
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'noor-ai' });
@@ -588,6 +739,16 @@ async function startServer() {
         validateCoordinates(snapshot.preferences.location);
       }
       const saved = saveUserDataSnapshot(authUser.id, snapshot);
+      try {
+        syncNodePushSubscriptionsScheduleForOwner(`user:${authUser.id}`, {
+          location: saved.snapshot.preferences.location,
+          calculationMethod: saved.snapshot.preferences.calculationMethod,
+          madhab: saved.snapshot.preferences.madhab,
+          settings: extractScheduleSettingsFromPreferences(saved.snapshot.preferences),
+        });
+      } catch {
+        // non-fatal
+      }
       res.json({
         snapshot: saved.snapshot,
         updatedAt: saved.updatedAt,
@@ -624,6 +785,16 @@ async function startServer() {
         strategy
       );
       const saved = saveUserDataSnapshot(authUser.id, merged);
+      try {
+        syncNodePushSubscriptionsScheduleForOwner(`user:${authUser.id}`, {
+          location: saved.snapshot.preferences.location,
+          calculationMethod: saved.snapshot.preferences.calculationMethod,
+          madhab: saved.snapshot.preferences.madhab,
+          settings: extractScheduleSettingsFromPreferences(saved.snapshot.preferences),
+        });
+      } catch {
+        // non-fatal
+      }
       res.json({
         snapshot: saved.snapshot,
         updatedAt: saved.updatedAt,
@@ -695,6 +866,17 @@ async function startServer() {
         ),
       };
       const updated = savePreferences(normalizedPayload);
+      try {
+        const scopeId = resolvePushOwnerScope(req, res);
+        syncNodePushSubscriptionsScheduleForOwner(scopeId, {
+          location: updated.location,
+          calculationMethod: updated.calculationMethod,
+          madhab: updated.madhab,
+          settings: extractScheduleSettingsFromPreferences(updated),
+        });
+      } catch {
+        // non-fatal
+      }
       res.json(updated);
     } catch (err) {
       res.status(400).json({
@@ -1584,6 +1766,280 @@ async function startServer() {
     }
   });
 
+  // Web Push Notifications API (SQLite parity with Cloudflare Worker)
+  app.get('/api/push/config', (_req, res) => {
+    const vapid = getNodeVapid();
+    res.json({
+      configured: Boolean(vapid),
+      publicKey: vapid ? vapid.publicKey : null,
+      cronSchedule: '* * * * *',
+    });
+  });
+
+  app.get('/api/push/status', (req, res) => {
+    try {
+      const scopeId = resolvePushOwnerScope(req, res);
+      const endpointParam = typeof req.query.endpoint === 'string' ? req.query.endpoint.trim() : '';
+      const subs = listNodePushSubscriptionsForOwner(scopeId);
+      const activeSub =
+        (endpointParam ? subs.find((s) => s.endpoint === endpointParam) : undefined) ??
+        subs[0] ??
+        null;
+
+      const upcomingEvents =
+        activeSub && activeSub.enabled
+          ? evaluateDueAndNextEvent({
+              nowMs: Date.now(),
+              location: activeSub.location,
+              method: activeSub.calculationMethod,
+              madhab: activeSub.madhab,
+              settings: activeSub.settings,
+              sentDedupeKeys: getNodeRecentDedupeKeys(activeSub.id, Date.now()),
+            }).upcomingPreview
+          : [];
+
+      res.json({
+        subscribed: Boolean(activeSub && activeSub.enabled),
+        subscriptionCount: subs.length,
+        currentEndpointRegistered: Boolean(
+          endpointParam ? subs.some((s) => s.endpoint === endpointParam && s.enabled) : activeSub?.enabled
+        ),
+        timezone: activeSub?.timezone ?? null,
+        nextDueAtMs: activeSub?.nextDueAtMs ?? 0,
+        nextScheduledIso:
+          activeSub && activeSub.nextDueAtMs > 0
+            ? new Date(activeSub.nextDueAtMs).toISOString()
+            : null,
+        lastSentAt: activeSub?.lastSentAt ?? null,
+        lastError: activeSub?.lastError ?? null,
+        failureCount: activeSub?.failureCount ?? 0,
+        upcomingEvents,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to load push subscription status.',
+      });
+    }
+  });
+
+  app.post('/api/push/subscribe', (req, res) => {
+    try {
+      const scopeId = resolvePushOwnerScope(req, res);
+      const body = req.body as {
+        subscription?: {
+          endpoint?: unknown;
+          keys?: { p256dh?: unknown; auth?: unknown };
+        };
+        location?: UserPreferences['location'];
+        calculationMethod?: UserPreferences['calculationMethod'];
+        madhab?: UserPreferences['madhab'];
+        settings?: Partial<NotificationScheduleSettings>;
+      };
+
+      const endpoint =
+        typeof body?.subscription?.endpoint === 'string' ? body.subscription.endpoint.trim() : '';
+      const p256dh =
+        typeof body?.subscription?.keys?.p256dh === 'string'
+          ? body.subscription.keys.p256dh.trim()
+          : '';
+      const authSecret =
+        typeof body?.subscription?.keys?.auth === 'string'
+          ? body.subscription.keys.auth.trim()
+          : '';
+
+      if (!endpoint || endpoint.length > 2000) {
+        res.status(400).json({ error: 'Valid Web Push endpoint URL is required.' });
+        return;
+      }
+      const parsedEndpoint = new URL(endpoint);
+      const isLocal = parsedEndpoint.hostname === 'localhost' || parsedEndpoint.hostname === '127.0.0.1';
+      if (parsedEndpoint.protocol !== 'https:' && !isLocal) {
+        res.status(400).json({ error: 'Push subscription endpoint must use HTTPS.' });
+        return;
+      }
+
+      const pubBytes = base64UrlDecode(p256dh);
+      const authBytes = base64UrlDecode(authSecret);
+      if (pubBytes.length !== 65 || pubBytes[0] !== 0x04 || authBytes.length !== 16) {
+        res.status(400).json({ error: 'Invalid Web Push subscription encryption keys.' });
+        return;
+      }
+
+      const prefs = getPreferences();
+      const location = body?.location ?? prefs.location;
+      validateCoordinates(location);
+      const calculationMethod = body?.calculationMethod ?? prefs.calculationMethod;
+      const madhab = body?.madhab ?? prefs.madhab;
+      const settings = normalizeScheduleSettings({
+        ...extractScheduleSettingsFromPreferences(prefs, true),
+        ...(body?.settings ?? {}),
+      });
+
+      const saved = upsertNodePushSubscription({
+        ownerScope: scopeId,
+        endpoint,
+        p256dh,
+        auth: authSecret,
+        location: { ...location, timezone: resolveLocationTimezone(location) },
+        calculationMethod,
+        madhab,
+        settings,
+        userAgent: String(req.header('user-agent') || ''),
+      });
+
+      const upcomingEvents = evaluateDueAndNextEvent({
+        nowMs: Date.now(),
+        location: saved.location,
+        method: saved.calculationMethod,
+        madhab: saved.madhab,
+        settings: saved.settings,
+      }).upcomingPreview;
+
+      res.json({
+        ok: true,
+        subscribed: saved.enabled,
+        timezone: saved.timezone,
+        nextDueAtMs: saved.nextDueAtMs,
+        nextScheduledIso:
+          saved.nextDueAtMs > 0 ? new Date(saved.nextDueAtMs).toISOString() : null,
+        upcomingEvents,
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to save push subscription.',
+      });
+    }
+  });
+
+  app.put('/api/push/settings', (req, res) => {
+    try {
+      const scopeId = resolvePushOwnerScope(req, res);
+      const body = req.body as {
+        location?: UserPreferences['location'];
+        calculationMethod?: UserPreferences['calculationMethod'];
+        madhab?: UserPreferences['madhab'];
+        settings?: Partial<NotificationScheduleSettings>;
+      };
+      const prefs = getPreferences();
+      const location = body?.location ?? prefs.location;
+      validateCoordinates(location);
+      const calculationMethod = body?.calculationMethod ?? prefs.calculationMethod;
+      const madhab = body?.madhab ?? prefs.madhab;
+      const settings = normalizeScheduleSettings(body?.settings);
+
+      const updatedCount = syncNodePushSubscriptionsScheduleForOwner(scopeId, {
+        location: { ...location, timezone: resolveLocationTimezone(location) },
+        calculationMethod,
+        madhab,
+        settings,
+      });
+      const firstSub = listNodePushSubscriptionsForOwner(scopeId)[0] ?? null;
+
+      res.json({
+        ok: true,
+        updatedCount,
+        nextDueAtMs: firstSub?.nextDueAtMs ?? 0,
+        nextScheduledIso:
+          firstSub && firstSub.nextDueAtMs > 0
+            ? new Date(firstSub.nextDueAtMs).toISOString()
+            : null,
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to update push notification schedule.',
+      });
+    }
+  });
+
+  app.post('/api/push/unsubscribe', (req, res) => {
+    try {
+      const scopeId = resolvePushOwnerScope(req, res);
+      const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : undefined;
+      const removed = removeNodePushSubscription(scopeId, endpoint);
+      res.json({ ok: true, removed });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to remove push subscription.',
+      });
+    }
+  });
+
+  app.delete('/api/push/subscription', (req, res) => {
+    try {
+      const scopeId = resolvePushOwnerScope(req, res);
+      const endpoint = typeof req.query.endpoint === 'string' ? req.query.endpoint.trim() : undefined;
+      const removed = removeNodePushSubscription(scopeId, endpoint);
+      res.json({ ok: true, removed });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to remove push subscription.',
+      });
+    }
+  });
+
+  app.post('/api/push/test', async (req, res) => {
+    const vapid = getNodeVapid();
+    if (!vapid) {
+      res.status(503).json({
+        error:
+          'Web Push VAPID keys are not configured on the backend. Set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY.',
+      });
+      return;
+    }
+    try {
+      const scopeId = resolvePushOwnerScope(req, res);
+      const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : undefined;
+      const subs = listNodePushSubscriptionsForOwner(scopeId);
+      const targets = endpoint ? subs.filter((s) => s.endpoint === endpoint) : subs;
+      if (targets.length === 0) {
+        res.status(404).json({ error: 'No registered push subscription found for this device.' });
+        return;
+      }
+
+      let sent = 0;
+      let failed = 0;
+      let removedExpired = 0;
+      const errors: string[] = [];
+      const nowIso = new Date().toISOString();
+
+      for (const sub of targets) {
+        const result = await sendWebPushNotification({
+          subscription: { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
+          payload: {
+            title: 'Noor AI — Notification Active',
+            body: 'Background Prayer, Azan & Daily Dua alerts are connected to this device.',
+            tag: `noor-test-${Date.now()}`,
+            url: '?tab=settings&section=notifications',
+            category: 'test',
+            timestamp: Date.now(),
+          },
+          vapid,
+          ttlSeconds: 300,
+          urgency: 'high',
+          topic: 'noor-test',
+        });
+
+        if (result.ok) {
+          sent++;
+          markNodePushSent(sub.id, nowIso);
+        } else if (result.expired) {
+          removedExpired++;
+          deleteNodePushSubscriptionById(sub.id);
+        } else {
+          failed++;
+          if (result.error) errors.push(result.error);
+          recordNodePushFailure(sub.id, result.error ?? 'Delivery failed', nowIso);
+        }
+      }
+
+      res.json({ ok: sent > 0, sent, failed, removedExpired, errors });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to send test notification.',
+      });
+    }
+  });
+
   // Frontend middleware / static serving
   if (!isProduction) {
     const disableHmr = process.env.DISABLE_HMR === 'true';
@@ -1629,6 +2085,13 @@ async function startServer() {
     });
   }
 
+  const pushSchedulerTimer = setInterval(() => {
+    void runNodeScheduledPushTick().catch((err) => {
+      console.error('[Node Scheduled Push Error]', err);
+    });
+  }, 60_000);
+  pushSchedulerTimer.unref();
+
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Noor AI server running on http://0.0.0.0:${PORT}`);
   });
@@ -1638,6 +2101,7 @@ async function startServer() {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`[Server] Received ${signal}, checkpointing SQLite and closing...`);
+    clearInterval(pushSchedulerTimer);
     closeDatabase();
     httpServer.close(() => {
       process.exit(0);

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Bell,
   BookOpen,
   Check,
   Cloud,
@@ -63,6 +62,7 @@ import type {
 } from '../../types/noor';
 import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
 import { ArabicStyleSelector } from './ArabicStyleSelector';
+import { NotificationSettingsSection } from './NotificationSettingsSection';
 
 const CALC_METHODS: Array<{ id: CalculationMethodId; label: string }> = [
   { id: 'MuslimWorldLeague', label: 'Muslim World League (MWL)' },
@@ -77,14 +77,6 @@ const CALC_METHODS: Array<{ id: CalculationMethodId; label: string }> = [
   { id: 'Turkey', label: 'Diyanet (Turkey)' },
   { id: 'Tehran', label: 'Institute of Geophysics, Tehran' },
   { id: 'MoonsightingCommittee', label: 'Moonsighting Committee' },
-];
-
-const PRAYER_NAMES: Array<{ key: ObligatoryPrayerKey; label: string }> = [
-  { key: 'fajr', label: 'Fajr' },
-  { key: 'dhuhr', label: 'Dhuhr' },
-  { key: 'asr', label: 'Asr' },
-  { key: 'maghrib', label: 'Maghrib' },
-  { key: 'isha', label: 'Isha' },
 ];
 
 type SectionKey =
@@ -113,8 +105,8 @@ export function SettingsModule() {
     setActiveTab,
     locationStatus,
     refreshAutoLocation,
-    notificationPermission,
-    enableBrowserNotifications,
+    requestedSettingsSection,
+    clearRequestedSettingsSection,
     adhanPlayerState,
     authUser,
     isOnline,
@@ -127,7 +119,16 @@ export function SettingsModule() {
   const adhan = normalizeAdhanSettings(preferences.adhanSettings, preferences.notifications);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSection, setSelectedSection] = useState<SectionKey>('all');
+  const [selectedSection, setSelectedSection] = useState<SectionKey>(() =>
+    requestedSettingsSection === 'notifications' ? 'notifications' : 'all'
+  );
+
+  useEffect(() => {
+    if (requestedSettingsSection === 'notifications') {
+      setSelectedSection('notifications');
+      clearRequestedSettingsSection();
+    }
+  }, [requestedSettingsSection, clearRequestedSettingsSection]);
 
   const [pdfRecords, setPdfRecords] = useState<Record<string, PrintedQuranRecord>>({});
   const [storageEst, setStorageEst] = useState<{
@@ -200,7 +201,8 @@ export function SettingsModule() {
     {
       id: 'notifications',
       label: lang === 'bn' ? 'বিজ্ঞপ্তি ও সতর্কতা' : 'Notifications & Alerts',
-      keywords: 'notification browser alert islamic event fajr dhuhr asr maghrib isha reminder',
+      keywords:
+        'notification push browser alert dua morning evening night pre-prayer 5 min fajr dhuhr asr maghrib isha reminder ios android',
     },
     {
       id: 'account',
@@ -930,124 +932,7 @@ export function SettingsModule() {
       )}
 
       {/* F. Notifications & Alerts */}
-      {visibleSections.has('notifications') && (
-        <SurfaceCard className="p-6 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <Bell className="h-5 w-5 text-teal-700 dark:text-cyan-300" />
-            <div>
-              <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
-                Notifications &amp; Alerts
-              </h3>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
-                Browser prayer alerts, Islamic event notices, and individual prayer notifications
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 px-4 py-3 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
-                  Browser Notifications
-                </p>
-                <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
-                  Permission: {notificationPermission}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (
-                    preferences.notifications.browserEnabled &&
-                    notificationPermission === 'granted'
-                  ) {
-                    void updatePreferences({
-                      notifications: {
-                        ...preferences.notifications,
-                        browserEnabled: false,
-                      },
-                    });
-                  } else {
-                    void enableBrowserNotifications();
-                  }
-                }}
-                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                  preferences.notifications.browserEnabled &&
-                  notificationPermission === 'granted'
-                    ? 'bg-emerald-600 text-white'
-                    : 'border border-teal-500/25 text-teal-700 dark:text-cyan-300'
-                }`}
-              >
-                {preferences.notifications.browserEnabled &&
-                notificationPermission === 'granted'
-                  ? 'Active'
-                  : 'Enable'}
-              </button>
-            </div>
-
-            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 px-4 py-3 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
-                  Islamic Event Reminders
-                </p>
-                <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
-                  Ramadan, Eid, Ashura &amp; Arafah notices
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  void updatePreferences({
-                    notifications: {
-                      ...preferences.notifications,
-                      islamicEvents: !preferences.notifications.islamicEvents,
-                    },
-                  })
-                }
-                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                  preferences.notifications.islamicEvents
-                    ? 'bg-emerald-600 text-white'
-                    : 'border border-teal-500/25 text-[#436468] dark:text-[#8FB4B8]'
-                }`}
-              >
-                {preferences.notifications.islamicEvents ? 'Enabled' : 'Disabled'}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {PRAYER_NAMES.map((p) => {
-              const enabled = adhan.perPrayer[p.key].notificationEnabled;
-              return (
-                <button
-                  key={p.key}
-                  type="button"
-                  aria-pressed={enabled}
-                  onClick={() =>
-                    void updateAdhanSettings({
-                      perPrayer: {
-                        ...adhan.perPrayer,
-                        [p.key]: {
-                          ...adhan.perPrayer[p.key],
-                          notificationEnabled: !enabled,
-                        },
-                      },
-                    })
-                  }
-                  className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                    enabled
-                      ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-800 dark:text-cyan-200'
-                      : 'border-teal-500/15 dark:border-cyan-500/20 text-[#436468] dark:text-[#8FB4B8]'
-                  }`}
-                >
-                  {enabled && <Check className="h-3.5 w-3.5 text-emerald-500" />}
-                  <span>{p.label} Alert</span>
-                </button>
-              );
-            })}
-          </div>
-        </SurfaceCard>
-      )}
+      {visibleSections.has('notifications') && <NotificationSettingsSection />}
 
       {/* G. Account & Privacy */}
       {visibleSections.has('account') && (

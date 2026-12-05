@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   Check,
@@ -71,12 +71,22 @@ export function DuaTool() {
     toggleFavorite,
     isFavorited,
     askAiWithPrompt,
+    requestedDuaCategory,
+    clearRequestedDuaCategory,
   } = useNoor();
 
   const lang = preferences.language;
   const [selectedCategory, setSelectedCategory] = useState<
     DuaItem['category'] | 'All' | 'Bookmarks' | 'Favorites'
-  >('All');
+  >(() => requestedDuaCategory ?? 'All');
+
+  useEffect(() => {
+    if (requestedDuaCategory) {
+      setSelectedCategory(requestedDuaCategory);
+      setShowAll(true);
+      clearRequestedDuaCategory();
+    }
+  }, [requestedDuaCategory, clearRequestedDuaCategory]);
   const [search, setSearch] = useState('');
   const [showControls, setShowControls] = useState(false);
 

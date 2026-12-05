@@ -104,6 +104,17 @@ export interface AdhanTrack {
   supportsFajrTathweeb: boolean;
 }
 
+export interface DuaReminderSlot {
+  enabled: boolean;
+  time: string; // HH:MM in 24-hour local time
+}
+
+export interface DuaRemindersConfig {
+  morning: DuaReminderSlot;
+  evening: DuaReminderSlot;
+  night: DuaReminderSlot;
+}
+
 export interface UserPreferences {
   language: AppLanguage;
   theme: ThemeMode;
@@ -119,6 +130,9 @@ export interface UserPreferences {
     isha: boolean;
     islamicEvents: boolean;
     browserEnabled?: boolean;
+    prePrayerReminderEnabled?: boolean;
+    exactPrayerTimeEnabled?: boolean;
+    duaReminders?: DuaRemindersConfig;
     adhanAudio?: 'silent' | 'chime';
   };
   adhanSettings?: AdhanSettings;
