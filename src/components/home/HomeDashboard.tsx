@@ -249,11 +249,22 @@ function getNextIslamicReminder(hijri: HijriDateInfo): IslamicEventItem {
   return upcoming ?? sorted[0];
 }
 
-function PrayerCelestialIcon({ prayerKey }: { prayerKey: string }) {
+function PrayerCelestialIcon({
+  prayerKey,
+  compact = false,
+}: {
+  prayerKey: string;
+  compact?: boolean;
+}) {
+  const wrapClass = compact
+    ? 'flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full shadow-[inset_0_1px_2px_rgba(255,255,255,0.85),0_2px_5px_-2px_rgba(15,23,42,0.22)]'
+    : 'flex h-8 w-8 items-center justify-center rounded-full';
+  const svgClass = compact ? 'h-3.5 w-3.5 sm:h-4 sm:w-4' : 'h-5 w-5';
+
   if (prayerKey === 'fajr') {
     return (
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 dark:bg-sky-500/20">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
+      <span className={`${wrapClass} bg-sky-100 dark:bg-sky-500/20`}>
+        <svg viewBox="0 0 24 24" className={svgClass} fill="none">
           <path
             d="M15.5 6.5A5.5 5.5 0 1 0 18 16.8A4.4 4.4 0 1 1 15.5 6.5Z"
             fill="#0EA5E9"
@@ -268,8 +279,8 @@ function PrayerCelestialIcon({ prayerKey }: { prayerKey: string }) {
   }
   if (prayerKey === 'sunrise') {
     return (
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-100 dark:bg-orange-500/20">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
+      <span className={`${wrapClass} bg-orange-100 dark:bg-orange-500/20`}>
+        <svg viewBox="0 0 24 24" className={svgClass} fill="none">
           <path d="M7 15A5 5 0 0 1 17 15" fill="#F97316" />
           <path d="M5 17H19M8 19.5H16" stroke="#EA580C" strokeWidth="1.8" strokeLinecap="round" />
           <path d="M12 6V8M7.5 8.5L9 10M16.5 8.5L15 10" stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round" />
@@ -279,8 +290,8 @@ function PrayerCelestialIcon({ prayerKey }: { prayerKey: string }) {
   }
   if (prayerKey === 'dhuhr') {
     return (
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-500/20">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
+      <span className={`${wrapClass} bg-amber-100 dark:bg-amber-500/20`}>
+        <svg viewBox="0 0 24 24" className={svgClass} fill="none">
           <circle cx="12" cy="12" r="4.5" fill="#F59E0B" />
           <path
             d="M12 3.5V5.5M12 18.5V20.5M3.5 12H5.5M18.5 12H20.5M6 6L7.4 7.4M16.6 16.6L18 18M18 6L16.6 7.4M7.4 16.6L6 18"
@@ -294,8 +305,8 @@ function PrayerCelestialIcon({ prayerKey }: { prayerKey: string }) {
   }
   if (prayerKey === 'asr') {
     return (
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-100 dark:bg-violet-500/20">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
+      <span className={`${wrapClass} bg-violet-100 dark:bg-violet-500/20`}>
+        <svg viewBox="0 0 24 24" className={svgClass} fill="none">
           <circle cx="15" cy="9" r="3.4" fill="#FBBF24" />
           <path
             d="M6.5 17.5H16.8C18.3 17.5 19.5 16.3 19.5 14.8C19.5 13.4 18.4 12.2 17 12.1C16.4 9.8 14.4 8.2 12 8.2C9.3 8.2 7.1 10.3 7 13C5.6 13.2 4.5 14.4 4.5 15.8C4.5 16.8 5.4 17.5 6.5 17.5Z"
@@ -307,8 +318,8 @@ function PrayerCelestialIcon({ prayerKey }: { prayerKey: string }) {
   }
   if (prayerKey === 'maghrib') {
     return (
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100/90 dark:bg-orange-500/20">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
+      <span className={`${wrapClass} bg-amber-100/90 dark:bg-orange-500/20`}>
+        <svg viewBox="0 0 24 24" className={svgClass} fill="none">
           <path d="M7.5 14A4.5 4.5 0 0 1 16.5 14" fill="#FB923C" />
           <path d="M4.5 16.5H19.5M7 19.2H17" stroke="#F97316" strokeWidth="1.8" strokeLinecap="round" />
           <path d="M12 7.5V10.5M12 10.5L10.3 9M12 10.5L13.7 9" stroke="#EA580C" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
@@ -317,8 +328,8 @@ function PrayerCelestialIcon({ prayerKey }: { prayerKey: string }) {
     );
   }
   return (
-    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 dark:bg-indigo-500/25">
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
+    <span className={`${wrapClass} bg-indigo-100 dark:bg-indigo-500/25`}>
+      <svg viewBox="0 0 24 24" className={svgClass} fill="none">
         <path
           d="M15.2 5.8A6.5 6.5 0 1 0 19.2 16.8A5.2 5.2 0 1 1 15.2 5.8Z"
           fill="#312E81"
@@ -892,7 +903,7 @@ export function HomeDashboard() {
             </div>
 
             {/* Salah Progress Track Bar Directly Below Mosque Base */}
-            <div className="relative z-10 bg-white/95 dark:bg-[#0E1E3A]/95 border-t border-sky-200/70 dark:border-sky-400/20 px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="relative z-10 bg-white/95 dark:bg-[#0E1E3A]/96 border-t border-sky-200/70 dark:border-sky-400/20 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <span className="h-7 w-7 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-sm">
                   <Star className="h-3.5 w-3.5 fill-current" />
@@ -928,10 +939,251 @@ export function HomeDashboard() {
               <button
                 type="button"
                 onClick={() => openTool('prayer-times')}
-                className="min-h-[34px] rounded-full border border-sky-200 dark:border-sky-400/30 bg-sky-50/90 dark:bg-sky-500/15 px-3 text-[11px] sm:text-xs font-semibold text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[32px] rounded-full border border-sky-200 dark:border-sky-400/30 bg-sky-50/90 dark:bg-sky-500/15 px-3 text-[11px] sm:text-xs font-semibold text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer whitespace-nowrap shadow-[0_2px_6px_-2px_rgba(2,132,199,0.2)]"
               >
                 Track progress
               </button>
+            </div>
+
+            {/* Integrated Date Header + Compact Side-by-Side 3D 6-Column Prayer Strip + Night Anchors */}
+            <div
+              aria-label={t.home.salahTimetable}
+              className="relative z-10 bg-gradient-to-b from-white/98 to-[#F3F8FE]/98 dark:from-[#0C1B35]/98 dark:to-[#081328]/98 border-t border-sky-200/65 dark:border-sky-400/18 px-2 sm:px-4 pt-2.5 pb-3.5 space-y-2.5"
+            >
+              {/* Hijri & Gregorian Date Header */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 px-1 text-[11px] sm:text-xs">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                  <span className="font-semibold text-sky-700 dark:text-sky-300 truncate">
+                    {hijriDisplay}
+                  </span>
+                  <span aria-hidden="true" className="text-amber-500 font-bold">
+                    ·
+                  </span>
+                  <span className="text-[#496584] dark:text-[#98B4D4] truncate">
+                    {prayerTimes?.locationDateFormatted ?? now.toDateString()}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openTool('calendar')}
+                  className="text-[11px] sm:text-xs font-semibold text-sky-600 dark:text-sky-300 hover:underline cursor-pointer shrink-0"
+                >
+                  {t.home.calendarLabel} →
+                </button>
+              </div>
+
+              {/* Single-Row Side-by-Side 3D 6-Column Prayer Strip (Mobile + Desktop) */}
+              <div className="grid grid-cols-6 gap-1 sm:gap-1.5 items-stretch">
+                {timelinePrayers.map((p) => {
+                  const slotKey = p.key as PrayerEnvironmentPeriod;
+                  const cardState = prayerCardStates[slotKey];
+                  const isDone = cardState?.isLoggedCompleted ?? false;
+                  const isActivePeriod = cardState?.isActivePeriod ?? false;
+                  const isNextPrayer = cardState?.isNextPrayer ?? false;
+                  const isPassed = cardState?.isPassed ?? false;
+                  const isSelectedPreview = previewPeriod === slotKey;
+
+                  const label =
+                    lang === 'bn'
+                      ? p.nameBengali
+                      : lang === 'ar'
+                        ? p.nameArabic
+                        : p.name;
+                  const compactTime = p.formattedTime.replace(/\s?(AM|PM)$/i, '');
+
+                  if (p.isSunrise) {
+                    return (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() =>
+                          setPreviewPeriod((prev) => (prev === slotKey ? null : slotKey))
+                        }
+                        aria-pressed={isSelectedPreview}
+                        aria-label={`${label} at ${p.formattedTime}${
+                          isActivePeriod
+                            ? ' (Current sunrise window · non-obligatory)'
+                            : ' (Sunrise · non-obligatory)'
+                        }${isSelectedPreview ? ' · Preview active' : ' · Tap to preview sunrise scene'}`}
+                        className={`relative min-w-0 min-h-[76px] sm:min-h-[86px] rounded-[14px] sm:rounded-2xl px-0.5 sm:px-1.5 py-1.5 sm:py-2 flex flex-col items-center justify-between gap-0.5 text-center transition-all duration-150 cursor-pointer select-none active:translate-y-[1.5px] ${
+                          isActivePeriod
+                            ? `bg-gradient-to-b from-amber-400 via-orange-500 to-orange-600 text-white border border-amber-300 border-b-[3px] border-b-orange-800 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.42),0_10px_20px_-8px_rgba(234,88,12,0.65)] ${
+                                isSelectedPreview
+                                  ? 'ring-2 ring-cyan-300 -translate-y-0.5'
+                                  : '-translate-y-0.5'
+                              }`
+                            : isSelectedPreview
+                              ? 'bg-gradient-to-b from-cyan-50 via-white to-orange-50 dark:from-cyan-500/20 dark:to-orange-950/35 border border-cyan-400 border-b-[3px] border-b-cyan-600 ring-2 ring-cyan-400/50 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.9),0_10px_20px_-8px_rgba(34,211,238,0.55)] -translate-y-0.5'
+                              : isPassed
+                                ? 'border border-orange-200/80 dark:border-orange-400/20 border-b-[2.5px] border-b-orange-200 dark:border-b-orange-900/60 bg-gradient-to-b from-orange-50/70 to-amber-50/45 dark:from-orange-950/20 dark:to-orange-950/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_4px_10px_-6px_rgba(234,88,12,0.25)] opacity-80 hover:opacity-100 hover:-translate-y-0.5'
+                                : 'border border-orange-300/80 dark:border-orange-400/30 border-b-[3px] border-b-orange-300 dark:border-b-orange-800/70 bg-gradient-to-b from-white via-orange-50/85 to-amber-100/75 dark:from-orange-950/35 dark:to-orange-950/15 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.95),0_6px_14px_-7px_rgba(234,88,12,0.3)] hover:-translate-y-0.5'
+                        }`}
+                      >
+                        <span
+                          className={`text-[7.5px] sm:text-[8.5px] font-extrabold uppercase tracking-tight leading-none truncate max-w-full ${
+                            isSelectedPreview
+                              ? isActivePeriod
+                                ? 'text-cyan-100'
+                                : 'text-cyan-700 dark:text-cyan-300'
+                              : isActivePeriod
+                                ? 'text-amber-100'
+                                : 'text-orange-600/85 dark:text-orange-300/85'
+                          }`}
+                        >
+                          {isSelectedPreview
+                            ? isActivePeriod
+                              ? 'Now·Prev'
+                              : 'Preview'
+                            : isActivePeriod
+                              ? 'Now'
+                              : 'Sun'}
+                        </span>
+                        <span
+                          className={`text-[9.5px] sm:text-[11px] font-bold tracking-[-0.025em] leading-tight truncate max-w-full ${
+                            isActivePeriod ? 'text-white' : 'text-[#0C1E38] dark:text-sky-100'
+                          }`}
+                        >
+                          {label}
+                        </span>
+                        <PrayerCelestialIcon prayerKey={p.key} compact />
+                        <span
+                          className={`font-mono-num text-[10.5px] sm:text-[12.5px] font-bold tracking-tight leading-none ${
+                            isActivePeriod ? 'text-white' : 'text-[#0C1E38] dark:text-white'
+                          }`}
+                        >
+                          {compactTime}
+                        </span>
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() =>
+                        setPreviewPeriod((prev) => (prev === slotKey ? null : slotKey))
+                      }
+                      aria-pressed={isSelectedPreview}
+                      aria-current={isActivePeriod ? 'time' : undefined}
+                      aria-label={`${label} at ${p.formattedTime}${
+                        isActivePeriod
+                          ? ' (Active prayer period)'
+                          : isNextPrayer
+                            ? ' (Next prayer)'
+                            : isPassed
+                              ? ' (Passed)'
+                              : ''
+                      }${isDone ? ' (Logged)' : ''}${
+                        isSelectedPreview ? ' · Preview active' : ' · Tap to preview scene'
+                      }`}
+                      className={`relative min-w-0 min-h-[76px] sm:min-h-[86px] rounded-[14px] sm:rounded-2xl px-0.5 sm:px-1.5 py-1.5 sm:py-2 flex flex-col items-center justify-between gap-0.5 text-center transition-all duration-150 cursor-pointer select-none active:translate-y-[1.5px] ${
+                        isActivePeriod
+                          ? `bg-gradient-to-b from-[#1B3A6B] via-[#10264A] to-[#08152B] dark:from-sky-400 dark:via-sky-500 dark:to-blue-700 text-white border border-sky-300/60 border-b-[3.5px] border-b-[#030A18] dark:border-b-blue-900 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.32),0_12px_22px_-8px_rgba(10,25,52,0.72)] ${
+                              isSelectedPreview
+                                ? 'ring-2 ring-cyan-300 -translate-y-0.5'
+                                : '-translate-y-0.5'
+                            }`
+                          : isSelectedPreview
+                            ? 'bg-gradient-to-b from-cyan-50 via-white to-sky-100/90 dark:from-cyan-500/25 dark:to-[#0F2449] border border-cyan-400 border-b-[3.5px] border-b-cyan-600 ring-2 ring-cyan-400/50 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.95),0_10px_20px_-8px_rgba(34,211,238,0.58)] -translate-y-0.5'
+                            : isNextPrayer
+                              ? 'bg-gradient-to-b from-white via-sky-50 to-sky-100/95 dark:from-sky-500/22 dark:to-[#10254B] border border-sky-400 border-b-[3.5px] border-b-sky-600 dark:border-b-sky-500 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_8px_18px_-8px_rgba(14,165,233,0.48)] hover:-translate-y-0.5'
+                              : isPassed
+                                ? `bg-gradient-to-b from-white/95 via-[#F4F8FD] to-[#E6EFFA] dark:from-[#0E1E3A]/85 dark:to-[#091429]/95 border border-sky-200/80 dark:border-sky-400/18 border-b-[2.5px] border-b-sky-200/95 dark:border-b-[#050C1C] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_10px_-6px_rgba(15,23,42,0.2)] ${
+                                    isDone ? 'opacity-92' : 'opacity-78'
+                                  } hover:opacity-100 hover:-translate-y-0.5`
+                                : 'bg-gradient-to-b from-white via-[#F6FAFF] to-[#E7F1FC] dark:from-[#12264B] dark:to-[#0B1933] border border-sky-200/90 dark:border-sky-400/25 border-b-[3px] border-b-sky-300/80 dark:border-b-[#050D1E] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_6px_14px_-6px_rgba(2,132,199,0.24)] hover:border-sky-400 hover:-translate-y-0.5'
+                      }`}
+                    >
+                      {isDone && (
+                        <Check
+                          aria-hidden="true"
+                          className={`absolute top-1 right-1 h-2.5 w-2.5 stroke-[3] ${
+                            isActivePeriod ? 'text-emerald-300' : 'text-emerald-500'
+                          }`}
+                        />
+                      )}
+                      <span
+                        className={`text-[7.5px] sm:text-[8.5px] font-extrabold uppercase tracking-tight leading-none truncate max-w-full ${
+                          isSelectedPreview
+                            ? isActivePeriod
+                              ? 'text-cyan-200'
+                              : 'text-cyan-700 dark:text-cyan-300'
+                            : isActivePeriod
+                              ? 'text-sky-200'
+                              : isNextPrayer
+                                ? 'text-sky-600 dark:text-sky-300'
+                                : 'text-transparent select-none'
+                        }`}
+                      >
+                        {isSelectedPreview
+                          ? isActivePeriod
+                            ? 'Now·Prev'
+                            : 'Prev'
+                          : isActivePeriod
+                            ? 'Active'
+                            : isNextPrayer
+                              ? 'Next'
+                              : '·'}
+                      </span>
+                      <span
+                        className={`text-[9.5px] sm:text-[11px] font-bold tracking-[-0.025em] leading-tight truncate max-w-full ${
+                          isActivePeriod ? 'text-white' : 'text-[#0C1E38] dark:text-sky-100'
+                        }`}
+                      >
+                        {label}
+                      </span>
+                      <PrayerCelestialIcon prayerKey={p.key} compact />
+                      <span
+                        className={`font-mono-num text-[10.5px] sm:text-[12.5px] font-bold tracking-tight leading-none ${
+                          isActivePeriod ? 'text-white' : 'text-[#0C1E38] dark:text-white'
+                        }`}
+                      >
+                        {compactTime}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {prayerLogError && (
+                <p className="text-xs text-rose-600 dark:text-rose-300">{prayerLogError}</p>
+              )}
+
+              {/* Astronomical Night Anchors: Last 1/3 of Night & Midnight */}
+              <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
+                <div className="rounded-full bg-white dark:bg-[#0D1E3B] border border-sky-200/85 dark:border-sky-400/20 border-b-2 border-b-sky-200 dark:border-b-[#050C1C] px-2 sm:px-3 py-1.5 flex items-center justify-center gap-1 text-[10.5px] sm:text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_8px_-5px_rgba(2,132,199,0.22)]">
+                  <span className="font-semibold text-[#0C1E38] dark:text-sky-100 truncate">
+                    Last 1/3 night:
+                  </span>
+                  <span className="font-mono-num font-bold text-sky-600 dark:text-sky-300 shrink-0">
+                    {nightAnchors.lastThird}
+                  </span>
+                </div>
+                <div className="rounded-full bg-white dark:bg-[#0D1E3B] border border-sky-200/85 dark:border-sky-400/20 border-b-2 border-b-sky-200 dark:border-b-[#050C1C] px-2 sm:px-3 py-1.5 flex items-center justify-center gap-1 text-[10.5px] sm:text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_8px_-5px_rgba(2,132,199,0.22)]">
+                  <span className="font-semibold text-[#0C1E38] dark:text-sky-100 truncate">
+                    Midnight:
+                  </span>
+                  <span className="font-mono-num font-bold text-sky-600 dark:text-sky-300 shrink-0">
+                    {nightAnchors.midnight}
+                  </span>
+                </div>
+              </div>
+
+              {/* Method + Cycle Progress Footer */}
+              <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[#496584] dark:text-[#98B4D4]">
+                <button
+                  type="button"
+                  onClick={() => openTool('prayer-times')}
+                  className="font-medium text-sky-700 dark:text-sky-300 hover:underline cursor-pointer truncate"
+                >
+                  {prayerTimes?.method ?? preferences.calculationMethod} ·{' '}
+                  {prayerTimes?.madhab ?? preferences.madhab}
+                </button>
+                <span className="font-mono-num shrink-0">
+                  {cycleMetrics.remainingPercent}% left
+                </span>
+              </div>
             </div>
           </section>
 
@@ -976,240 +1228,6 @@ export function HomeDashboard() {
               )}
             </div>
           )}
-
-          {/* 2. DATE BAR + 6-COLUMN CELESTIAL PRAYER SCHEDULE + MIDNIGHT / LAST 1/3 NIGHT */}
-          <section aria-label={t.home.salahTimetable} className="noor-card p-4 sm:p-5 space-y-4">
-            {/* Hijri & Gregorian Date Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="font-semibold text-sky-700 dark:text-sky-300">{hijriDisplay}</span>
-                <span aria-hidden="true" className="text-amber-500 font-bold">
-                  ·
-                </span>
-                <span className="text-[#496584] dark:text-[#98B4D4]">
-                  {prayerTimes?.locationDateFormatted ?? now.toDateString()}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => openTool('calendar')}
-                className="text-xs font-semibold text-sky-600 dark:text-sky-300 hover:underline cursor-pointer"
-              >
-                {t.home.calendarLabel} →
-              </button>
-            </div>
-
-            {/* 6-Column Prayer Strip with Distinct Active Period Highlight, Sunrise Separation & Scene Preview Tap */}
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-              {timelinePrayers.map((p) => {
-                const slotKey = p.key as PrayerEnvironmentPeriod;
-                const cardState = prayerCardStates[slotKey];
-                const isDone = cardState?.isLoggedCompleted ?? false;
-                const isActivePeriod = cardState?.isActivePeriod ?? false;
-                const isNextPrayer = cardState?.isNextPrayer ?? false;
-                const isPassed = cardState?.isPassed ?? false;
-                const isSelectedPreview = previewPeriod === slotKey;
-
-                const label =
-                  lang === 'bn'
-                    ? p.nameBengali
-                    : lang === 'ar'
-                      ? p.nameArabic
-                      : p.name;
-                const compactTime = p.formattedTime.replace(/\s?(AM|PM)$/i, '');
-
-                if (p.isSunrise) {
-                  return (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onClick={() =>
-                        setPreviewPeriod((prev) => (prev === slotKey ? null : slotKey))
-                      }
-                      aria-pressed={isSelectedPreview}
-                      aria-label={`${label} at ${p.formattedTime}${
-                        isActivePeriod ? ' (Current sunrise window · non-obligatory)' : ' (Sunrise · non-obligatory)'
-                      }${isSelectedPreview ? ' · Preview active' : ' · Tap to preview sunrise scene'}`}
-                      className={`relative min-h-[96px] rounded-2xl px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition-all cursor-pointer ${
-                        isActivePeriod
-                          ? `bg-gradient-to-b from-amber-500 to-orange-600 text-white border-2 ${
-                              isSelectedPreview
-                                ? 'border-cyan-300 ring-2 ring-cyan-400 shadow-[0_14px_28px_-10px_rgba(34,211,238,0.65)] scale-[1.02]'
-                                : 'border-amber-300 shadow-[0_12px_26px_-10px_rgba(245,158,11,0.55)]'
-                            }`
-                          : isSelectedPreview
-                            ? 'border-2 border-cyan-400 dark:border-cyan-300 ring-2 ring-cyan-400/50 bg-orange-50/90 dark:bg-orange-950/35 shadow-[0_12px_24px_-10px_rgba(34,211,238,0.55)] scale-[1.02]'
-                            : isPassed
-                              ? 'border border-dashed border-orange-200/70 dark:border-orange-400/20 bg-orange-50/40 dark:bg-orange-950/12 opacity-75 hover:opacity-100 hover:border-orange-400'
-                              : 'border border-dashed border-orange-300/75 dark:border-orange-400/25 bg-orange-50/55 dark:bg-orange-950/18 hover:border-orange-400'
-                      }`}
-                    >
-                      <span
-                        className={`text-[9px] font-bold uppercase tracking-wider leading-none truncate max-w-full ${
-                          isSelectedPreview
-                            ? isActivePeriod
-                              ? 'text-cyan-100'
-                              : 'text-cyan-700 dark:text-cyan-300'
-                            : isActivePeriod
-                              ? 'text-amber-100'
-                              : 'text-orange-600/80 dark:text-orange-300/80'
-                        }`}
-                      >
-                        {isSelectedPreview
-                          ? isActivePeriod
-                            ? 'Now · Prev'
-                            : 'Preview'
-                          : isActivePeriod
-                            ? 'Now · Sun'
-                            : 'Sunrise'}
-                      </span>
-                      <span
-                        className={`text-[11px] font-semibold truncate max-w-full ${
-                          isActivePeriod ? 'text-white' : 'text-[#0C1E38] dark:text-sky-100'
-                        }`}
-                      >
-                        {label}
-                      </span>
-                      <PrayerCelestialIcon prayerKey={p.key} />
-                      <span
-                        className={`font-mono-num text-[13px] font-bold leading-none ${
-                          isActivePeriod ? 'text-white' : 'text-[#0C1E38] dark:text-white'
-                        }`}
-                      >
-                        {compactTime}
-                      </span>
-                    </button>
-                  );
-                }
-
-                return (
-                  <button
-                    key={p.key}
-                    type="button"
-                    onClick={() =>
-                      setPreviewPeriod((prev) => (prev === slotKey ? null : slotKey))
-                    }
-                    aria-pressed={isSelectedPreview}
-                    aria-current={isActivePeriod ? 'time' : undefined}
-                    aria-label={`${label} at ${p.formattedTime}${
-                      isActivePeriod
-                        ? ' (Active prayer period)'
-                        : isNextPrayer
-                          ? ' (Next prayer)'
-                          : isPassed
-                            ? ' (Passed)'
-                            : ''
-                    }${isDone ? ' (Logged)' : ''}${
-                      isSelectedPreview ? ' · Preview active' : ' · Tap to preview scene'
-                    }`}
-                    className={`relative min-h-[96px] rounded-2xl px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition-all cursor-pointer ${
-                      isActivePeriod
-                        ? `bg-gradient-to-b from-[#13294B] to-[#0B1B36] dark:from-sky-500 dark:to-blue-700 text-white border-2 ${
-                            isSelectedPreview
-                              ? 'border-cyan-300 ring-2 ring-cyan-400 shadow-[0_14px_28px_-10px_rgba(34,211,238,0.75)] scale-[1.02]'
-                              : 'border-sky-400 dark:border-sky-300 shadow-[0_14px_28px_-12px_rgba(14,165,233,0.65)] scale-[1.02]'
-                          }`
-                        : isSelectedPreview
-                          ? 'bg-gradient-to-b from-cyan-50 to-white dark:from-cyan-500/20 dark:to-[#10264C] border-2 border-cyan-400 dark:border-cyan-300 ring-2 ring-cyan-400/50 shadow-[0_12px_24px_-10px_rgba(34,211,238,0.6)] scale-[1.02]'
-                          : isNextPrayer
-                            ? 'bg-gradient-to-b from-sky-50 to-white dark:from-sky-500/20 dark:to-[#11284E] border-2 border-sky-400/85 dark:border-sky-400 shadow-[0_8px_20px_-12px_rgba(14,165,233,0.45)]'
-                            : isPassed
-                              ? `border border-sky-100/80 dark:border-sky-400/12 bg-sky-50/35 dark:bg-[#09152B]/65 ${
-                                  isDone ? 'opacity-90' : 'opacity-72'
-                                } hover:opacity-100 hover:border-sky-300`
-                              : 'border border-sky-100 dark:border-sky-400/18 bg-sky-50/55 dark:bg-[#0B1830]/85 hover:border-sky-300 dark:hover:border-sky-400/45'
-                    }`}
-                  >
-                    {isDone && (
-                      <Check
-                        aria-hidden="true"
-                        className={`absolute top-1.5 right-1.5 h-3 w-3 stroke-[3] ${
-                          isActivePeriod ? 'text-emerald-300' : 'text-emerald-500'
-                        }`}
-                      />
-                    )}
-                    <span
-                      className={`text-[9px] font-bold uppercase tracking-wider leading-none truncate max-w-full ${
-                        isSelectedPreview
-                          ? isActivePeriod
-                            ? 'text-cyan-200'
-                            : 'text-cyan-700 dark:text-cyan-300'
-                          : isActivePeriod
-                            ? 'text-sky-200'
-                            : isNextPrayer
-                              ? 'text-sky-600 dark:text-sky-300'
-                              : 'text-transparent select-none'
-                      }`}
-                    >
-                      {isSelectedPreview
-                        ? isActivePeriod
-                          ? 'Now · Prev'
-                          : 'Preview'
-                        : isActivePeriod
-                          ? 'Active'
-                          : isNextPrayer
-                            ? 'Next'
-                            : '·'}
-                    </span>
-                    <span
-                      className={`text-[11px] font-semibold truncate max-w-full ${
-                        isActivePeriod ? 'text-white' : 'text-[#0C1E38] dark:text-sky-100'
-                      }`}
-                    >
-                      {label}
-                    </span>
-                    <PrayerCelestialIcon prayerKey={p.key} />
-                    <span
-                      className={`font-mono-num text-[13px] font-bold leading-none ${
-                        isActivePeriod ? 'text-white' : 'text-[#0C1E38] dark:text-white'
-                      }`}
-                    >
-                      {compactTime}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {prayerLogError && (
-              <p className="text-xs text-rose-600 dark:text-rose-300">{prayerLogError}</p>
-            )}
-
-            {/* Astronomical Night Anchors: Last 1/3 of Night & Midnight */}
-            <div className="grid grid-cols-2 gap-2 sm:gap-2.5 pt-1">
-              <div className="rounded-2xl bg-sky-50/75 dark:bg-[#0C1B36] border border-sky-200/70 dark:border-sky-400/15 px-2.5 sm:px-3 py-2 flex items-center justify-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs">
-                <span className="font-semibold text-[#0C1E38] dark:text-sky-100 truncate">
-                  Last 1/3 night:
-                </span>
-                <span className="font-mono-num font-bold text-sky-600 dark:text-sky-300 shrink-0">
-                  {nightAnchors.lastThird}
-                </span>
-              </div>
-              <div className="rounded-2xl bg-sky-50/75 dark:bg-[#0C1B36] border border-sky-200/70 dark:border-sky-400/15 px-2.5 sm:px-3 py-2 flex items-center justify-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs">
-                <span className="font-semibold text-[#0C1E38] dark:text-sky-100 truncate">
-                  Midnight:
-                </span>
-                <span className="font-mono-num font-bold text-sky-600 dark:text-sky-300 shrink-0">
-                  {nightAnchors.midnight}
-                </span>
-              </div>
-            </div>
-
-            {/* Method + Cycle Progress Footer */}
-            <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#496584] dark:text-[#98B4D4]">
-              <button
-                type="button"
-                onClick={() => openTool('prayer-times')}
-                className="font-medium text-sky-700 dark:text-sky-300 hover:underline cursor-pointer truncate"
-              >
-                {prayerTimes?.method ?? preferences.calculationMethod} ·{' '}
-                {prayerTimes?.madhab ?? preferences.madhab}
-              </button>
-              <span className="font-mono-num shrink-0">
-                {cycleMetrics.remainingPercent}% left
-              </span>
-            </div>
-          </section>
 
           {/* 3. COLORFUL CIRCULAR ICON GRID CARD (Reference Match) */}
           <section aria-label={t.home.dailyTools} className="noor-card p-4 sm:p-5">
