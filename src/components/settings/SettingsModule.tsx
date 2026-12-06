@@ -401,7 +401,7 @@ export function SettingsModule() {
 
       {/* A. Appearance & Display */}
       {visibleSections.has('appearance') && (
-        <SurfaceCard accent="violet" className="p-6 space-y-5">
+        <SurfaceCard accent="violet" className="p-4 sm:p-6 space-y-5">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shadow-violet-500/25 flex items-center justify-center shrink-0">
               <Palette className="h-5 w-5" />
@@ -477,7 +477,7 @@ export function SettingsModule() {
 
       {/* B. Language & Region */}
       {visibleSections.has('language') && (
-        <SurfaceCard accent="turquoise" className="p-6 space-y-4">
+        <SurfaceCard accent="turquoise" className="p-4 sm:p-6 space-y-4">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-cyan-400 to-teal-600 text-white shadow-md shadow-teal-500/25 flex items-center justify-center shrink-0">
               <Globe className="h-5 w-5" />
@@ -492,7 +492,7 @@ export function SettingsModule() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/45 dark:border-sky-400/20">
+          <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/45 dark:border-sky-400/20">
             {(
               [
                 { id: 'en', label: 'English (LTR)' },
@@ -504,7 +504,7 @@ export function SettingsModule() {
                 key={opt.id}
                 type="button"
                 onClick={() => void updatePreferences({ language: opt.id })}
-                className={`min-h-[42px] rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-all ${
+                className={`min-h-[42px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-sm font-semibold leading-tight text-center cursor-pointer transition-all ${
                   preferences.language === opt.id
                     ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
                     : 'text-[#496584] dark:text-[#98B4D4]'
@@ -519,7 +519,7 @@ export function SettingsModule() {
 
       {/* C. Location & Prayer */}
       {visibleSections.has('location') && (
-        <SurfaceCard accent="sky" className="p-6 space-y-5">
+        <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-5">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
@@ -691,7 +691,7 @@ export function SettingsModule() {
                     <button
                       type="button"
                       onClick={() => void updatePreferences({ madhabAutoMode: true })}
-                      className={`min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                      className={`min-h-[38px] px-1 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs font-semibold leading-tight text-center cursor-pointer transition-all ${
                         madhabAuto
                           ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
                           : 'text-[#496584] dark:text-[#98B4D4]'
@@ -706,7 +706,7 @@ export function SettingsModule() {
                         onClick={() =>
                           void updatePreferences({ madhab: m, madhabAutoMode: false })
                         }
-                        className={`min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                        className={`min-h-[38px] px-1 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs font-semibold leading-tight text-center cursor-pointer transition-all ${
                           !madhabAuto && preferences.madhab === m
                             ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
                             : 'text-[#496584] dark:text-[#98B4D4]'
@@ -736,7 +736,7 @@ export function SettingsModule() {
                         key={offset}
                         type="button"
                         onClick={() => void updatePreferences({ hijriAdjustment: offset })}
-                        className={`min-h-[38px] rounded-lg text-xs font-mono-num font-semibold cursor-pointer transition-all ${
+                        className={`min-h-[38px] px-1 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs font-mono-num font-semibold leading-tight text-center cursor-pointer transition-all ${
                           (preferences.hijriAdjustment ?? 0) === offset
                             ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
                             : 'text-[#496584] dark:text-[#98B4D4]'
@@ -755,7 +755,7 @@ export function SettingsModule() {
 
       {/* D. Quran & Reading */}
       {visibleSections.has('quran') && (
-        <SurfaceCard accent="emerald" className="p-6 space-y-4">
+        <SurfaceCard accent="emerald" className="p-4 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-500/25 flex items-center justify-center shrink-0">
@@ -855,7 +855,7 @@ export function SettingsModule() {
 
       {/* E. Audio (Adhan) */}
       {visibleSections.has('audio') && (
-        <SurfaceCard accent="royal" className="p-6 space-y-4">
+        <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0">
@@ -919,7 +919,7 @@ export function SettingsModule() {
                       key={m.id}
                       type="button"
                       onClick={() => void updateAdhanSettings({ playbackMode: m.id })}
-                      className={`min-h-[36px] rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                      className={`min-h-[36px] px-1 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs font-semibold leading-tight text-center cursor-pointer transition-all ${
                         adhan.playbackMode === m.id
                           ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
                           : 'text-[#496584] dark:text-[#98B4D4]'
@@ -956,12 +956,12 @@ export function SettingsModule() {
                 </select>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => void updateAdhanSettings({ muted: !adhan.muted })}
                   aria-label={adhan.muted ? 'Unmute Adhan' : 'Mute Adhan'}
-                  className="min-h-[38px] min-w-[38px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] flex items-center justify-center cursor-pointer"
+                  className="min-h-[38px] min-w-[38px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] flex items-center justify-center cursor-pointer shrink-0"
                 >
                   {adhan.muted ? (
                     <VolumeX className="h-4 w-4 text-rose-500" />
@@ -978,9 +978,9 @@ export function SettingsModule() {
                     void updateAdhanSettings({ volume: Number(e.target.value) })
                   }
                   aria-label="In-app Adhan volume"
-                  className="flex-1 accent-sky-600"
+                  className="flex-1 min-w-[110px] accent-sky-600"
                 />
-                <span className="w-10 text-right font-mono-num text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+                <span className="w-10 text-right font-mono-num text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] shrink-0">
                   {adhan.volume}%
                 </span>
                 {adhanPlayerState.status === 'playing' ||
@@ -988,7 +988,7 @@ export function SettingsModule() {
                   <button
                     type="button"
                     onClick={() => adhanPlayer.stop()}
-                    className="min-h-[38px] px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[38px] px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <Square className="h-3 w-3" />
                     <span>Stop</span>
@@ -997,7 +997,7 @@ export function SettingsModule() {
                   <button
                     type="button"
                     onClick={handleTestAdhan}
-                    className="min-h-[38px] px-3.5 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-800 dark:text-sky-200 cursor-pointer"
+                    className="min-h-[38px] px-3.5 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-800 dark:text-sky-200 cursor-pointer shrink-0"
                   >
                     Test
                   </button>
@@ -1013,7 +1013,7 @@ export function SettingsModule() {
 
       {/* G. Account & Privacy */}
       {visibleSections.has('account') && (
-        <SurfaceCard accent="royal" className="p-6 space-y-4">
+        <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-4">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0">
               <ShieldCheck className="h-5 w-5" />
@@ -1080,7 +1080,7 @@ export function SettingsModule() {
 
       {/* H. Storage & Downloads */}
       {visibleSections.has('storage') && (
-        <SurfaceCard accent="emerald" className="p-6 space-y-5">
+        <SurfaceCard accent="emerald" className="p-4 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-600 text-white shadow-md shadow-emerald-500/25 flex items-center justify-center shrink-0">
@@ -1103,25 +1103,25 @@ export function SettingsModule() {
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="rounded-xl border border-emerald-400/20 p-3 bg-emerald-50/50 dark:bg-[#09182D]">
-              <p className="font-mono-num text-xl font-bold text-emerald-700 dark:text-emerald-300">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 text-center">
+            <div className="rounded-xl border border-emerald-400/20 p-2 sm:p-3 bg-emerald-50/50 dark:bg-[#09182D]">
+              <p className="font-mono-num text-lg sm:text-xl font-bold text-emerald-700 dark:text-emerald-300">
                 {downloadedPdfs.length}
               </p>
-              <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">Printed PDFs</p>
+              <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">Printed PDFs</p>
             </div>
-            <div className="rounded-xl border border-sky-400/20 p-3 bg-sky-50/50 dark:bg-[#09182D]">
-              <p className="font-mono-num text-xl font-bold text-sky-700 dark:text-sky-300">
+            <div className="rounded-xl border border-sky-400/20 p-2 sm:p-3 bg-sky-50/50 dark:bg-[#09182D]">
+              <p className="font-mono-num text-lg sm:text-xl font-bold text-sky-700 dark:text-sky-300">
                 {offlineSurahCount}
               </p>
-              <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">Cached Surahs</p>
+              <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">Cached Surahs</p>
             </div>
-            <div className="rounded-xl border border-indigo-400/20 p-3 bg-indigo-50/50 dark:bg-[#09182D]">
-              <p className="font-mono-num text-xl font-bold text-indigo-700 dark:text-indigo-300">
+            <div className="rounded-xl border border-indigo-400/20 p-2 sm:p-3 bg-indigo-50/50 dark:bg-[#09182D]">
+              <p className="font-mono-num text-lg sm:text-xl font-bold text-indigo-700 dark:text-indigo-300">
                 {audioSurahCount} · {cachedAdhanCount}
               </p>
-              <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
-                Audio Surahs · Adhans
+              <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
+                Audio · Adhans
               </p>
             </div>
           </div>
@@ -1201,7 +1201,7 @@ export function SettingsModule() {
 
       {/* I. About & Support */}
       {visibleSections.has('about') && (
-        <SurfaceCard accent="sky" className="p-6 space-y-3">
+        <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-3">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-sky-400 to-teal-500 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
               <Info className="h-5 w-5" />
@@ -1248,9 +1248,9 @@ function ScaleOptionRow({
   onChange: (val: string) => void;
 }) {
   return (
-    <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white/60 dark:bg-[#09152B]">
+    <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 px-3 sm:px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-white/60 dark:bg-[#09152B]">
       <span className="text-xs font-semibold text-[#0C1E38] dark:text-[#E2EEFF]">{label}</span>
-      <div className="flex items-center gap-1 p-0.5 rounded-lg bg-sky-100/80 dark:bg-[#0D1E3A]">
+      <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-sky-100/80 dark:bg-[#0D1E3A]">
         {options.map((opt) => (
           <button
             key={opt}

@@ -27,11 +27,34 @@
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
     overflow-x: clip;
+    touch-action: pan-y;
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
     overflow-x: clip;
     max-width: 100%;
+    touch-action: pan-y;
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: contain;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+
+  .overflow-x-auto,
+  .overflow-auto,
+  [data-allow-pinch-zoom='true'],
+  .pdf-reader-stage {
+    touch-action: pan-x pan-y;
   }
 }
 

@@ -53,7 +53,7 @@ export function ArabicStyleSelector({ compact = false }: ArabicStyleSelectorProp
       <div
         role="radiogroup"
         aria-label="Arabic display script style"
-        className="inline-flex items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/45 dark:border-sky-400/20"
+        className="inline-flex flex-wrap max-w-full items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/45 dark:border-sky-400/20"
       >
         {options.map((opt) => {
           const selected = activeStyle === opt.id;
@@ -64,7 +64,7 @@ export function ArabicStyleSelector({ compact = false }: ArabicStyleSelectorProp
               role="radio"
               aria-checked={selected}
               onClick={() => void updatePreferences({ arabicStyle: opt.id })}
-              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold cursor-pointer transition-all whitespace-nowrap flex items-center gap-1.5 ${
+              className={`min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold leading-tight cursor-pointer transition-all flex items-center gap-1.5 ${
                 selected
                   ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
                   : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF]'

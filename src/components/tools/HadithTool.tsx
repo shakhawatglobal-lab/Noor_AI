@@ -177,7 +177,7 @@ export function HadithTool() {
       <div className="space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="relative md:col-span-2">
-            <Search className="h-4 w-4 text-[#5C7896] dark:text-[#86A4C4] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="h-4 w-4 text-[#5C7896] dark:text-[#86A4C4] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
@@ -187,14 +187,14 @@ export function HadithTool() {
               }}
               placeholder="Search العربية, English, বাংলা, narrator, collection, or Hadith #..."
               aria-label="Search Hadiths"
-              className="w-full min-h-[44px] rounded-xl border border-amber-200/80 dark:border-amber-400/20 bg-white dark:bg-[#0D1E3A] pl-10 pr-11 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+              className="w-full min-h-[44px] rounded-xl border border-amber-200/80 dark:border-amber-400/20 bg-white dark:bg-[#0D1E3A] ltr:pl-10 ltr:pr-11 rtl:pr-10 rtl:pl-11 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
                 aria-label="Clear Hadith search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5C7896] hover:text-[#0C1E38] dark:hover:text-white cursor-pointer"
+                className="absolute ltr:right-1.5 rtl:left-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5C7896] hover:text-[#0C1E38] dark:hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -325,7 +325,7 @@ export function HadithTool() {
             const favorited = isFavorited(favId);
 
             return (
-              <SurfaceCard key={h.id} accent="amber" className="p-5 sm:p-6 space-y-3.5">
+              <SurfaceCard key={h.id} accent="amber" className="p-4 sm:p-6 space-y-3.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-xs">

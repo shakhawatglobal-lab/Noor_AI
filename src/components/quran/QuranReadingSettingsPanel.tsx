@@ -223,7 +223,7 @@ export function QuranReadingSettingsPanel({
               Layout &amp; Theme
             </h3>
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF]">
                   Reading Density
@@ -232,7 +232,7 @@ export function QuranReadingSettingsPanel({
                   Spacing between Ayahs and translation layers
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#091326]">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#091326] shrink-0">
                 {(['comfortable', 'compact'] as QuranLayoutMode[]).map((mode) => (
                   <button
                     key={mode}
@@ -316,7 +316,7 @@ function SizeSelector({
   onChange: (val: string) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <span className="text-sm text-[#2C4766] dark:text-[#B9CEE6]">{label}</span>
       <div className="flex items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#091326]">
         {options.map((opt) => (

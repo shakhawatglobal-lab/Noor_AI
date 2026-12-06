@@ -377,7 +377,7 @@ export function AIAssistantModule() {
         subtitle={t.assistant.subtitle}
         icon={<Sparkles className="h-6 w-6 text-white" />}
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void handleStartNewConversation()}
@@ -486,7 +486,7 @@ export function AIAssistantModule() {
 
       {/* Language Selector & Share Toast */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20 self-start">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20 self-start max-w-full">
           {(
             [
               { id: 'auto', label: 'Auto Detect' },
@@ -499,7 +499,7 @@ export function AIAssistantModule() {
               key={lang.id}
               type="button"
               onClick={() => setAiLanguage(lang.id)}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+              className={`min-h-[36px] px-2.5 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                 aiLanguage === lang.id
                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
                   : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF]'
@@ -547,7 +547,7 @@ export function AIAssistantModule() {
           if (isUser) {
             return (
               <div key={safeId} className="flex justify-end">
-                <div className="max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-600 px-4 py-3 text-sm text-white shadow-lg shadow-blue-900/20">
+                <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-600 px-4 py-3 text-sm text-white shadow-lg shadow-blue-900/20 break-words">
                   <p className="whitespace-pre-wrap leading-relaxed">{safeContent}</p>
                 </div>
               </div>
@@ -562,8 +562,8 @@ export function AIAssistantModule() {
             : [];
 
           return (
-            <SurfaceCard key={safeId} accent="royal" className="p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
+            <SurfaceCard key={safeId} accent="royal" className="p-4 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
                 <span className="inline-flex items-center gap-2 font-semibold text-indigo-700 dark:text-sky-300">
                   <span className="h-6 w-6 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white inline-flex items-center justify-center shadow-sm">
                     <Sparkles className="h-3.5 w-3.5" />

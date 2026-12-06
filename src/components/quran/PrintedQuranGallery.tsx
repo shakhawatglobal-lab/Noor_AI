@@ -189,7 +189,7 @@ export function PrintedQuranGallery() {
 
       {/* Turquoise & Emerald Printed Quran Gallery Header Band */}
       <div className="rounded-[24px] overflow-hidden border border-sky-300/40 dark:border-sky-400/20 shadow-lg shadow-sky-900/10 bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-600 text-white">
-        <div className="px-5 py-5 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="px-4 py-4 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
               {lang === 'bn'
@@ -282,7 +282,7 @@ export function PrintedQuranGallery() {
       )}
 
       {/* Strictly Ordered Two-Column Quran Gallery */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
         {PRINTED_QURAN_EDITIONS.map((edition) => {
           const rec = records[edition.id];
           const isCompleted = rec?.status === 'completed';
@@ -312,7 +312,7 @@ export function PrintedQuranGallery() {
               className="noor-card noor-card-interactive flex flex-col overflow-hidden"
             >
               {/* Cover Visual */}
-              <div className="relative aspect-[3/4] bg-sky-50/75 dark:bg-[#09152B] border-b border-sky-100 dark:border-sky-400/15 flex items-center justify-center p-2.5 sm:p-3 overflow-hidden">
+              <div className="relative aspect-[3/4] bg-sky-50/75 dark:bg-[#09152B] border-b border-sky-100 dark:border-sky-400/15 flex items-center justify-center p-2 sm:p-3 overflow-hidden">
                 {coverSrc ? (
                   <img
                     src={coverSrc}
@@ -341,21 +341,21 @@ export function PrintedQuranGallery() {
                 )}
 
                 {/* Top Corner Status Badge */}
-                <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1 pointer-events-none">
-                  <span className="rounded-md bg-[#0C1E38]/75 backdrop-blur-sm px-2 py-0.5 text-[10px] font-semibold text-white truncate">
+                <div className="absolute top-1.5 left-1.5 right-1.5 sm:top-2 sm:left-2 sm:right-2 flex flex-wrap items-center justify-between gap-1 pointer-events-none">
+                  <span className="max-w-full rounded-md bg-[#0C1E38]/75 backdrop-blur-sm px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10px] font-semibold text-white truncate">
                     {edition.scriptStyle}
                   </span>
                   {isCompleted && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
-                      <CheckCircle2 className="h-3 w-3" />
-                      Offline Ready
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10px] font-bold text-white shadow-sm shrink-0">
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                      <span>Offline Ready</span>
                     </span>
                   )}
                 </div>
               </div>
 
               {/* Card Body */}
-              <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-3">
+              <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-2.5 sm:gap-3">
                 <div className="space-y-1.5">
                   <h3 className="text-xs sm:text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF] leading-snug">
                     {displayTitle}
@@ -426,9 +426,9 @@ export function PrintedQuranGallery() {
                         <button
                           type="button"
                           onClick={() => setActiveReaderEditionId(edition.id)}
-                          className="flex-1 min-h-[40px] px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                          className="flex-1 min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-[11px] sm:text-xs font-semibold leading-tight text-center inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                         >
-                          <BookOpen className="h-3.5 w-3.5" />
+                          <BookOpen className="h-3.5 w-3.5 shrink-0" />
                           <span>
                             {rec.lastPage > 1
                               ? `Read (p.${rec.lastPage})`
@@ -454,9 +454,9 @@ export function PrintedQuranGallery() {
                           <button
                             type="button"
                             onClick={() => pauseDownload(edition.id)}
-                            className="flex-1 min-h-[40px] px-3 rounded-xl border border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="flex-1 min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl border border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-200 text-[11px] sm:text-xs font-semibold leading-tight text-center inline-flex items-center justify-center gap-1.5 cursor-pointer"
                           >
-                            <Pause className="h-3.5 w-3.5" />
+                            <Pause className="h-3.5 w-3.5 shrink-0" />
                             <span>Pause</span>
                           </button>
                           <button
@@ -473,9 +473,9 @@ export function PrintedQuranGallery() {
                           <button
                             type="button"
                             onClick={() => void handleDownloadClick(edition)}
-                            className="flex-1 min-h-[40px] px-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="flex-1 min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-[11px] sm:text-xs font-semibold leading-tight text-center inline-flex items-center justify-center gap-1.5 cursor-pointer"
                           >
-                            <Play className="h-3.5 w-3.5" />
+                            <Play className="h-3.5 w-3.5 shrink-0" />
                             <span>Resume {pct > 0 ? `(${pct}%)` : ''}</span>
                           </button>
                           <button
@@ -491,12 +491,12 @@ export function PrintedQuranGallery() {
                         <button
                           type="button"
                           onClick={() => void handleDownloadClick(edition)}
-                          className="noor-btn-3d w-full min-h-[40px] px-3 rounded-xl text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="noor-btn-3d w-full min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl text-white text-[11px] sm:text-xs font-semibold leading-tight text-center inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           {!isOnline ? (
-                            <WifiOff className="h-3.5 w-3.5" />
+                            <WifiOff className="h-3.5 w-3.5 shrink-0" />
                           ) : (
-                            <Download className="h-3.5 w-3.5" />
+                            <Download className="h-3.5 w-3.5 shrink-0" />
                           )}
                           <span>
                             Download PDF
@@ -513,9 +513,9 @@ export function PrintedQuranGallery() {
                           type="button"
                           disabled={isImporting}
                           onClick={() => handleTriggerLocalImport(edition.id)}
-                          className="w-full min-h-[40px] px-3 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-sky-500/10 text-sky-800 dark:text-sky-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-sky-500/20 disabled:opacity-50 cursor-pointer"
+                          className="w-full min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-sky-500/10 text-sky-800 dark:text-sky-200 text-[11px] sm:text-xs font-semibold leading-tight text-center inline-flex items-center justify-center gap-1.5 hover:bg-sky-500/20 disabled:opacity-50 cursor-pointer"
                         >
-                          <FileUp className="h-3.5 w-3.5" />
+                          <FileUp className="h-3.5 w-3.5 shrink-0" />
                           <span>
                             {isImporting
                               ? 'Importing PDF...'

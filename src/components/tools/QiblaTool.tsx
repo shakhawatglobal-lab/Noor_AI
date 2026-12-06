@@ -212,10 +212,10 @@ export function QiblaTool() {
           <button
             type="button"
             onClick={() => openTool('prayer-times')}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
+            className="inline-flex max-w-full min-w-0 min-h-[42px] items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-2 text-xs font-semibold text-white text-left transition-colors cursor-pointer"
           >
-            <MapPin className="h-3.5 w-3.5" />
-            <span>{formatLocationLabel(preferences.location).displayFull}</span>
+            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{formatLocationLabel(preferences.location).displayFull}</span>
           </button>
         }
       />
@@ -236,7 +236,7 @@ export function QiblaTool() {
         {/* Orbital Compass Dial */}
         <SurfaceCard
           accent="turquoise"
-          className={`lg:col-span-7 p-6 sm:p-8 flex flex-col items-center relative overflow-hidden transition-all duration-300 ${
+          className={`lg:col-span-7 p-4 sm:p-8 flex flex-col items-center relative overflow-hidden transition-all duration-300 ${
             isFacingQibla
               ? 'border-emerald-400/80 dark:border-emerald-400/80 shadow-[0_0_45px_-12px_rgba(16,185,129,0.55)]'
               : ''
@@ -245,7 +245,7 @@ export function QiblaTool() {
           <div className="pointer-events-none absolute inset-0 islamic-lattice opacity-35" />
 
           {/* Status Beacon Header */}
-          <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 mb-5">
+          <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 mb-4 sm:mb-5">
             <span
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold tracking-wide transition-colors ${
                 isFacingQibla
@@ -263,7 +263,7 @@ export function QiblaTool() {
           </div>
 
           {/* 3D Orbital SVG Dial */}
-          <div className="relative z-10 w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center select-none">
+          <div className="relative z-10 w-full max-w-[264px] sm:max-w-[320px] aspect-square flex items-center justify-center select-none">
             <div
               className={`absolute inset-2 rounded-full transition-all duration-300 ${
                 isFacingQibla
@@ -422,14 +422,14 @@ export function QiblaTool() {
 
         {/* Precision Metrics + Sensor Control + Manual Fallback */}
         <div className="lg:col-span-5 space-y-4">
-          <SurfaceCard accent="turquoise" className="p-5 sm:p-6 space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
+          <SurfaceCard accent="turquoise" className="p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-cyan-300">
                   {t.qibla.bearingFromNorth}
                 </p>
                 <div className="mt-1 flex items-baseline gap-2.5">
-                  <span className="font-mono-num text-4xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                  <span className="font-mono-num text-3xl sm:text-4xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                     {qiblaBearing}°
                   </span>
                   <span className="text-sm font-semibold text-teal-700 dark:text-cyan-300">
@@ -438,7 +438,7 @@ export function QiblaTool() {
                 </div>
               </div>
 
-              <div className="text-right">
+              <div className="text-left sm:text-right">
                 <p className="text-xs text-[#496584] dark:text-[#98B4D4]">Makkah Distance</p>
                 <p className="font-mono-num text-lg font-semibold text-[#0C1E38] dark:text-[#F0F7FF] mt-0.5">
                   {distanceKm.toLocaleString()} km

@@ -704,11 +704,12 @@ export function PrintedQuranReader({
       {/* Main Scrollable Mushaf Canvas Stage */}
       <div
         ref={stageRef}
+        data-allow-pinch-zoom="true"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchEnd}
-        className="relative flex-1 min-h-0 overflow-auto px-safe flex justify-center items-start p-3 sm:p-6 select-none"
+        className="pdf-reader-stage relative flex-1 min-h-0 overflow-auto px-safe flex justify-center items-start p-3 sm:p-6 select-none"
       >
         {loadingDoc ? (
           <div className="my-auto text-center space-y-3 py-12">

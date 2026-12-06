@@ -421,7 +421,7 @@ export function TasbihTool() {
       {/* MAIN ORBITAL COUNTER STAGE */}
       {activeItem && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <SurfaceCard accent="violet" className="lg:col-span-8 p-6 sm:p-8 flex flex-col items-center relative overflow-hidden">
+          <SurfaceCard accent="violet" className="lg:col-span-8 p-4 sm:p-8 flex flex-col items-center relative overflow-hidden">
             <div className="pointer-events-none absolute inset-0 islamic-lattice opacity-35" />
 
             {/* Active Dhikr Text */}
@@ -453,7 +453,7 @@ export function TasbihTool() {
                 type="button"
                 onClick={handleTap}
                 aria-label={`${t.tasbih.tapToCount}: ${activeItem.count}`}
-                className={`relative w-64 h-64 sm:w-72 sm:h-72 rounded-full flex items-center justify-center select-none cursor-pointer transition-transform duration-150 ${
+                className={`relative w-full max-w-[248px] sm:max-w-[288px] aspect-square rounded-full flex items-center justify-center select-none cursor-pointer transition-transform duration-150 ${
                   pulseActive ? 'scale-[0.96]' : 'hover:scale-[1.015] active:scale-[0.96]'
                 }`}
               >
@@ -489,14 +489,14 @@ export function TasbihTool() {
                 </svg>
 
                 {/* Inner Tactile Sphere */}
-                <div className="w-52 h-52 sm:w-56 sm:h-56 rounded-full bg-gradient-to-br from-[#FFFFFF] via-[#F2F7FF] to-[#DFECFF] dark:from-[#12274F] dark:via-[#0A1834] dark:to-[#060F24] border border-violet-400/40 dark:border-sky-400/35 shadow-[0_18px_40px_-14px_rgba(99,102,241,0.45),inset_0_2px_6px_rgba(255,255,255,0.65)] dark:shadow-[0_22px_45px_-12px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(186,230,253,0.22)] flex flex-col items-center justify-center px-4">
-                  <span className="font-mono-num text-6xl sm:text-7xl font-bold tracking-tight text-[#0C1E38] dark:text-[#F0F7FF]">
+                <div className="w-[78%] h-[78%] rounded-full bg-gradient-to-br from-[#FFFFFF] via-[#F2F7FF] to-[#DFECFF] dark:from-[#12274F] dark:via-[#0A1834] dark:to-[#060F24] border border-violet-400/40 dark:border-sky-400/35 shadow-[0_18px_40px_-14px_rgba(99,102,241,0.45),inset_0_2px_6px_rgba(255,255,255,0.65)] dark:shadow-[0_22px_45px_-12px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(186,230,253,0.22)] flex flex-col items-center justify-center px-3">
+                  <span className="font-mono-num text-5xl sm:text-7xl font-bold tracking-tight text-[#0C1E38] dark:text-[#F0F7FF]">
                     {activeItem.count}
                   </span>
                   <span className="font-mono-num mt-1.5 text-sm font-semibold text-violet-700 dark:text-sky-300">
                     / {activeItem.target}
                   </span>
-                  <span className="mt-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#496584] dark:text-[#98B4D4]">
+                  <span className="mt-2 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-[#496584] dark:text-[#98B4D4]">
                     {cycleJustCompleted ? t.tasbih.cycleComplete : t.tasbih.tapToCount}
                   </span>
                 </div>
@@ -511,33 +511,33 @@ export function TasbihTool() {
             )}
 
             {/* Tactile Action Controls */}
-            <div className="relative z-10 w-full max-w-md grid grid-cols-3 gap-2.5">
+            <div className="relative z-10 w-full max-w-md grid grid-cols-3 gap-2 sm:gap-2.5">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={activeItem.count <= 0}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/75 dark:bg-[#09152B] px-3 py-2 text-xs sm:text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-violet-400 disabled:opacity-40 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/75 dark:bg-[#09152B] px-2 sm:px-3 py-2 text-xs sm:text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-violet-400 disabled:opacity-40 cursor-pointer min-w-0"
               >
-                <Undo2 className="h-4 w-4" />
-                <span>{t.tasbih.undo}</span>
+                <Undo2 className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t.tasbih.undo}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleReset}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/75 dark:bg-[#09152B] px-3 py-2 text-xs sm:text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-rose-400/60 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/75 dark:bg-[#09152B] px-2 sm:px-3 py-2 text-xs sm:text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-rose-400/60 cursor-pointer min-w-0"
               >
-                <RotateCcw className="h-4 w-4" />
-                <span>{t.tasbih.reset}</span>
+                <RotateCcw className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t.tasbih.reset}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleLogAndNewSession}
-                className="noor-btn-3d min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer"
+                className="noor-btn-3d min-h-[44px] inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl px-2 sm:px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer min-w-0"
               >
-                <Save className="h-4 w-4" />
-                <span>{saveConfirm ? '✓' : t.tasbih.saveSession}</span>
+                <Save className="h-4 w-4 shrink-0" />
+                <span className="truncate">{saveConfirm ? '✓' : t.tasbih.saveSession}</span>
               </button>
             </div>
           </SurfaceCard>

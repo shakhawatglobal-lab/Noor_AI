@@ -334,7 +334,7 @@ export function DuaTool() {
       {/* Search & Categories */}
       <div className="space-y-3">
         <div className="relative">
-          <Search className="h-4 w-4 text-[#5C7896] dark:text-[#86A4C4] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="h-4 w-4 text-[#5C7896] dark:text-[#86A4C4] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
@@ -344,14 +344,14 @@ export function DuaTool() {
             }}
             placeholder="Search Duas in العربية, English, বাংলা, transliteration, or source..."
             aria-label="Search Duas"
-            className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] pl-10 pr-11 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+            className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] ltr:pl-10 ltr:pr-11 rtl:pr-10 rtl:pl-11 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch('')}
               aria-label="Clear Dua search"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5C7896] hover:text-[#0C1E38] dark:hover:text-white cursor-pointer"
+              className="absolute ltr:right-1.5 rtl:left-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5C7896] hover:text-[#0C1E38] dark:hover:text-white cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -492,7 +492,7 @@ export function DuaTool() {
                   <SurfaceCard
                     key={dua.id}
                     accent="royal"
-                    className="p-5 sm:p-6 flex flex-col justify-between gap-4"
+                    className="p-4 sm:p-6 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-4">
                       <div className="flex items-start justify-between gap-3">

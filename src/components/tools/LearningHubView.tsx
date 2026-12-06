@@ -295,7 +295,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
           </div>
         </div>
 
-        <SurfaceCard accent="royal" className="p-6 sm:p-7 space-y-6">
+        <SurfaceCard accent="royal" className="p-4 sm:p-7 space-y-6">
           <div className="space-y-2 pb-5 border-b border-sky-200/70 dark:border-sky-400/15">
             <p className="text-xs font-semibold text-blue-700 dark:text-sky-300 flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>{categoryLoc.title}</span>
@@ -386,7 +386,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
 
           {/* Section Navigation Controls */}
           {localized.sections.length > 1 && (
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <button
                 type="button"
                 disabled={sectionIndex === 0}
@@ -547,7 +547,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
           </button>
 
           {/* Difficulty Filter */}
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-sky-100/75 dark:bg-[#09152B] border border-sky-200/70 dark:border-sky-400/15 min-h-[42px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-sky-100/75 dark:bg-[#09152B] border border-sky-200/70 dark:border-sky-400/15">
             {(
               [
                 { id: 'All', label: copy.allLevels },
@@ -560,7 +560,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                 key={lvl.id}
                 type="button"
                 onClick={() => setSelectedDifficulty(lvl.id)}
-                className={`px-2.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                   selectedDifficulty === lvl.id
                     ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
                     : 'text-[#496584] dark:text-[#98B4D4]'

@@ -283,7 +283,7 @@ export function ZakatTool() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Configuration & Asset/Liability Inputs */}
-        <SurfaceCard accent="emerald" className="lg:col-span-7 p-5 sm:p-6 space-y-6">
+        <SurfaceCard accent="emerald" className="lg:col-span-7 p-4 sm:p-6 space-y-6">
           {/* Currency, Nisab Standard & Weight Convention */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -311,7 +311,7 @@ export function ZakatTool() {
                 <button
                   type="button"
                   onClick={() => patch('nisabBasis', 'silver')}
-                  className={`rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                  className={`rounded-lg px-2 py-1.5 text-[11px] sm:text-xs leading-tight font-semibold cursor-pointer transition-all ${
                     inputs.nisabBasis === 'silver'
                       ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
                       : 'text-[#496584] dark:text-[#98B4D4]'
@@ -323,7 +323,7 @@ export function ZakatTool() {
                 <button
                   type="button"
                   onClick={() => patch('nisabBasis', 'gold')}
-                  className={`rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                  className={`rounded-lg px-2 py-1.5 text-[11px] sm:text-xs leading-tight font-semibold cursor-pointer transition-all ${
                     inputs.nisabBasis === 'gold'
                       ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
                       : 'text-[#496584] dark:text-[#98B4D4]'
@@ -570,9 +570,9 @@ export function ZakatTool() {
             </div>
           )}
 
-          <SurfaceCard className="p-6 bg-gradient-to-br from-emerald-500 via-teal-600 to-sky-700 text-white border-0 shadow-[0_18px_40px_-18px_rgba(16,185,129,0.5)] islamic-lattice space-y-4">
+          <SurfaceCard className="p-5 sm:p-6 bg-gradient-to-br from-emerald-500 via-teal-600 to-sky-700 text-white border-0 shadow-[0_18px_40px_-18px_rgba(16,185,129,0.5)] islamic-lattice space-y-4">
             <p className="text-xs text-emerald-100">{copy.estimatedZakat}</p>
-            <p className="font-mono-num text-4xl font-bold">{fmt(breakdown.zakatDue)}</p>
+            <p className="font-mono-num text-3xl sm:text-4xl font-bold break-words">{fmt(breakdown.zakatDue)}</p>
 
             <div className="flex items-start gap-2 text-xs text-emerald-50/95">
               {breakdown.isEligible ? (

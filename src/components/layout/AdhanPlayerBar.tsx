@@ -48,8 +48,8 @@ export function AdhanPlayerBar() {
       aria-label="Adhan playback controls"
       className="sticky sticky-below-nav z-30 px-safe border-b border-sky-300/30 dark:border-sky-400/20 bg-gradient-to-r from-sky-600 via-teal-600 to-indigo-600 dark:from-[#0C2E54] dark:via-[#0F4C5C] dark:to-[#1E2E68] text-white shadow-lg shadow-sky-900/15"
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+        <div className="w-full sm:w-auto min-w-0 flex-1">
           <div className="flex items-center gap-2 min-w-0">
             {status === 'loading' && (
               <Loader2 className="h-4 w-4 animate-spin text-sky-100 shrink-0" />
@@ -79,7 +79,7 @@ export function AdhanPlayerBar() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="w-full sm:w-auto flex flex-wrap items-center justify-end gap-2 shrink-0">
           {status === 'autoplay_blocked' && (
             <button
               type="button"

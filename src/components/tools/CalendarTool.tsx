@@ -466,7 +466,7 @@ export function CalendarTool() {
           {weekdays.map((wd) => (
             <div
               key={wd}
-              className="py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#496584] dark:text-[#98B4D4]"
+              className="py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-[#496584] dark:text-[#98B4D4]"
             >
               {wd}
             </div>
@@ -476,7 +476,7 @@ export function CalendarTool() {
         {/* Month Grid Cells */}
         <div className="grid grid-cols-7 gap-1 sm:gap-2">
           {Array.from({ length: monthGrid.leadingEmptyCells }).map((_, idx) => (
-            <div key={`empty-${idx}`} className="min-h-[60px] sm:min-h-[72px]" />
+            <div key={`empty-${idx}`} className="min-h-[56px] sm:min-h-[72px]" />
           ))}
 
           {monthGrid.days.map((cell) => {
@@ -492,7 +492,7 @@ export function CalendarTool() {
                 aria-label={`${cell.hijri.formatted} (${cell.gregorianDateKey})${
                   hasEvent ? ` — ${cell.events.map((e) => e.title).join(', ')}` : ''
                 }`}
-                className={`group relative flex flex-col justify-between rounded-xl border p-1.5 sm:p-2 min-h-[60px] sm:min-h-[72px] text-left transition-all cursor-pointer ${
+                className={`group relative flex flex-col justify-between rounded-xl border p-1 sm:p-2 min-h-[56px] sm:min-h-[72px] text-left transition-all cursor-pointer ${
                   isSelected
                     ? 'border-sky-500 bg-gradient-to-br from-sky-50 to-indigo-50 dark:border-sky-400 dark:from-sky-950/60 dark:to-indigo-950/50 shadow-sm'
                     : cell.isToday
@@ -518,7 +518,7 @@ export function CalendarTool() {
                 </div>
 
                 <div className="flex items-end justify-between gap-1 w-full mt-1">
-                  <span className="text-[10px] sm:text-[11px] font-mono-num text-[#5C7896] dark:text-[#86A4C4] leading-none truncate">
+                  <span className="text-[9px] sm:text-[11px] font-mono-num tracking-tight text-[#5C7896] dark:text-[#86A4C4] leading-none truncate">
                     {cell.gregorianMonthShort} {cell.gregorianDay}
                   </span>
                   {hasEvent && (
@@ -565,7 +565,7 @@ export function CalendarTool() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredEvents.map((ev) => (
             <SurfaceCard key={ev.id} accent="orange" className="p-5 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
                 <span className="font-semibold text-orange-700 dark:text-orange-300">
                   {ev.hijriLabel}
                 </span>

@@ -58,7 +58,7 @@ export function SectionHeader({
   icon?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
       <div className="flex items-center gap-3.5 min-w-0">
         {icon && (
           <div
@@ -78,7 +78,7 @@ export function SectionHeader({
           )}
         </div>
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 shrink-0">{action}</div>}
     </div>
   );
 }
@@ -127,14 +127,14 @@ export function FeatureHeroBanner({
         <circle cx="60" cy="60" r="30" stroke="currentColor" strokeWidth="1.5" />
       </svg>
 
-      <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+      <div className="relative z-10 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3.5 sm:gap-4">
+        <div className="flex items-start gap-3 sm:gap-3.5 min-w-0 sm:flex-1">
           {icon && (
-            <div className="h-12 w-12 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center shrink-0 shadow-inner">
+            <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center shrink-0 shadow-inner">
               {icon}
             </div>
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             {arabicTitle && (
               <p dir="rtl" className="font-arabic text-base sm:text-lg text-white/90 leading-tight mb-0.5">
                 {arabicTitle}
@@ -150,7 +150,11 @@ export function FeatureHeroBanner({
             )}
           </div>
         </div>
-        {action && <div className="shrink-0">{action}</div>}
+        {action && (
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 shrink-0 sm:max-w-[48%]">
+            {action}
+          </div>
+        )}
       </div>
 
       {children && <div className="relative z-10 mt-4">{children}</div>}

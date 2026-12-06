@@ -240,24 +240,24 @@ export default function MoonDetailView({
         {/* Scrollable Body */}
         <div className="overflow-y-auto p-4 sm:p-5 space-y-4">
           {/* Day Stepper */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => onChangeDateKey(shiftDateKey(dateKey, -1))}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] px-3.5 py-2 text-xs sm:text-sm font-medium hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
+              className="inline-flex min-h-[40px] sm:min-h-[42px] items-center gap-1 sm:gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-sm font-medium hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer shrink-0"
             >
               <ChevronLeft className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} />
               <span>{t.prevDay}</span>
             </button>
 
-            <span className="font-mono-num text-xs text-[#496584] dark:text-[#98B4D4]">
+            <span className="font-mono-num text-[11px] sm:text-xs text-[#496584] dark:text-[#98B4D4] truncate">
               {dateKey}
             </span>
 
             <button
               type="button"
               onClick={() => onChangeDateKey(shiftDateKey(dateKey, 1))}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] px-3.5 py-2 text-xs sm:text-sm font-medium hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
+              className="inline-flex min-h-[40px] sm:min-h-[42px] items-center gap-1 sm:gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-sm font-medium hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer shrink-0"
             >
               <span>{t.nextDay}</span>
               <ChevronRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} />

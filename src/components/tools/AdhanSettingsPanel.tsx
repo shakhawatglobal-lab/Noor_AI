@@ -267,7 +267,7 @@ export function AdhanSettingsPanel() {
 
   return (
     <div className="space-y-6" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <SurfaceCard accent="sky" className="p-5 sm:p-6 space-y-6">
+      <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
@@ -708,7 +708,7 @@ export function AdhanSettingsPanel() {
                           },
                         })
                       }
-                      className="min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#061022] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                      className="min-w-0 w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#061022] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                     >
                       <option value="default">
                         Use Default ({defaultTrack.title})
@@ -737,7 +737,7 @@ export function AdhanSettingsPanel() {
                           },
                         })
                       }
-                      className="min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#061022] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                      className="min-w-0 w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#061022] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                     >
                       <option value={0}>At prayer time</option>
                       <option value={5}>5 min before</option>

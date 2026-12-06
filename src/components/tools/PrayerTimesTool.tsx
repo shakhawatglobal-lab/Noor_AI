@@ -415,7 +415,7 @@ export function PrayerTimesTool() {
               <button
                 type="button"
                 onClick={() => void updatePreferences({ madhabAutoMode: true })}
-                className={`rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                className={`rounded-lg px-1.5 text-[11px] sm:text-xs font-semibold leading-tight cursor-pointer transition-all ${
                   madhabAuto
                     ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm'
                     : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF]'
@@ -430,7 +430,7 @@ export function PrayerTimesTool() {
                   onClick={() =>
                     void updatePreferences({ madhab: m, madhabAutoMode: false })
                   }
-                  className={`rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                  className={`rounded-lg px-1.5 text-[11px] sm:text-xs font-semibold leading-tight cursor-pointer transition-all ${
                     !madhabAuto && preferences.madhab === m
                       ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm'
                       : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF]'
@@ -622,13 +622,13 @@ export function PrayerTimesTool() {
           <SurfaceCard accent="sky" className="lg:col-span-8 overflow-hidden divide-y divide-sky-200/65 dark:divide-sky-400/15">
             {/* Separated Sunrise astronomical marker (not a prayer) */}
             {prayerTimes?.sunrise && (
-              <div className="px-5 py-3.5 bg-amber-50/55 dark:bg-amber-950/20 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+              <div className="px-3.5 sm:px-5 py-3.5 bg-amber-50/55 dark:bg-amber-950/20 flex items-center justify-between gap-2.5 sm:gap-3">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                   <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/25 flex items-center justify-center shrink-0">
                     <Sunrise className="h-4 w-4" />
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                         Sunrise (Shuruq)
                       </p>
@@ -656,16 +656,16 @@ export function PrayerTimesTool() {
               return (
                 <div
                   key={p.key}
-                  className={`px-5 py-4 flex items-center justify-between gap-3 transition-colors ${
+                  className={`px-3.5 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-2 sm:gap-3 transition-colors ${
                     p.isNext ? 'bg-sky-50/90 dark:bg-sky-950/35' : ''
                   }`}
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                     <button
                       type="button"
                       aria-label={`Mark ${p.name} completed for ${todayKey}`}
                       onClick={() => void togglePrayerLogged(todayKey, key)}
-                      className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
+                      className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border transition-all cursor-pointer shrink-0 ${
                         tracked
                           ? 'bg-gradient-to-br from-sky-500 to-teal-500 border-transparent text-white shadow-md shadow-sky-500/25'
                           : 'border-sky-300/70 dark:border-sky-400/25 bg-white dark:bg-[#09152B] hover:border-sky-500'
@@ -675,7 +675,7 @@ export function PrayerTimesTool() {
                     </button>
 
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                         <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                           {p.name}
                         </p>
@@ -688,14 +688,14 @@ export function PrayerTimesTool() {
                           </span>
                         )}
                       </div>
-                      <p className="font-bengali text-xs text-[#496584] dark:text-[#98B4D4]">
+                      <p className="font-bengali text-xs text-[#496584] dark:text-[#98B4D4] truncate">
                         {p.nameBengali}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="font-mono-num text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+                  <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+                    <span className="font-mono-num text-xs sm:text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                       {p.formattedTime}
                     </span>
 
@@ -703,7 +703,7 @@ export function PrayerTimesTool() {
                       type="button"
                       onClick={() => toggleNotif(key)}
                       aria-label={`Toggle ${p.name} browser alert`}
-                      className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-sky-100/70 dark:hover:bg-sky-900/35 text-[#496584] dark:text-[#98B4D4] cursor-pointer transition-colors"
+                      className="min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] rounded-xl flex items-center justify-center hover:bg-sky-100/70 dark:hover:bg-sky-900/35 text-[#496584] dark:text-[#98B4D4] cursor-pointer transition-colors"
                     >
                       {notifEnabled ? (
                         <Bell className="h-4 w-4 text-sky-600 dark:text-sky-300" />
@@ -723,7 +723,7 @@ export function PrayerTimesTool() {
       <AdhanSettingsPanel />
 
       {/* Salah Tracker Statistics & 7-Day History */}
-      <SurfaceCard accent="sky" className="p-5 sm:p-6 space-y-4">
+      <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-lg font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
@@ -734,7 +734,7 @@ export function PrayerTimesTool() {
             </p>
           </div>
 
-          <div className="flex items-center gap-4 text-xs">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs">
             <div>
               <span className="text-[#5C7896] dark:text-[#86A4C4]">Today </span>
               <span className="font-mono-num font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
@@ -760,13 +760,14 @@ export function PrayerTimesTool() {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-sky-200/70 dark:border-sky-400/15 text-[#5C7896] dark:text-[#86A4C4]">
-                <th className="py-2 pr-3 font-medium">Date</th>
+                <th className="py-2 pr-2 sm:pr-3 font-medium">Date</th>
                 {PRAYER_KEYS.map((k) => (
-                  <th key={k} className="py-2 px-1.5 text-center font-medium capitalize">
-                    {k}
+                  <th key={k} className="py-2 px-0.5 sm:px-1.5 text-center font-medium">
+                    <span className="sm:hidden">{k.slice(0, 1).toUpperCase()}</span>
+                    <span className="hidden sm:inline capitalize">{k}</span>
                   </th>
                 ))}
-                <th className="py-2 pl-2 text-right font-medium">Total</th>
+                <th className="py-2 pl-1.5 sm:pl-2 text-right font-medium">Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-sky-100/80 dark:divide-sky-400/10">
@@ -783,18 +784,25 @@ export function PrayerTimesTool() {
                 const isToday = dateKey === todayKey;
                 return (
                   <tr key={dateKey}>
-                    <td className="py-2 pr-3 whitespace-nowrap text-[#0C1E38] dark:text-[#F0F7FF] font-medium">
-                      {isToday ? `Today (${formatShortDateKey(dateKey)})` : formatShortDateKey(dateKey)}
+                    <td className="py-2 pr-2 sm:pr-3 whitespace-nowrap text-[#0C1E38] dark:text-[#F0F7FF] font-medium text-[11px] sm:text-xs">
+                      {isToday ? (
+                        <>
+                          <span className="sm:hidden">Today</span>
+                          <span className="hidden sm:inline">Today ({formatShortDateKey(dateKey)})</span>
+                        </>
+                      ) : (
+                        formatShortDateKey(dateKey)
+                      )}
                     </td>
                     {PRAYER_KEYS.map((k) => {
                       const checked = row[k];
                       return (
-                        <td key={k} className="py-1.5 px-1 text-center">
+                        <td key={k} className="py-1.5 px-0.5 sm:px-1 text-center">
                           <button
                             type="button"
                             aria-label={`${checked ? 'Unmark' : 'Mark'} ${k} on ${dateKey}`}
                             onClick={() => void togglePrayerLogged(dateKey, k)}
-                            className={`mx-auto h-8 w-8 rounded-lg border inline-flex items-center justify-center transition-all cursor-pointer ${
+                            className={`mx-auto h-7 w-7 sm:h-8 sm:w-8 rounded-lg border inline-flex items-center justify-center transition-all cursor-pointer ${
                               checked
                                 ? 'bg-gradient-to-br from-sky-500 to-emerald-500 border-transparent text-white shadow-sm'
                                 : 'border-sky-300/60 dark:border-sky-400/20 bg-white dark:bg-[#09152B] hover:bg-sky-50 dark:hover:bg-sky-950/40'
@@ -805,7 +813,7 @@ export function PrayerTimesTool() {
                         </td>
                       );
                     })}
-                    <td className="py-2 pl-2 text-right font-mono-num text-[#496584] dark:text-[#98B4D4]">
+                    <td className="py-2 pl-1.5 sm:pl-2 text-right font-mono-num text-[11px] sm:text-xs text-[#496584] dark:text-[#98B4D4]">
                       {count}/5
                     </td>
                   </tr>
