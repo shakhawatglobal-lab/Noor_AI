@@ -81,6 +81,15 @@ export function PrintedQuranReader({
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef<number>(1);
+  const pinchOccurredRef = useRef<boolean>(false);
+  const swipeStartRef = useRef<{
+    x: number;
+    y: number;
+    time: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>(null);
+  const swipeToastTimerRef = useRef<number | null>(null);
   const savedCoverOnceRef = useRef<boolean>(Boolean(record.customCoverDataUrl));
 
   const [numPages, setNumPages] = useState<number>(record.totalPages ?? 0);
@@ -93,6 +102,8 @@ export function PrintedQuranReader({
   const [showBookmarksMenu, setShowBookmarksMenu] = useState<boolean>(false);
   const [loadingDoc, setLoadingDoc] = useState<boolean>(true);
   const [renderingPage, setRenderingPage] = useState<boolean>(false);
+  const [swipeFeedback, setSwipeFeedback] = useState<string | null>(null);
+  const [dragOffsetX, setDragOffsetX] = useState<number>(0);
   const [docError, setDocError] = useState<string | null>(null);
   const [stageWidth, setStageWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? Math.min(window.innerWidth - 32, 920) : 820
@@ -173,15 +184,19 @@ export function PrintedQuranReader({
     };
   }, [edition.id, record.chunkSize, record.totalBytes]);
 
-  // Keep stageWidth responsive on resize / fullscreen toggle
+  // Keep stageWidth responsive on resize / orientationchange / fullscreen toggle
   useEffect(() => {
     const updateWidth = () => {
       if (stageRef.current) {
-        setStageWidth(Math.max(280, stageRef.current.clientWidth - 24));
+        setStageWidth(Math.max(260, stageRef.current.clientWidth - 24));
       }
+    };
+    const onOrientationChange = () => {
+      window.setTimeout(updateWidth, 120);
     };
     updateWidth();
     window.addEventListener('resize', updateWidth);
+    window.addEventListener('orientationchange', onOrientationChange);
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
       setTimeout(updateWidth, 80);
@@ -189,7 +204,11 @@ export function PrintedQuranReader({
     document.addEventListener('fullscreenchange', onFsChange);
     return () => {
       window.removeEventListener('resize', updateWidth);
+      window.removeEventListener('orientationchange', onOrientationChange);
       document.removeEventListener('fullscreenchange', onFsChange);
+      if (swipeToastTimerRef.current) {
+        window.clearTimeout(swipeToastTimerRef.current);
+      }
     };
   }, []);
 
@@ -356,31 +375,142 @@ export function PrintedQuranReader({
     setBookmarks(updated);
   };
 
+  const showBriefPageToast = useCallback(
+    (targetPage: number) => {
+      if (numPages <= 0) return;
+      setSwipeFeedback(`Page ${targetPage} / ${numPages}`);
+      if (swipeToastTimerRef.current) {
+        window.clearTimeout(swipeToastTimerRef.current);
+      }
+      swipeToastTimerRef.current = window.setTimeout(() => {
+        setSwipeFeedback(null);
+      }, 950);
+    },
+    [numPages]
+  );
+
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length === 2) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinchStartDistRef.current = Math.hypot(dx, dy);
-      pinchStartZoomRef.current = zoom;
+    if (e.touches.length >= 2) {
+      pinchOccurredRef.current = true;
+      swipeStartRef.current = null;
+      setDragOffsetX(0);
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchStartDistRef.current = Math.hypot(dx, dy);
+        pinchStartZoomRef.current = zoom;
+      }
+      return;
     }
+
+    if (e.touches.length !== 1 || loadingDoc || Boolean(docError) || numPages <= 0) {
+      return;
+    }
+
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, input, select, textarea, a, form, [role="button"]')) {
+      swipeStartRef.current = null;
+      return;
+    }
+
+    const selectedText = typeof window !== 'undefined' ? window.getSelection()?.toString()?.trim() : '';
+    if (selectedText) {
+      swipeStartRef.current = null;
+      return;
+    }
+
+    pinchOccurredRef.current = false;
+    swipeStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      time: Date.now(),
+      scrollLeft: stageRef.current?.scrollLeft ?? 0,
+      scrollTop: stageRef.current?.scrollTop ?? 0,
+    };
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length === 2 && pinchStartDistRef.current) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const dist = Math.hypot(dx, dy);
-      const ratio = dist / pinchStartDistRef.current;
-      const nextZoom = Math.max(
-        0.6,
-        Math.min(2.8, Number((pinchStartZoomRef.current * ratio).toFixed(2)))
-      );
-      setZoom(nextZoom);
+    if (e.touches.length >= 2) {
+      pinchOccurredRef.current = true;
+      swipeStartRef.current = null;
+      setDragOffsetX(0);
+      if (e.touches.length === 2 && pinchStartDistRef.current) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        const ratio = dist / pinchStartDistRef.current;
+        const nextZoom = Math.max(
+          0.6,
+          Math.min(2.8, Number((pinchStartZoomRef.current * ratio).toFixed(2)))
+        );
+        setZoom(nextZoom);
+      }
+      return;
+    }
+
+    const start = swipeStartRef.current;
+    if (!start || pinchOccurredRef.current || e.touches.length !== 1) return;
+
+    const stage = stageRef.current;
+    const dx = e.touches[0].clientX - start.x;
+    const dy = e.touches[0].clientY - start.y;
+    const horizScrolled = Math.abs((stage?.scrollLeft ?? 0) - start.scrollLeft) > 6;
+
+    // Show subtle horizontal slide feedback only for crisp single-finger horizontal swipes
+    if (
+      !horizScrolled &&
+      zoom <= 1.05 &&
+      Math.abs(dx) > 16 &&
+      Math.abs(dx) > Math.abs(dy) * 1.45
+    ) {
+      setDragOffsetX(Math.max(-44, Math.min(44, dx * 0.28)));
+    } else if (Math.abs(dy) > 20) {
+      setDragOffsetX(0);
     }
   };
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     pinchStartDistRef.current = null;
+    setDragOffsetX(0);
+
+    if (pinchOccurredRef.current) {
+      pinchOccurredRef.current = false;
+      swipeStartRef.current = null;
+      return;
+    }
+
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || e.changedTouches.length !== 1 || loadingDoc || Boolean(docError) || numPages <= 0) {
+      return;
+    }
+
+    const selectedText = typeof window !== 'undefined' ? window.getSelection()?.toString()?.trim() : '';
+    if (selectedText) return;
+
+    const stage = stageRef.current;
+    const horizScrolled = Math.abs((stage?.scrollLeft ?? 0) - start.scrollLeft) > 8;
+    const vertScrolled = Math.abs((stage?.scrollTop ?? 0) - start.scrollTop) > 36;
+    if (horizScrolled || vertScrolled) return;
+
+    const touch = e.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    const elapsed = Date.now() - start.time;
+
+    if (elapsed > 850) return;
+    if (Math.abs(dx) < 52) return;
+    if (Math.abs(dx) < Math.abs(dy) * 1.35) return;
+
+    if (dx < 0 && pageNumber < numPages) {
+      const next = pageNumber + 1;
+      goToPage(next);
+      showBriefPageToast(next);
+    } else if (dx > 0 && pageNumber > 1) {
+      const prev = pageNumber - 1;
+      goToPage(prev);
+      showBriefPageToast(prev);
+    }
   };
 
   const isCurrentBookmarked = bookmarks.includes(pageNumber);
@@ -389,28 +519,29 @@ export function PrintedQuranReader({
   return (
     <div
       ref={containerRef}
-      className={`fixed inset-0 z-50 flex flex-col ${
+      className={`fixed inset-0 z-50 h-[100dvh] flex flex-col overflow-hidden ${
         darkChrome
-          ? 'bg-[#060E12] text-[#E6F7F8]'
-          : 'bg-[#EEF4F2] text-[#071A1E]'
+          ? 'bg-[#071022] text-[#F0F7FF]'
+          : 'bg-[#F3F8FD] text-[#0C1E38]'
       }`}
     >
       {/* Top Reader Chrome Toolbar (Never alters PDF page typography/colors) */}
       <header
-        className={`px-3 sm:px-5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+        className={`pt-safe px-safe border-b shrink-0 ${
           darkChrome
-            ? 'bg-[#08151B] border-cyan-500/20'
-            : 'bg-white border-emerald-900/15'
+            ? 'bg-[#0B172F] border-sky-400/20'
+            : 'bg-white border-sky-200/80'
         }`}
       >
+        <div className="px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onClose}
             className={`min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer border ${
               darkChrome
-                ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-200 hover:bg-cyan-500/15'
-                : 'border-emerald-800/15 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                ? 'border-sky-400/25 bg-[#102246] text-sky-200 hover:bg-sky-500/15'
+                : 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
             }`}
           >
             <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
@@ -421,7 +552,7 @@ export function PrintedQuranReader({
             <h2 className="text-xs sm:text-sm font-semibold truncate">{displayTitle}</h2>
             <p
               className={`text-[11px] truncate ${
-                darkChrome ? 'text-cyan-200/70' : 'text-emerald-800/70'
+                darkChrome ? 'text-sky-200/75' : 'text-[#496584]'
               }`}
             >
               {edition.publisher} · {formatBytes(record.totalBytes)} Offline PDF
@@ -434,15 +565,15 @@ export function PrintedQuranReader({
           <div
             className={`inline-flex items-center rounded-xl border p-0.5 ${
               darkChrome
-                ? 'border-cyan-500/20 bg-[#040D11]'
-                : 'border-emerald-900/15 bg-emerald-50/70'
+                ? 'border-sky-400/20 bg-[#071022]'
+                : 'border-sky-200 bg-sky-50/70'
             }`}
           >
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.15).toFixed(2))))}
               aria-label="Zoom out"
-              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-emerald-500/15 cursor-pointer"
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-sky-500/15 cursor-pointer"
             >
               <ZoomOut className="h-4 w-4" />
             </button>
@@ -458,7 +589,7 @@ export function PrintedQuranReader({
               type="button"
               onClick={() => setZoom((z) => Math.min(2.8, Number((z + 0.15).toFixed(2))))}
               aria-label="Zoom in"
-              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-emerald-500/15 cursor-pointer"
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-sky-500/15 cursor-pointer"
             >
               <ZoomIn className="h-4 w-4" />
             </button>
@@ -471,10 +602,10 @@ export function PrintedQuranReader({
               title={isCurrentBookmarked ? 'Remove page bookmark' : 'Bookmark this page'}
               className={`min-h-[38px] px-2.5 rounded-xl border inline-flex items-center gap-1 text-xs font-medium cursor-pointer ${
                 isCurrentBookmarked
-                  ? 'border-emerald-500 bg-emerald-600 text-white'
+                  ? 'border-amber-500 bg-amber-500 text-white'
                   : darkChrome
-                    ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-100'
-                    : 'border-emerald-900/15 bg-white text-emerald-900'
+                    ? 'border-sky-400/25 bg-[#102246] text-sky-100'
+                    : 'border-sky-200 bg-white text-[#0C1E38]'
               }`}
             >
               {isCurrentBookmarked ? (
@@ -493,8 +624,8 @@ export function PrintedQuranReader({
                 onClick={() => setShowBookmarksMenu((v) => !v)}
                 className={`ml-1 min-h-[38px] px-2.5 rounded-xl border text-xs font-mono-num font-semibold cursor-pointer ${
                   darkChrome
-                    ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-200'
-                    : 'border-emerald-900/15 bg-white text-emerald-900'
+                    ? 'border-sky-400/25 bg-[#102246] text-sky-200'
+                    : 'border-sky-200 bg-white text-[#0C1E38]'
                 }`}
                 title="View bookmarked pages"
               >
@@ -506,8 +637,8 @@ export function PrintedQuranReader({
               <div
                 className={`absolute right-0 mt-2 w-52 rounded-2xl border p-2 shadow-2xl z-30 max-h-64 overflow-y-auto ${
                   darkChrome
-                    ? 'bg-[#081A22] border-cyan-500/30 text-cyan-50'
-                    : 'bg-white border-emerald-900/15 text-[#071A1E]'
+                    ? 'bg-[#0B172F] border-sky-400/30 text-sky-50'
+                    : 'bg-white border-sky-200 text-[#0C1E38]'
                 }`}
               >
                 <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider opacity-70">
@@ -524,8 +655,8 @@ export function PrintedQuranReader({
                       }}
                       className={`w-full text-left px-2.5 py-2 rounded-lg text-xs font-mono-num flex items-center justify-between cursor-pointer ${
                         bmPage === pageNumber
-                          ? 'bg-emerald-600 text-white'
-                          : 'hover:bg-emerald-500/15'
+                          ? 'bg-sky-600 text-white'
+                          : 'hover:bg-sky-500/15'
                       }`}
                     >
                       <span>Page {bmPage}</span>
@@ -543,8 +674,8 @@ export function PrintedQuranReader({
             title="Toggle reader toolbar light/dark frame (preserves original Quran page colors)"
             className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border cursor-pointer ${
               darkChrome
-                ? 'border-cyan-500/25 bg-[#0C2129] text-amber-300'
-                : 'border-emerald-900/15 bg-white text-emerald-900'
+                ? 'border-sky-400/25 bg-[#102246] text-amber-300'
+                : 'border-sky-200 bg-white text-sky-700'
             }`}
           >
             {darkChrome ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -556,8 +687,8 @@ export function PrintedQuranReader({
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
             className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border cursor-pointer ${
               darkChrome
-                ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-200'
-                : 'border-emerald-900/15 bg-white text-emerald-900'
+                ? 'border-sky-400/25 bg-[#102246] text-sky-200'
+                : 'border-sky-200 bg-white text-sky-700'
             }`}
           >
             {isFullscreen ? (
@@ -567,6 +698,7 @@ export function PrintedQuranReader({
             )}
           </button>
         </div>
+        </div>
       </header>
 
       {/* Main Scrollable Mushaf Canvas Stage */}
@@ -575,11 +707,12 @@ export function PrintedQuranReader({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className="flex-1 overflow-auto flex justify-center items-start p-3 sm:p-6 select-none"
+        onTouchCancel={handleTouchEnd}
+        className="relative flex-1 min-h-0 overflow-auto px-safe flex justify-center items-start p-3 sm:p-6 select-none"
       >
         {loadingDoc ? (
           <div className="my-auto text-center space-y-3 py-12">
-            <div className="h-10 w-10 mx-auto rounded-full border-2 border-emerald-500/25 border-t-emerald-500 animate-spin" />
+            <div className="h-10 w-10 mx-auto rounded-full border-2 border-sky-500/25 border-t-sky-500 animate-spin" />
             <p className="text-sm font-medium opacity-80">
               Opening offline Printed Quran ({formatBytes(record.totalBytes)})...
             </p>
@@ -590,111 +723,129 @@ export function PrintedQuranReader({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-4 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+              className="min-h-[40px] px-4 rounded-xl bg-sky-600 text-white text-xs font-semibold cursor-pointer"
             >
               Back to Printed Quran Library
             </button>
           </div>
         ) : (
-          <div className="relative inline-block">
+          <div
+            className="relative inline-block transition-transform duration-150 ease-out"
+            style={{
+              transform: dragOffsetX !== 0 ? `translateX(${dragOffsetX}px)` : undefined,
+            }}
+          >
             <canvas
               ref={canvasRef}
               className="pdf-reader-canvas block rounded-lg shadow-2xl border border-black/15"
             />
             {renderingPage && (
-              <div className="absolute top-3 right-3 rounded-lg bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white">
+              <div className="absolute top-3 right-3 rounded-lg bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white pointer-events-none">
                 Rendering page {pageNumber}...
               </div>
             )}
           </div>
         )}
+
+        {swipeFeedback && (
+          <div className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#09152B]/88 border border-sky-400/35 px-3.5 py-1.5 text-xs font-mono-num font-semibold text-white shadow-lg">
+            {swipeFeedback}
+          </div>
+        )}
       </div>
 
-      {/* Bottom Page Navigation Bar */}
+      {/* Bottom Page Navigation Bar (Always visible on mobile + desktop above safe-area bottom) */}
       <footer
-        className={`px-3 sm:px-6 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+        className={`pb-safe px-safe border-t shrink-0 ${
           darkChrome
-            ? 'bg-[#08151B] border-cyan-500/20'
-            : 'bg-white border-emerald-900/15'
+            ? 'bg-[#0B172F] border-sky-400/20'
+            : 'bg-white border-sky-200/80'
         }`}
       >
-        <div className="flex items-center gap-2">
+        <div className="px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2">
           <button
             type="button"
             disabled={pageNumber <= 1 || loadingDoc}
             onClick={() => goToPage(pageNumber - 1)}
-            className={`min-h-[40px] px-3.5 rounded-xl border inline-flex items-center gap-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer ${
+            aria-label="Previous page"
+            className={`min-h-[42px] px-3 sm:px-3.5 rounded-xl border inline-flex items-center gap-1 text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0 ${
               darkChrome
-                ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-100'
-                : 'border-emerald-900/15 bg-emerald-50 text-emerald-950'
+                ? 'border-sky-400/25 bg-[#102246] text-sky-100 active:bg-sky-500/25'
+                : 'border-sky-200 bg-sky-50 text-[#0C1E38] active:bg-sky-100'
             }`}
           >
-            <ChevronLeft className="h-4 w-4" />
-            <span>Prev Page</span>
+            <ChevronLeft className="h-4 w-4 shrink-0" />
+            <span>Prev</span>
+            <span className="hidden sm:inline">Page</span>
           </button>
 
-          <button
-            type="button"
-            disabled={numPages === 0 || pageNumber >= numPages || loadingDoc}
-            onClick={() => goToPage(pageNumber + 1)}
-            className={`min-h-[40px] px-3.5 rounded-xl border inline-flex items-center gap-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer ${
-              darkChrome
-                ? 'border-cyan-500/25 bg-[#0C2129] text-cyan-100'
-                : 'border-emerald-900/15 bg-emerald-50 text-emerald-950'
-            }`}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const parsed = Number(pageInput);
+              if (Number.isFinite(parsed) && parsed >= 1) {
+                goToPage(parsed);
+              }
+            }}
+            className="flex items-center justify-center gap-1.5 min-w-0"
           >
-            <span>Next Page</span>
-            <ChevronRight className="h-4 w-4" />
-          </button>
+            <span className="hidden sm:inline text-xs font-mono-num opacity-80">Page</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={Math.max(1, numPages)}
+              value={pageInput}
+              onChange={(e) => setPageInput(e.target.value)}
+              aria-label="Go to PDF page number"
+              className={`w-14 sm:w-20 min-h-[38px] rounded-xl border px-1.5 sm:px-2.5 text-center text-xs font-mono-num ${
+                darkChrome
+                  ? 'border-sky-400/30 bg-[#071022] text-white'
+                  : 'border-sky-200 bg-sky-50/60 text-[#0C1E38]'
+              }`}
+            />
+            <span className="text-xs font-mono-num opacity-80 whitespace-nowrap">
+              / {numPages || '--'}
+            </span>
+            <button
+              type="submit"
+              className="noor-btn-3d min-h-[38px] px-2.5 sm:px-3 rounded-xl text-white text-xs font-semibold cursor-pointer shrink-0"
+            >
+              Go
+            </button>
+          </form>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={numPages === 0 || pageNumber >= numPages || loadingDoc}
+              onClick={() => goToPage(pageNumber + 1)}
+              aria-label="Next page"
+              className={`min-h-[42px] px-3 sm:px-3.5 rounded-xl border inline-flex items-center gap-1 text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0 ${
+                darkChrome
+                  ? 'border-sky-400/25 bg-[#102246] text-sky-100 active:bg-sky-500/25'
+                  : 'border-sky-200 bg-sky-50 text-[#0C1E38] active:bg-sky-100'
+              }`}
+            >
+              <span>Next</span>
+              <span className="hidden sm:inline">Page</span>
+              <ChevronRight className="h-4 w-4 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setZoom(1);
+                goToPage(1);
+              }}
+              title="Jump to cover page & fit width"
+              className="hidden md:inline-flex min-h-[38px] px-3 rounded-xl border border-current/15 items-center gap-1.5 text-xs font-medium opacity-80 hover:opacity-100 cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Page 1</span>
+            </button>
+          </div>
         </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const parsed = Number(pageInput);
-            if (Number.isFinite(parsed) && parsed >= 1) {
-              goToPage(parsed);
-            }
-          }}
-          className="flex items-center gap-2"
-        >
-          <span className="text-xs font-mono-num opacity-80">Page</span>
-          <input
-            type="number"
-            min={1}
-            max={Math.max(1, numPages)}
-            value={pageInput}
-            onChange={(e) => setPageInput(e.target.value)}
-            aria-label="Go to PDF page number"
-            className={`w-20 min-h-[38px] rounded-xl border px-2.5 text-center text-xs font-mono-num ${
-              darkChrome
-                ? 'border-cyan-500/30 bg-[#040D11] text-white'
-                : 'border-emerald-900/20 bg-emerald-50/50 text-[#071A1E]'
-            }`}
-          />
-          <span className="text-xs font-mono-num opacity-80">
-            / {numPages || '--'}
-          </span>
-          <button
-            type="submit"
-            className="min-h-[38px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
-          >
-            Go
-          </button>
-        </form>
-
-        <button
-          type="button"
-          onClick={() => {
-            setZoom(1);
-            goToPage(1);
-          }}
-          title="Jump to cover page & fit width"
-          className="hidden md:inline-flex min-h-[38px] px-3 rounded-xl border border-current/15 items-center gap-1.5 text-xs font-medium opacity-80 hover:opacity-100 cursor-pointer"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span>Page 1</span>
-        </button>
       </footer>
     </div>
   );

@@ -78,15 +78,17 @@ export function NotificationSettingsSection() {
   };
 
   return (
-    <SurfaceCard className="p-6 space-y-5">
+    <SurfaceCard accent="amber" className="p-6 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Bell className="h-5 w-5 text-teal-700 dark:text-cyan-300" />
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/25 flex items-center justify-center shrink-0">
+            <Bell className="h-5 w-5" />
+          </div>
           <div>
-            <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+            <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
               Prayer, Azan &amp; Daily Dua Push Notifications
             </h3>
-            <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+            <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
               Background Web Push alerts for 5-minute prayer reminders, exact Salah times, and Daily Duas
             </p>
           </div>
@@ -96,7 +98,7 @@ export function NotificationSettingsSection() {
           type="button"
           onClick={() => void refreshPushStatus()}
           disabled={pushLoading}
-          className="min-h-[34px] px-3 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 text-xs font-semibold text-[#2E4F54] dark:text-[#9FC7CA] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          className="min-h-[36px] px-3 rounded-xl border border-sky-300/60 dark:border-sky-400/25 text-xs font-semibold text-[#35506E] dark:text-[#B4CCE6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${pushLoading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
@@ -104,20 +106,20 @@ export function NotificationSettingsSection() {
       </div>
 
       {/* Master Push Control + Status Bar */}
-      <div className="rounded-2xl border border-teal-500/20 dark:border-cyan-500/25 bg-teal-50/40 dark:bg-[#05141A] p-4 space-y-3">
+      <div className="rounded-2xl border border-sky-300/45 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <p className="text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 Background Push Notifications
               </p>
               <span
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
                   isBackgroundPushActive
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
                     : isMasterEnabled
-                      ? 'bg-cyan-500/15 text-teal-700 dark:text-cyan-300 border border-cyan-500/30'
-                      : 'bg-slate-500/10 text-[#436468] dark:text-[#8FB4B8] border border-teal-500/15'
+                      ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30'
+                      : 'bg-slate-500/10 text-[#496584] dark:text-[#98B4D4] border border-sky-300/40'
                 }`}
               >
                 {isBackgroundPushActive
@@ -127,7 +129,7 @@ export function NotificationSettingsSection() {
                     : 'Paused'}
               </span>
             </div>
-            <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+            <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
               Permission: <strong className="capitalize">{notificationPermission}</strong>
               {' · '}
               {pushStatus?.serverConfigured
@@ -144,7 +146,7 @@ export function NotificationSettingsSection() {
                 type="button"
                 onClick={() => void sendTestNotification()}
                 disabled={pushLoading}
-                className="min-h-[38px] px-3.5 rounded-xl border border-cyan-500/30 bg-cyan-500/12 text-xs font-semibold text-teal-800 dark:text-cyan-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="min-h-[38px] px-3.5 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-800 dark:text-sky-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>Test Notification</span>
@@ -162,8 +164,8 @@ export function NotificationSettingsSection() {
               }}
               className={`min-h-[38px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                 isMasterEnabled
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                  : 'bg-teal-600 hover:bg-teal-500 text-white'
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-sm'
+                  : 'noor-btn-3d text-white'
               }`}
             >
               {isMasterEnabled ? (
@@ -182,21 +184,21 @@ export function NotificationSettingsSection() {
         </div>
 
         {pushMessage && (
-          <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/10 px-3 py-2 text-xs text-teal-800 dark:text-cyan-200">
+          <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-200">
             {pushMessage}
           </div>
         )}
 
         {pushStatus?.lastError && (
-          <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
             Last delivery note: {pushStatus.lastError}
           </div>
         )}
       </div>
 
-      {/* Platform-specific honest guidance (iOS Home Screen / Android PWA) */}
+      {/* Platform-specific honest guidance */}
       {pushPlatform.readinessCode === 'ios_needs_home_screen' && (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-1.5 text-xs text-amber-900 dark:text-amber-200">
+        <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 space-y-1.5 text-xs text-amber-900 dark:text-amber-200">
           <p className="font-semibold flex items-center gap-1.5">
             <Smartphone className="h-4 w-4 shrink-0" />
             <span>iPhone &amp; iPad Setup Required for Background Push</span>
@@ -227,19 +229,19 @@ export function NotificationSettingsSection() {
       )}
 
       {pushPlatform.isAndroid && pushPlatform.readinessCode === 'ready' && (
-        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-[11px] text-emerald-800 dark:text-emerald-200">
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-[11px] text-emerald-800 dark:text-emerald-200">
           Android device detected: Web Push supports background Prayer &amp; Dua delivery in both Chrome and the installed Noor AI PWA even when closed.
         </div>
       )}
 
       {/* Prayer Timing Modes */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 px-4 py-3 flex items-center justify-between gap-3 bg-white/60 dark:bg-[#09152B]">
           <div>
-            <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+            <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               5 Min Before Prayer
             </p>
-            <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+            <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
               Early preparation reminder
             </p>
           </div>
@@ -254,22 +256,22 @@ export function NotificationSettingsSection() {
                 },
               })
             }
-            className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold cursor-pointer ${
+            className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
               preReminderOn
-                ? 'bg-emerald-600 text-white'
-                : 'border border-teal-500/25 text-[#436468] dark:text-[#8FB4B8]'
+                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                : 'border border-sky-300/60 dark:border-sky-400/25 text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             {preReminderOn ? 'On' : 'Off'}
           </button>
         </div>
 
-        <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 px-4 py-3 flex items-center justify-between gap-3 bg-white/60 dark:bg-[#09152B]">
           <div>
-            <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+            <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               Exact Prayer Time
             </p>
-            <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+            <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
               Alert at Salah start time
             </p>
           </div>
@@ -284,22 +286,22 @@ export function NotificationSettingsSection() {
                 },
               })
             }
-            className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold cursor-pointer ${
+            className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
               exactPrayerOn
-                ? 'bg-emerald-600 text-white'
-                : 'border border-teal-500/25 text-[#436468] dark:text-[#8FB4B8]'
+                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                : 'border border-sky-300/60 dark:border-sky-400/25 text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             {exactPrayerOn ? 'On' : 'Off'}
           </button>
         </div>
 
-        <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 px-4 py-3 flex items-center justify-between gap-3 bg-white/60 dark:bg-[#09152B]">
           <div>
-            <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+            <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               Islamic Events
             </p>
-            <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+            <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
               Ramadan, Eid, Ashura &amp; Arafah
             </p>
           </div>
@@ -314,10 +316,10 @@ export function NotificationSettingsSection() {
                 },
               })
             }
-            className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold cursor-pointer ${
+            className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
               notifs.islamicEvents
-                ? 'bg-emerald-600 text-white'
-                : 'border border-teal-500/25 text-[#436468] dark:text-[#8FB4B8]'
+                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                : 'border border-sky-300/60 dark:border-sky-400/25 text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             {notifs.islamicEvents ? 'On' : 'Off'}
@@ -327,7 +329,7 @@ export function NotificationSettingsSection() {
 
       {/* Individual 5 Prayers */}
       <div className="space-y-2">
-        <p className="text-xs font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+        <p className="text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
           Active Prayer Alerts ({preferences.calculationMethod} · {preferences.madhab})
         </p>
         <div className="flex flex-wrap gap-2">
@@ -349,10 +351,10 @@ export function NotificationSettingsSection() {
                     },
                   })
                 }
-                className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
                   enabled
-                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-800 dark:text-cyan-200'
-                    : 'border-teal-500/15 dark:border-cyan-500/20 text-[#436468] dark:text-[#8FB4B8]'
+                    ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                    : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
                 }`}
               >
                 {enabled && <Check className="h-3.5 w-3.5 text-emerald-500" />}
@@ -364,18 +366,18 @@ export function NotificationSettingsSection() {
       </div>
 
       {/* Daily Dua Reminders */}
-      <div className="space-y-3 pt-2 border-t border-teal-500/15 dark:border-cyan-500/15">
+      <div className="space-y-3 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-semibold text-[#071A1E] dark:text-[#E6F7F8] inline-flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-teal-600 dark:text-cyan-300" />
+            <p className="text-xs font-bold text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
               <span>Daily Dua Reminders</span>
             </p>
-            <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+            <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
               Tapping a Dua reminder opens its Morning, Evening, or Sleep Duas directly
             </p>
           </div>
-          <span className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+          <span className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
             {preferences.location.timezone || 'Local Time'}
           </span>
         </div>
@@ -387,18 +389,21 @@ export function NotificationSettingsSection() {
                 key: 'morning' as const,
                 label: 'Morning Dua',
                 icon: Sunrise,
+                iconTone: 'text-amber-500',
                 defaultTime: '07:00',
               },
               {
                 key: 'evening' as const,
                 label: 'Evening Dua',
                 icon: Sun,
+                iconTone: 'text-orange-500',
                 defaultTime: '17:00',
               },
               {
                 key: 'night' as const,
                 label: 'Night / Sleep Dua',
                 icon: Moon,
+                iconTone: 'text-violet-500',
                 defaultTime: '21:00',
               },
             ]
@@ -408,11 +413,11 @@ export function NotificationSettingsSection() {
             return (
               <div
                 key={item.key}
-                className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 p-3 space-y-2.5 bg-white/40 dark:bg-[#041016]"
+                className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 p-3 space-y-2.5 bg-white/60 dark:bg-[#09152B]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#071A1E] dark:text-[#E6F7F8] inline-flex items-center gap-1.5">
-                    <Icon className="h-3.5 w-3.5 text-teal-600 dark:text-cyan-300" />
+                  <span className="text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5">
+                    <Icon className={`h-3.5 w-3.5 ${item.iconTone}`} />
                     <span>{item.label}</span>
                   </span>
                   <button
@@ -421,15 +426,15 @@ export function NotificationSettingsSection() {
                     onClick={() => updateDuaSlot(item.key, { enabled: !slotCfg.enabled })}
                     className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
                       slotCfg.enabled
-                        ? 'bg-emerald-600 text-white'
-                        : 'border border-teal-500/20 text-[#436468] dark:text-[#8FB4B8]'
+                        ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white'
+                        : 'border border-sky-300/60 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
                     }`}
                   >
                     {slotCfg.enabled ? 'On' : 'Off'}
                   </button>
                 </div>
 
-                <label className="flex items-center justify-between gap-2 text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+                <label className="flex items-center justify-between gap-2 text-[11px] text-[#496584] dark:text-[#98B4D4]">
                   <span>Reminder time</span>
                   <input
                     type="time"
@@ -440,7 +445,7 @@ export function NotificationSettingsSection() {
                         updateDuaSlot(item.key, { time: e.target.value });
                       }
                     }}
-                    className="rounded-lg border border-teal-500/25 dark:border-cyan-500/25 bg-white dark:bg-[#071820] px-2 py-1 text-xs font-mono-num text-[#071A1E] dark:text-[#E6F7F8] disabled:opacity-50"
+                    className="rounded-lg border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] px-2 py-1 text-xs font-mono-num text-[#0C1E38] dark:text-[#F0F7FF] disabled:opacity-50"
                   />
                 </label>
               </div>
@@ -451,21 +456,21 @@ export function NotificationSettingsSection() {
 
       {/* Upcoming Scheduled Events Preview */}
       {isBackgroundPushActive && pushStatus && pushStatus.upcomingEvents.length > 0 && (
-        <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 p-3.5 space-y-2 bg-teal-50/30 dark:bg-[#041117]">
-          <p className="text-[11px] font-semibold text-[#071A1E] dark:text-[#E6F7F8] inline-flex items-center gap-1.5">
-            <Clock className="h-3.5 w-3.5 text-cyan-500" />
+        <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 p-3.5 space-y-2 bg-sky-50/50 dark:bg-[#09152B]">
+          <p className="text-[11px] font-semibold text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 text-sky-500" />
             <span>Next Scheduled Push Alerts ({preferences.location.city})</span>
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {pushStatus.upcomingEvents.slice(0, 4).map((ev) => (
               <div
                 key={ev.dedupeKey}
-                className="flex items-center justify-between gap-2 rounded-lg border border-teal-500/10 dark:border-cyan-500/15 px-2.5 py-1.5 text-[11px]"
+                className="flex items-center justify-between gap-2 rounded-lg border border-sky-300/35 dark:border-sky-400/15 px-2.5 py-1.5 text-[11px] bg-white/70 dark:bg-[#0D1E3A]"
               >
-                <span className="truncate font-medium text-[#071A1E] dark:text-[#E6F7F8]">
+                <span className="truncate font-medium text-[#0C1E38] dark:text-[#F0F7FF]">
                   {ev.title}
                 </span>
-                <span className="shrink-0 font-mono-num text-teal-700 dark:text-cyan-300 font-semibold">
+                <span className="shrink-0 font-mono-num text-sky-700 dark:text-sky-300 font-semibold">
                   {ev.formattedTime}
                 </span>
               </div>

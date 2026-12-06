@@ -38,7 +38,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
       role="dialog"
       aria-label={`${t.appName} Welcome`}
       onClick={handleDismiss}
-      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden px-5 py-7 sm:py-10 noor-canvas transition-opacity duration-500 cursor-pointer ${
+      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden pt-[max(1.75rem,env(safe-area-inset-top,0px))] pb-[max(1.75rem,env(safe-area-inset-bottom,0px))] pl-[max(1.25rem,env(safe-area-inset-left,0px))] pr-[max(1.25rem,env(safe-area-inset-right,0px))] sm:py-10 noor-canvas transition-opacity duration-500 cursor-pointer ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -48,8 +48,8 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
       {/* Top Zone: App Logo + App Name */}
       <header className="relative z-10 flex flex-col items-center text-center pt-2 sm:pt-4">
         <div className="relative flex items-center justify-center">
-          <div className="absolute -inset-3 rounded-3xl bg-gradient-to-tr from-emerald-500/30 via-cyan-400/25 to-teal-500/30 blur-xl animate-noor-aura" />
-          <div className="relative flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-2xl border border-cyan-400/35 bg-white/90 dark:bg-[#061820]/90 shadow-[0_0_32px_-6px_rgba(34,211,238,0.55)]">
+          <div className="absolute -inset-3 rounded-3xl bg-gradient-to-tr from-sky-400/35 via-emerald-400/25 to-violet-500/30 blur-xl animate-noor-aura" />
+          <div className="relative flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-2xl border border-sky-300/60 dark:border-sky-400/35 bg-gradient-to-br from-sky-500 via-teal-500 to-indigo-600 shadow-[0_12px_32px_-8px_rgba(2,132,199,0.55)]">
             <img
               src={resolvePublicAsset('icon.svg')}
               alt={t.appName}
@@ -58,12 +58,12 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           </div>
         </div>
 
-        <h1 className="mt-4 font-display text-3xl sm:text-4xl font-bold tracking-tight bg-gradient-to-r from-teal-700 via-emerald-600 to-cyan-600 dark:from-cyan-200 dark:via-emerald-300 dark:to-cyan-300 bg-clip-text text-transparent">
+        <h1 className="mt-4 font-display text-3xl sm:text-4xl font-bold tracking-tight bg-gradient-to-r from-sky-600 via-teal-600 to-indigo-600 dark:from-sky-300 dark:via-emerald-300 dark:to-amber-200 bg-clip-text text-transparent">
           {t.appName}
         </h1>
         <p
           dir="rtl"
-          className="mt-1 font-arabic text-xl sm:text-2xl text-teal-800/85 dark:text-cyan-300/90"
+          className="mt-1 font-arabic text-xl sm:text-2xl text-sky-800/85 dark:text-sky-200/90"
         >
           نور AI · بِسْمِ ٱللَّهِ
         </p>
@@ -96,7 +96,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
               <radialGradient id="splashGlowCore" cx="50%" cy="48%" r="50%">
                 <stop offset="0%" stopColor="#22D3EE" stopOpacity="0.28" />
                 <stop offset="65%" stopColor="#10B981" stopOpacity="0.09" />
-                <stop offset="100%" stopColor="#040B0E" stopOpacity="0" />
+                <stop offset="100%" stopColor="#071022" stopOpacity="0" />
               </radialGradient>
             </defs>
 
@@ -215,20 +215,20 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
 
       {/* Bottom Zone: Animated Progress Bar + App Owner Credit */}
       <footer className="relative z-10 flex flex-col items-center text-center gap-3 pb-2">
-        <div className="w-44 sm:w-56 h-1.5 rounded-full bg-teal-950/15 dark:bg-cyan-500/15 overflow-hidden">
-          <div className="h-full w-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 animate-noor-progress shadow-[0_0_10px_rgba(34,211,238,0.8)]" />
+        <div className="w-44 sm:w-56 h-1.5 rounded-full bg-sky-950/15 dark:bg-sky-500/15 overflow-hidden">
+          <div className="h-full w-full rounded-full bg-gradient-to-r from-sky-500 via-teal-400 to-indigo-500 animate-noor-progress shadow-[0_0_12px_rgba(56,189,248,0.8)]" />
         </div>
 
         <div className="space-y-0.5">
-          <p className="text-[11px] uppercase tracking-[0.2em] text-[#436468] dark:text-[#8FB4B8]">
+          <p className="text-[11px] uppercase tracking-[0.2em] text-slate-600 dark:text-sky-200/75">
             Created &amp; Owned by
           </p>
-          <p className="text-sm sm:text-base font-semibold tracking-wide text-teal-800 dark:text-cyan-300">
+          <p className="text-sm sm:text-base font-semibold tracking-wide text-sky-700 dark:text-sky-300">
             Powered- Shakhawat Hossain
           </p>
         </div>
 
-        <span className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]/80">
+        <span className="text-[11px] text-slate-500 dark:text-sky-200/60">
           Tap anywhere to continue
         </span>
       </footer>

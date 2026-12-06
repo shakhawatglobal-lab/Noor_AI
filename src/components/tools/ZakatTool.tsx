@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Info, RotateCcw, ShieldCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  Calculator,
+  CheckCircle2,
+  Info,
+  RotateCcw,
+  ShieldCheck,
+} from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import type { AppLanguage } from '../../types/noor';
 import {
@@ -15,7 +22,7 @@ import {
   type WeightUnit,
   type ZakatInputs,
 } from '../../utils/zakatCalculator';
-import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 const ZAKAT_LOCAL_DRAFT_KEY = 'noor_zakat_local_draft_v1';
 
@@ -256,14 +263,17 @@ export function ZakatTool() {
 
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-6">
-      <SectionHeader
+      <FeatureHeroBanner
+        accent="emerald"
+        arabicTitle="الزكاة والصدقات"
         title={copy.title}
         subtitle={copy.subtitle}
+        icon={<Calculator className="h-6 w-6 text-white" />}
         action={
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] px-3.5 py-2 text-xs font-medium text-[#0D261E] dark:text-[#ECF3EF] hover:border-[#0D4A38] cursor-pointer whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>{copy.resetBtn}</span>
@@ -273,17 +283,17 @@ export function ZakatTool() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Configuration & Asset/Liability Inputs */}
-        <SurfaceCard className="lg:col-span-7 p-5 sm:p-6 space-y-6">
+        <SurfaceCard accent="emerald" className="lg:col-span-7 p-5 sm:p-6 space-y-6">
           {/* Currency, Nisab Standard & Weight Convention */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+              <label className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5">
                 {copy.currencyLabel}
               </label>
               <select
                 value={inputs.currency}
                 onChange={(e) => patch('currency', e.target.value as CurrencyCode)}
-                className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm"
+                className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
               >
                 {SUPPORTED_CURRENCIES.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -294,17 +304,17 @@ export function ZakatTool() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+              <label className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5">
                 {copy.nisabBasisLabel}
               </label>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820] min-h-[44px]">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-sky-100/75 dark:bg-[#09152B] border border-sky-200/70 dark:border-sky-400/15 min-h-[44px]">
                 <button
                   type="button"
                   onClick={() => patch('nisabBasis', 'silver')}
-                  className={`rounded-lg text-xs font-medium cursor-pointer ${
+                  className={`rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                     inputs.nisabBasis === 'silver'
-                      ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
-                      : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                      ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
+                      : 'text-[#496584] dark:text-[#98B4D4]'
                   }`}
                 >
                   {copy.silverNisab} (
@@ -313,10 +323,10 @@ export function ZakatTool() {
                 <button
                   type="button"
                   onClick={() => patch('nisabBasis', 'gold')}
-                  className={`rounded-lg text-xs font-medium cursor-pointer ${
+                  className={`rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                     inputs.nisabBasis === 'gold'
-                      ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
-                      : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                      ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
+                      : 'text-[#496584] dark:text-[#98B4D4]'
                   }`}
                 >
                   {copy.goldNisab} (
@@ -326,7 +336,7 @@ export function ZakatTool() {
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+              <label className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5">
                 {copy.weightStdLabel}
               </label>
               <select
@@ -334,7 +344,7 @@ export function ZakatTool() {
                 onChange={(e) =>
                   patch('nisabWeightStandard', e.target.value as NisabWeightStandard)
                 }
-                className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm"
+                className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
               >
                 {Object.entries(NISAB_WEIGHTS_GRAMS).map(([key, meta]) => (
                   <option key={key} value={key}>
@@ -345,17 +355,17 @@ export function ZakatTool() {
             </div>
           </div>
 
-          {/* Bullion Rates (Explicit Manual Entry) */}
-          <div className="pt-4 border-t border-[#E4E8E3] dark:border-[#1D352B] space-y-3">
-            <h3 className="text-xs font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+          {/* Bullion Rates */}
+          <div className="pt-4 border-t border-sky-200/70 dark:border-sky-400/15 space-y-3">
+            <h3 className="text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               {copy.pricesHeading}
             </h3>
-            <p className="text-xs leading-relaxed text-[#4F635B] dark:text-[#9CB3A8]">
+            <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
               {copy.manualPriceNotice}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8]">
+                <label className="block text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
                   {copy.goldPriceLabel} ({currentCurrency.symbol}/{inputs.goldPriceUnit})
                 </label>
                 <div className="flex gap-2">
@@ -368,7 +378,7 @@ export function ZakatTool() {
                     value={inputs.goldPriceUnit}
                     onChange={(e) => patch('goldPriceUnit', e.target.value as WeightUnit)}
                     aria-label="Gold price unit"
-                    className="min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-2.5 text-xs"
+                    className="min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                   >
                     <option value="gram">gram</option>
                     <option value="tola">tola</option>
@@ -379,7 +389,7 @@ export function ZakatTool() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8]">
+                <label className="block text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
                   {copy.silverPriceLabel} ({currentCurrency.symbol}/{inputs.silverPriceUnit})
                 </label>
                 <div className="flex gap-2">
@@ -392,7 +402,7 @@ export function ZakatTool() {
                     value={inputs.silverPriceUnit}
                     onChange={(e) => patch('silverPriceUnit', e.target.value as WeightUnit)}
                     aria-label="Silver price unit"
-                    className="min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-2.5 text-xs"
+                    className="min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                   >
                     <option value="gram">gram</option>
                     <option value="tola">tola</option>
@@ -405,8 +415,8 @@ export function ZakatTool() {
           </div>
 
           {/* Assets */}
-          <div className="pt-4 border-t border-[#E4E8E3] dark:border-[#1D352B] space-y-4">
-            <h3 className="text-xs font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+          <div className="pt-4 border-t border-sky-200/70 dark:border-sky-400/15 space-y-4">
+            <h3 className="text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               {copy.assetsHeading}
             </h3>
 
@@ -433,13 +443,13 @@ export function ZakatTool() {
                 />
               </div>
               <div className="sm:col-span-3">
-                <label className="block text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8] mb-1">
+                <label className="block text-xs font-medium text-[#496584] dark:text-[#98B4D4] mb-1">
                   Unit
                 </label>
                 <select
                   value={inputs.goldWeightUnit}
                   onChange={(e) => patch('goldWeightUnit', e.target.value as WeightUnit)}
-                  className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-2.5 text-xs"
+                  className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                 >
                   <option value="gram">Gram (g)</option>
                   <option value="tola">Tola</option>
@@ -448,13 +458,13 @@ export function ZakatTool() {
                 </select>
               </div>
               <div className="sm:col-span-4">
-                <label className="block text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8] mb-1">
+                <label className="block text-xs font-medium text-[#496584] dark:text-[#98B4D4] mb-1">
                   Purity
                 </label>
                 <select
                   value={inputs.goldPurity}
                   onChange={(e) => patch('goldPurity', e.target.value as GoldPurity)}
-                  className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-2.5 text-xs"
+                  className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                 >
                   <option value="24K">24K (100% pure)</option>
                   <option value="22K">22K (91.7%)</option>
@@ -474,13 +484,13 @@ export function ZakatTool() {
                 />
               </div>
               <div className="sm:col-span-3">
-                <label className="block text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8] mb-1">
+                <label className="block text-xs font-medium text-[#496584] dark:text-[#98B4D4] mb-1">
                   Unit
                 </label>
                 <select
                   value={inputs.silverWeightUnit}
                   onChange={(e) => patch('silverWeightUnit', e.target.value as WeightUnit)}
-                  className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-2.5 text-xs"
+                  className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                 >
                   <option value="gram">Gram (g)</option>
                   <option value="tola">Tola</option>
@@ -489,13 +499,13 @@ export function ZakatTool() {
                 </select>
               </div>
               <div className="sm:col-span-4">
-                <label className="block text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8] mb-1">
+                <label className="block text-xs font-medium text-[#496584] dark:text-[#98B4D4] mb-1">
                   Purity
                 </label>
                 <select
                   value={inputs.silverPurity}
                   onChange={(e) => patch('silverPurity', e.target.value as SilverPurity)}
-                  className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-2.5 text-xs"
+                  className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                 >
                   <option value="999">999 Fine (100%)</option>
                   <option value="925">925 Sterling (92.5%)</option>
@@ -529,8 +539,8 @@ export function ZakatTool() {
           </div>
 
           {/* Deductions */}
-          <div className="pt-4 border-t border-[#E4E8E3] dark:border-[#1D352B] space-y-3">
-            <h3 className="text-xs font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+          <div className="pt-4 border-t border-sky-200/70 dark:border-sky-400/15 space-y-3">
+            <h3 className="text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               {copy.deductionsHeading}
             </h3>
             <LabeledNumberField
@@ -538,7 +548,7 @@ export function ZakatTool() {
               value={inputs.shortTermDebtsDue}
               onChange={(v) => patch('shortTermDebtsDue', v)}
             />
-            <p className="text-xs leading-relaxed text-[#4F635B] dark:text-[#9CB3A8]">
+            <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
               {copy.deductionsNote}
             </p>
           </div>
@@ -549,7 +559,7 @@ export function ZakatTool() {
           {breakdown.validationWarnings.length > 0 && (
             <div
               role="alert"
-              className="rounded-2xl border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-1.5 text-xs text-amber-900 dark:text-amber-200"
+              className="rounded-2xl border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-1.5 text-xs text-amber-900 dark:text-amber-200"
             >
               {breakdown.validationWarnings.map((w, idx) => (
                 <div key={idx} className="flex items-start gap-2">
@@ -560,15 +570,15 @@ export function ZakatTool() {
             </div>
           )}
 
-          <SurfaceCard className="p-6 bg-gradient-to-br from-[#0D4A38] to-[#072B20] text-white border-0 space-y-4">
-            <p className="text-xs text-emerald-200">{copy.estimatedZakat}</p>
+          <SurfaceCard className="p-6 bg-gradient-to-br from-emerald-500 via-teal-600 to-sky-700 text-white border-0 shadow-[0_18px_40px_-18px_rgba(16,185,129,0.5)] islamic-lattice space-y-4">
+            <p className="text-xs text-emerald-100">{copy.estimatedZakat}</p>
             <p className="font-mono-num text-4xl font-bold">{fmt(breakdown.zakatDue)}</p>
 
-            <div className="flex items-start gap-2 text-xs text-emerald-100/95">
+            <div className="flex items-start gap-2 text-xs text-emerald-50/95">
               {breakdown.isEligible ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-200 shrink-0 mt-0.5" />
               ) : (
-                <Info className="h-4 w-4 text-emerald-200 shrink-0 mt-0.5" />
+                <Info className="h-4 w-4 text-sky-100 shrink-0 mt-0.5" />
               )}
               <span>
                 {!breakdown.nisabCalculable
@@ -579,27 +589,27 @@ export function ZakatTool() {
               </span>
             </div>
 
-            <div className="pt-4 border-t border-white/15 space-y-2 text-xs">
+            <div className="pt-4 border-t border-white/20 space-y-2 text-xs">
               <div className="flex justify-between gap-2">
-                <span className="text-emerald-200/85">{copy.grossAssets}</span>
+                <span className="text-emerald-100/85">{copy.grossAssets}</span>
                 <span className="font-mono-num font-semibold">
                   {fmt(breakdown.totalGrossAssets)}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-emerald-200/85">{copy.deductions}</span>
+                <span className="text-emerald-100/85">{copy.deductions}</span>
                 <span className="font-mono-num font-semibold">
                   - {fmt(breakdown.shortTermDebtsDue)}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-emerald-200/85">{copy.netWealth}</span>
+                <span className="text-emerald-100/85">{copy.netWealth}</span>
                 <span className="font-mono-num font-semibold">
                   {fmt(breakdown.netZakatableWealth)}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-emerald-200/85">
+                <span className="text-emerald-100/85">
                   {copy.nisabThreshold} ({breakdown.nisabBasis === 'silver' ? 'Silver' : 'Gold'}{' '}
                   {breakdown.nisabWeightGrams}g)
                 </span>
@@ -608,18 +618,18 @@ export function ZakatTool() {
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-emerald-200/85">{copy.rateApplied}</span>
+                <span className="text-emerald-100/85">{copy.rateApplied}</span>
                 <span className="font-mono-num font-semibold">2.5%</span>
               </div>
             </div>
           </SurfaceCard>
 
           {/* Transparent Asset Breakdown */}
-          <SurfaceCard className="p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+          <SurfaceCard accent="emerald" className="p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               {copy.breakdownHeading}
             </h3>
-            <div className="space-y-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+            <div className="space-y-2 text-xs text-[#496584] dark:text-[#98B4D4]">
               <BreakdownRow label={copy.personalCash} value={fmt(breakdown.assetBreakdown.personalCash)} />
               <BreakdownRow label={copy.bankSavings} value={fmt(breakdown.assetBreakdown.bankSavings)} />
               <BreakdownRow
@@ -650,9 +660,9 @@ export function ZakatTool() {
           </SurfaceCard>
 
           {/* Scholarly Disclaimers */}
-          <SurfaceCard className="p-5 space-y-2.5 text-xs leading-relaxed text-[#4F635B] dark:text-[#9CB3A8]">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-              <Info className="h-4 w-4 text-[#0D4A38] dark:text-emerald-400 shrink-0" />
+          <SurfaceCard accent="amber" className="p-5 space-y-2.5 text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+              <Info className="h-4 w-4 text-amber-600 dark:text-amber-300 shrink-0" />
               <span>{copy.guidanceHeading}</span>
             </div>
             <p>
@@ -664,18 +674,18 @@ export function ZakatTool() {
           </SurfaceCard>
 
           {/* Financial Privacy */}
-          <SurfaceCard className="p-5 space-y-3 text-xs leading-relaxed text-[#4F635B] dark:text-[#9CB3A8]">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-              <ShieldCheck className="h-4 w-4 text-[#0D4A38] dark:text-emerald-400 shrink-0" />
+          <SurfaceCard accent="emerald" className="p-5 space-y-3 text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>{copy.privacyHeading}</span>
             </div>
             <p>{copy.privacyBody}</p>
-            <label className="flex items-center gap-2.5 cursor-pointer text-[#0D261E] dark:text-[#ECF3EF]">
+            <label className="flex items-center gap-2.5 cursor-pointer text-[#0C1E38] dark:text-[#F0F7FF]">
               <input
                 type="checkbox"
                 checked={rememberLocally}
                 onChange={(e) => setRememberLocally(e.target.checked)}
-                className="h-4 w-4 accent-[#0D4A38]"
+                className="h-4 w-4 accent-emerald-600"
               />
               <span>{copy.saveLocalToggle}</span>
             </label>
@@ -688,9 +698,9 @@ export function ZakatTool() {
 
 function BreakdownRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-2 py-1 border-b border-[#EEF2EE] dark:border-[#182F25] last:border-0">
+    <div className="flex items-center justify-between gap-2 py-1 border-b border-sky-100 dark:border-sky-400/15 last:border-0">
       <span className="truncate">{label}</span>
-      <span className="font-mono-num font-medium text-[#0D261E] dark:text-[#ECF3EF] shrink-0">
+      <span className="font-mono-num font-medium text-[#0C1E38] dark:text-[#F0F7FF] shrink-0">
         {value}
       </span>
     </div>
@@ -718,7 +728,7 @@ function NumberInput({
         const v = Number(e.target.value);
         onChange(Number.isFinite(v) && v >= 0 ? v : 0);
       }}
-      className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm font-mono-num text-[#0D261E] dark:text-[#ECF3EF]"
+      className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3 text-sm font-mono-num text-[#0C1E38] dark:text-[#F0F7FF]"
     />
   );
 }
@@ -734,7 +744,7 @@ function LabeledNumberField({
 }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8] mb-1">
+      <label className="block text-xs font-medium text-[#496584] dark:text-[#98B4D4] mb-1">
         {label}
       </label>
       <input
@@ -747,7 +757,7 @@ function LabeledNumberField({
           const v = Number(e.target.value);
           onChange(Number.isFinite(v) && v >= 0 ? v : 0);
         }}
-        className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm font-mono-num text-[#0D261E] dark:text-[#ECF3EF]"
+        className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3 text-sm font-mono-num text-[#0C1E38] dark:text-[#F0F7FF]"
       />
     </div>
   );

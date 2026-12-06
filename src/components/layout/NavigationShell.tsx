@@ -19,6 +19,46 @@ import { resolvePublicAsset } from '../../utils/assetUrl';
 import { AdhanPlayerBar } from './AdhanPlayerBar';
 import { IslamicCalligraphyBackdrop } from './IslamicCalligraphyBackdrop';
 
+const TAB_ACCENTS: Record<
+  MainTab,
+  {
+    activeGradient: string;
+    activeText: string;
+    topBar: string;
+  }
+> = {
+  home: {
+    activeGradient: 'from-sky-500 to-blue-600',
+    activeText: 'text-sky-600 dark:text-sky-300',
+    topBar: 'from-sky-400 to-blue-500',
+  },
+  quran: {
+    activeGradient: 'from-emerald-500 to-teal-600',
+    activeText: 'text-emerald-600 dark:text-emerald-300',
+    topBar: 'from-emerald-400 to-teal-500',
+  },
+  assistant: {
+    activeGradient: 'from-violet-500 to-indigo-600',
+    activeText: 'text-violet-600 dark:text-violet-300',
+    topBar: 'from-violet-400 to-indigo-500',
+  },
+  tools: {
+    activeGradient: 'from-cyan-500 to-teal-600',
+    activeText: 'text-cyan-600 dark:text-cyan-300',
+    topBar: 'from-cyan-400 to-teal-500',
+  },
+  profile: {
+    activeGradient: 'from-amber-400 to-orange-500',
+    activeText: 'text-amber-600 dark:text-amber-300',
+    topBar: 'from-amber-400 to-orange-500',
+  },
+  settings: {
+    activeGradient: 'from-sky-500 to-indigo-600',
+    activeText: 'text-sky-600 dark:text-sky-300',
+    topBar: 'from-sky-400 to-indigo-500',
+  },
+};
+
 export function NavigationShell({ children }: { children: React.ReactNode }) {
   const {
     activeTab,
@@ -53,23 +93,26 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col noor-canvas text-[#071A1E] dark:text-[#E6F7F8] transition-colors duration-200">
+    <div className="relative min-h-[100dvh] flex flex-col overflow-x-clip noor-canvas text-[#0C1E38] dark:text-[#F0F7FF] transition-colors duration-200">
       <IslamicCalligraphyBackdrop />
-      {/* Desktop Top Navigation — Strict 3-Zone Header */}
-      <header className="hidden lg:block sticky top-0 z-40 bg-[#F4FAF8]/88 dark:bg-[#040B0E]/88 backdrop-blur-xl border-b border-cyan-900/10 dark:border-cyan-400/15">
+
+      {/* Desktop Top Navigation — Crisp 3-Zone Header */}
+      <header className="hidden lg:block sticky top-0 z-40 pt-safe px-safe bg-white/85 dark:bg-[#09152B]/88 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15 shadow-[0_6px_24px_-16px_rgba(2,132,199,0.22)]">
         <div className="mx-auto max-w-7xl px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand wordmark + futuristic geometric emblem */}
+          {/* Zone 1: Brand wordmark + colorful emblem */}
           <button
             type="button"
             onClick={() => setActiveTab('home')}
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer group"
           >
-            <img
-              src={resolvePublicAsset('icon.svg')}
-              alt=""
-              className="h-8 w-8 rounded-xl shadow-[0_0_16px_-4px_rgba(34,211,238,0.55)] transition-transform group-hover:scale-105"
-            />
-            <span className="font-display text-xl font-bold tracking-tight text-teal-800 dark:text-cyan-300">
+            <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500 via-teal-500 to-indigo-600 p-1 shadow-[0_6px_18px_-6px_rgba(14,165,233,0.6)] transition-transform group-hover:scale-105 flex items-center justify-center">
+              <img
+                src={resolvePublicAsset('icon.svg')}
+                alt=""
+                className="h-full w-full object-contain"
+              />
+            </span>
+            <span className="font-display text-xl font-bold tracking-tight bg-gradient-to-r from-sky-700 via-teal-600 to-blue-700 dark:from-sky-300 dark:via-teal-300 dark:to-indigo-300 bg-clip-text text-transparent">
               {t.appName}
             </span>
           </button>
@@ -78,6 +121,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
           <nav className="flex items-center gap-7" aria-label="Main navigation">
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
+              const accent = TAB_ACCENTS[item.id];
               return (
                 <button
                   key={item.id}
@@ -85,26 +129,28 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                   onClick={() => handleNavClick(item.id)}
                   className={`relative py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     isActive
-                      ? 'text-teal-700 dark:text-cyan-300 font-semibold'
-                      : 'text-[#436468] dark:text-[#8FB4B8] hover:text-[#071A1E] dark:hover:text-cyan-100'
+                      ? `${accent.activeText} font-semibold`
+                      : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-sky-100'
                   }`}
                 >
                   {item.label}
                   {isActive && (
-                    <span className="absolute inset-x-0 -bottom-[17px] h-[2.5px] rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.75)]" />
+                    <span
+                      className={`absolute inset-x-0 -bottom-[17px] h-[3px] rounded-full bg-gradient-to-r ${accent.topBar} shadow-[0_0_12px_rgba(56,189,248,0.65)]`}
+                    />
                   )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Primary action + subtle status dot */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Zone 3: Online status + Theme Toggle + Settings */}
+          <div className="flex items-center gap-2.5 shrink-0">
             <span
-              className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
                 isOnline
-                  ? 'text-emerald-700 dark:text-emerald-300'
-                  : 'text-amber-700 dark:text-amber-300'
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
               }`}
               title={isOnline ? t.status.online : t.status.offline}
             >
@@ -116,7 +162,11 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                 }`}
               />
               <span>{isOnline ? t.status.online : t.status.offline}</span>
-              {authUser && <span className="text-[#436468] dark:text-cyan-300/60">· {authUser.name.split(' ')[0]}</span>}
+              {authUser && (
+                <span className="text-[#496584] dark:text-sky-300/70">
+                  · {authUser.name.split(' ')[0]}
+                </span>
+              )}
             </span>
 
             <button
@@ -125,12 +175,12 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               aria-label={
                 preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
               }
-              className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-cyan-800/15 dark:border-cyan-400/25 bg-white/90 dark:bg-[#08161C] px-3 py-1.5 text-xs font-medium text-[#071A1E] dark:text-cyan-100 hover:border-cyan-500/50 transition-colors cursor-pointer"
+              className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] px-3 py-1.5 text-xs font-medium text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer"
             >
               {preferences.theme === 'dark' ? (
                 <Sun className="h-4 w-4 text-amber-300" />
               ) : (
-                <Moon className="h-4 w-4 text-teal-700" />
+                <Moon className="h-4 w-4 text-sky-600" />
               )}
             </button>
 
@@ -139,37 +189,47 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               onClick={() => setActiveTab('settings')}
               aria-label={t.nav.openSettings}
               title={t.nav.openSettings}
-              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'settings'
-                  ? 'border-cyan-500 bg-cyan-500/15 text-teal-800 dark:border-cyan-400 dark:text-cyan-200'
-                  : 'border-cyan-800/15 dark:border-cyan-400/25 bg-white/90 dark:bg-[#08161C] text-[#071A1E] dark:text-cyan-100 hover:border-cyan-500/50'
+                  ? 'border-transparent bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-md shadow-sky-500/30'
+                  : 'border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] text-[#0C1E38] dark:text-sky-100 hover:border-sky-400'
               }`}
             >
-              <Settings className="h-4 w-4 text-teal-700 dark:text-cyan-300" />
+              <Settings
+                className={`h-4 w-4 ${
+                  activeTab === 'settings' ? 'text-white' : 'text-sky-600 dark:text-sky-300'
+                }`}
+              />
               <span className="hidden xl:inline">{t.nav.settings}</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Mobile Compact Top App Bar (54px) */}
-      <header className="lg:hidden sticky top-0 z-40 h-[54px] bg-[#F4FAF8]/90 dark:bg-[#040B0E]/90 backdrop-blur-xl border-b border-cyan-900/10 dark:border-cyan-400/15 px-4 flex items-center justify-between">
+      {/* Mobile Compact Top App Bar (54px inner height + safe-area-inset-top for Dynamic Island) */}
+      <header className="lg:hidden sticky top-0 z-40 pt-safe px-safe bg-white/88 dark:bg-[#09152B]/90 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15">
+        <div className="h-[54px] px-4 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setActiveTab('home')}
           className="flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <img src={resolvePublicAsset('icon.svg')} alt="" className="h-7 w-7 rounded-lg" />
-          <span className="font-display text-lg font-bold tracking-tight text-teal-800 dark:text-cyan-300">
+          <span className="h-7 w-7 rounded-lg bg-gradient-to-br from-sky-500 via-teal-500 to-indigo-600 p-0.5 shadow-sm flex items-center justify-center">
+            <img src={resolvePublicAsset('icon.svg')} alt="" className="h-full w-full" />
+          </span>
+          <span className="font-display text-lg font-bold tracking-tight bg-gradient-to-r from-sky-700 to-teal-600 dark:from-sky-300 dark:to-teal-300 bg-clip-text text-transparent">
             {t.appName}
           </span>
         </button>
 
         <div className="flex items-center gap-1.5 min-w-0 px-2">
           {!isOnline && (
-            <WifiOff className="h-3.5 w-3.5 text-amber-500 shrink-0" aria-label={t.status.offline} />
+            <WifiOff
+              className="h-3.5 w-3.5 text-amber-500 shrink-0"
+              aria-label={t.status.offline}
+            />
           )}
-          <span className="text-sm font-semibold text-[#071A1E] dark:text-cyan-50 truncate">
+          <span className="text-sm font-semibold text-[#0C1E38] dark:text-sky-50 truncate">
             {activeTab === 'settings'
               ? t.nav.settings
               : (navItems.find((i) => i.id === activeTab)?.label ?? t.nav.home)}
@@ -183,7 +243,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
             aria-label={
               preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
             }
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-cyan-800/10 dark:border-cyan-400/20 text-teal-700 dark:text-cyan-300 hover:bg-cyan-500/10 transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15 transition-colors cursor-pointer"
           >
             {preferences.theme === 'dark' ? (
               <Sun className="h-[18px] w-[18px] text-amber-300" />
@@ -197,20 +257,21 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
             onClick={() => setActiveTab('settings')}
             aria-label={t.nav.openSettings}
             title={t.nav.openSettings}
-            className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+            className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
               activeTab === 'settings'
-                ? 'border-cyan-500 bg-cyan-500/15 text-teal-800 dark:border-cyan-400 dark:text-cyan-200'
-                : 'border-cyan-800/10 dark:border-cyan-400/20 text-teal-700 dark:text-cyan-300 hover:bg-cyan-500/10'
+                ? 'border-transparent bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-md'
+                : 'border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15'
             }`}
           >
             <Settings className="h-[18px] w-[18px]" />
           </button>
         </div>
+        </div>
       </header>
 
       {/* Contextual Offline & PWA Update Banners (clean single line, non-intrusive) */}
       {(!isOnline || swNeedsRefresh) && (
-        <div className="relative z-10 border-b border-cyan-500/15 bg-cyan-950/5 dark:bg-[#071B22]/90">
+        <div className="relative z-10 px-safe border-b border-sky-200/70 dark:border-sky-500/15 bg-sky-50/90 dark:bg-[#0B1B36]/92">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             {!isOnline ? (
               <span className="inline-flex items-center gap-2 font-medium text-amber-700 dark:text-amber-300">
@@ -224,7 +285,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => void applySwUpdate()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/15 px-2.5 py-1 font-semibold text-teal-700 dark:text-cyan-300 hover:bg-cyan-500/25 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 px-2.5 py-1 font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 cursor-pointer"
               >
                 <RefreshCw className="h-3 w-3" />
                 {t.status.updateReady} · {t.status.reloadNow}
@@ -240,35 +301,52 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Main Content Canvas */}
-      <main className="relative z-10 flex-1 w-full mx-auto max-w-7xl px-4 sm:px-6 pt-5 pb-24 lg:py-8">
-        {children}
+      <main className="relative z-10 flex-1 w-full mx-auto max-w-7xl px-safe">
+        <div className="px-4 sm:px-6 pt-5 pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:py-8">
+          {children}
+        </div>
       </main>
 
-      {/* Mobile Bottom Tab Bar in Natural Thumb Zone */}
+      {/* Mobile Bottom Quick Navigation — Preserved Structure & Upgraded Colorful Design */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/94 dark:bg-[#051116]/94 backdrop-blur-xl border-t border-cyan-900/10 dark:border-cyan-400/20 pb-safe shadow-[0_-8px_30px_-15px_rgba(0,0,0,0.45)]"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#09162D]/95 backdrop-blur-xl border-t border-sky-200/80 dark:border-sky-400/20 pb-safe px-safe shadow-[0_-10px_32px_-14px_rgba(2,132,199,0.28)]"
       >
-        <div className="grid grid-cols-5 h-16 items-center max-w-lg mx-auto px-1">
+        <div className="grid grid-cols-5 h-[68px] items-center max-w-lg mx-auto px-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
+            const accent = TAB_ACCENTS[item.id];
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
-                className={`relative min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-all cursor-pointer ${
+                className={`relative min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-2xl transition-all cursor-pointer ${
                   isActive
-                    ? 'text-teal-700 dark:text-cyan-300'
-                    : 'text-[#527478] dark:text-[#7FA4A8] hover:text-[#071A1E] dark:hover:text-cyan-100'
+                    ? accent.activeText
+                    : 'text-[#5C7896] dark:text-[#86A4C4] hover:text-[#0C1E38] dark:hover:text-sky-100'
                 }`}
               >
                 {isActive && (
-                  <span className="absolute top-0.5 h-0.5 w-7 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.8)]" />
+                  <span
+                    className={`absolute top-0.5 h-[3px] w-8 rounded-full bg-gradient-to-r ${accent.topBar}`}
+                  />
                 )}
-                <Icon className={`h-[20px] w-[20px] ${isActive ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
-                <span className="text-[11px] font-medium tracking-tight whitespace-nowrap">
+                <span
+                  className={`flex h-8 w-10 items-center justify-center rounded-xl transition-all ${
+                    isActive
+                      ? `bg-gradient-to-br ${accent.activeGradient} text-white shadow-md`
+                      : 'bg-transparent'
+                  }`}
+                >
+                  <Icon className={`h-[18px] w-[18px] ${isActive ? 'stroke-[2.25]' : 'stroke-[1.85]'}`} />
+                </span>
+                <span
+                  className={`text-[11px] leading-none tracking-tight whitespace-nowrap ${
+                    isActive ? 'font-bold' : 'font-medium'
+                  }`}
+                >
                   {item.label}
                 </span>
               </button>

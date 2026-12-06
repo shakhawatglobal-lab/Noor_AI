@@ -26,6 +26,7 @@ export interface StoredGeocodeEntry {
   area?: string;
   city: string;
   country: string;
+  countryCode?: string;
   timezone?: string;
   provider: 'bigdatacloud' | 'nominatim';
   resolvedAt: number;

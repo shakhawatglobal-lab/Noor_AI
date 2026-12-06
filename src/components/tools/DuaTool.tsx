@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Copy,
   Heart,
+  HeartHandshake,
   Info,
   Search,
   Share2,
@@ -26,7 +27,7 @@ import {
   formatDuaShareText,
   shareIslamicText,
 } from '../../utils/shareUtils';
-import { EmptyState, SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { EmptyState, FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 const VERIFICATION_LABELS: Record<DuaVerificationStatus, { en: string; bn: string; ar: string }> = {
   quranic: {
@@ -87,6 +88,7 @@ export function DuaTool() {
       clearRequestedDuaCategory();
     }
   }, [requestedDuaCategory, clearRequestedDuaCategory]);
+
   const [search, setSearch] = useState('');
   const [showControls, setShowControls] = useState(false);
 
@@ -234,17 +236,20 @@ export function DuaTool() {
 
   return (
     <div className="space-y-6" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <SectionHeader
+      <FeatureHeroBanner
+        accent="royal"
+        arabicTitle="الأدعية المأثورة"
         title={headerTitle}
         subtitle={headerSubtitle}
+        icon={<HeartHandshake className="h-6 w-6 text-white" />}
         action={
           <button
             type="button"
             onClick={() => setShowControls((v) => !v)}
             aria-expanded={showControls}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#0D261E] dark:text-[#ECF3EF] hover:border-[#0D4A38] cursor-pointer whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
           >
-            <SlidersHorizontal className="h-4 w-4 text-[#0D4A38] dark:text-emerald-300" />
+            <SlidersHorizontal className="h-4 w-4" />
             <span>Display Controls</span>
           </button>
         }
@@ -252,12 +257,12 @@ export function DuaTool() {
 
       {/* Independent Reading Display Controls */}
       {showControls && (
-        <SurfaceCard className="p-4 sm:p-5 space-y-4">
+        <SurfaceCard accent="royal" className="p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+            <p className="text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               Reading Layers (Toggle Independently)
             </p>
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820]">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-sky-100/75 dark:bg-[#09152B]">
               {(
                 [
                   { id: 'sm', label: 'Compact' },
@@ -269,10 +274,10 @@ export function DuaTool() {
                   key={sz.id}
                   type="button"
                   onClick={() => setTextSize(sz.id)}
-                  className={`min-h-[34px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
+                  className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                     textSize === sz.id
-                      ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
-                      : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                      : 'text-[#496584] dark:text-[#98B4D4]'
                   }`}
                 >
                   {sz.label}
@@ -304,10 +309,10 @@ export function DuaTool() {
                 type="button"
                 aria-pressed={opt.active}
                 onClick={opt.toggle}
-                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                   opt.active
-                    ? 'bg-[#0D4A38] text-white border-[#0D4A38] dark:bg-emerald-600 dark:border-emerald-600'
-                    : 'bg-transparent text-[#4F635B] dark:text-[#9CB3A8] border-[#D7DDD7] dark:border-[#244135]'
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-transparent shadow-sm'
+                    : 'bg-transparent text-[#496584] dark:text-[#98B4D4] border-sky-200/80 dark:border-sky-400/20 hover:border-blue-400'
                 }`}
               >
                 {opt.label}
@@ -316,8 +321,8 @@ export function DuaTool() {
           </div>
 
           {showBengaliTranslit && (
-            <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8] flex items-start gap-2">
-              <Info className="h-4 w-4 text-[#0D4A38] dark:text-emerald-300 shrink-0 mt-0.5" />
+            <p className="text-xs text-[#496584] dark:text-[#98B4D4] flex items-start gap-2">
+              <Info className="h-4 w-4 text-blue-600 dark:text-sky-300 shrink-0 mt-0.5" />
               <span>
                 Bengali pronunciation is shown only on entries that have been individually reviewed. Entries without verified Bengali transliteration display an explicit unavailable notice instead of auto-generated text.
               </span>
@@ -329,7 +334,7 @@ export function DuaTool() {
       {/* Search & Categories */}
       <div className="space-y-3">
         <div className="relative">
-          <Search className="h-4 w-4 text-[#5F736B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="h-4 w-4 text-[#5C7896] dark:text-[#86A4C4] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
@@ -339,14 +344,14 @@ export function DuaTool() {
             }}
             placeholder="Search Duas in العربية, English, বাংলা, transliteration, or source..."
             aria-label="Search Duas"
-            className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-white dark:bg-[#0F2019] pl-10 pr-11 text-sm text-[#0D261E] dark:text-[#ECF3EF]"
+            className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] pl-10 pr-11 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch('')}
               aria-label="Clear Dua search"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5F736B] hover:text-[#0D261E] dark:hover:text-white cursor-pointer"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5C7896] hover:text-[#0C1E38] dark:hover:text-white cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -360,10 +365,10 @@ export function DuaTool() {
               setSelectedCategory('All');
               setShowAll(false);
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
               selectedCategory === 'All'
-                ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8]'
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                : 'bg-white/90 dark:bg-[#0D1E3A] border border-sky-200/75 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             {lang === 'bn' ? 'সকল' : lang === 'ar' ? 'الكل' : 'All'} ({VERIFIED_DUAS.length})
@@ -380,10 +385,10 @@ export function DuaTool() {
                   setSelectedCategory(cat);
                   setShowAll(false);
                 }}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   selectedCategory === cat
-                    ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                    : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8] hover:text-[#0D261E] dark:hover:text-[#ECF3EF]'
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                    : 'bg-white/90 dark:bg-[#0D1E3A] border border-sky-200/75 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF]'
                 }`}
               >
                 {label} ({count})
@@ -397,10 +402,10 @@ export function DuaTool() {
               setSelectedCategory('Favorites');
               setShowAll(false);
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
               selectedCategory === 'Favorites'
-                ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8]'
+                ? 'bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-sm'
+                : 'bg-white/90 dark:bg-[#0D1E3A] border border-sky-200/75 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             Favorites
@@ -412,23 +417,23 @@ export function DuaTool() {
               setSelectedCategory('Bookmarks');
               setShowAll(false);
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
               selectedCategory === 'Bookmarks'
-                ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8]'
+                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                : 'bg-white/90 dark:bg-[#0D1E3A] border border-sky-200/75 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             Bookmarks
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
           <span>
             Showing {visibleDuas.length} of {filtered.length} matching supplication
             {filtered.length === 1 ? '' : 's'}
           </span>
           {actionNotice && (
-            <span className="font-medium text-[#0D4A38] dark:text-emerald-300">
+            <span className="font-semibold text-blue-600 dark:text-sky-300">
               {actionNotice}
             </span>
           )}
@@ -447,7 +452,7 @@ export function DuaTool() {
                 setShowBengali(true);
                 setShowEnglish(true);
               }}
-              className="min-h-[44px] px-4 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-xs font-medium cursor-pointer"
+              className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-xs font-semibold cursor-pointer"
             >
               Restore Reading Layers
             </button>
@@ -466,7 +471,7 @@ export function DuaTool() {
                 setSearch('');
                 setSelectedCategory('All');
               }}
-              className="min-h-[44px] px-4 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-xs font-medium cursor-pointer"
+              className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-xs font-semibold cursor-pointer"
             >
               Reset Filters
             </button>
@@ -486,18 +491,19 @@ export function DuaTool() {
                 return (
                   <SurfaceCard
                     key={dua.id}
+                    accent="royal"
                     className="p-5 sm:p-6 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-4">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
+                          <p className="text-xs font-semibold text-blue-700 dark:text-sky-300">
                             {DUA_CATEGORY_LABELS[dua.category][lang]} · {verificationLabel}
                           </p>
-                          <h3 className="mt-1 text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                          <h3 className="mt-1 text-base font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                             {lang === 'ar' ? dua.titleArabic : dua.title}
                           </h3>
-                          <p className="font-bengali text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+                          <p className="font-bengali text-xs text-[#496584] dark:text-[#98B4D4]">
                             {dua.titleBengali} · {dua.reference}
                           </p>
                         </div>
@@ -507,13 +513,13 @@ export function DuaTool() {
                             type="button"
                             aria-label="Favorite Dua"
                             onClick={() => toggleDuaFavorite(dua)}
-                            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
                           >
                             <Heart
                               className={`h-4 w-4 ${
                                 favorited
                                   ? 'fill-rose-600 text-rose-600 dark:fill-rose-400 dark:text-rose-400'
-                                  : 'text-[#5F736B]'
+                                  : 'text-[#5C7896] dark:text-[#86A4C4]'
                               }`}
                             />
                           </button>
@@ -522,13 +528,13 @@ export function DuaTool() {
                             type="button"
                             aria-label="Bookmark Dua"
                             onClick={() => toggleDuaBookmark(dua)}
-                            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
                           >
                             <Bookmark
                               className={`h-4 w-4 ${
                                 saved
-                                  ? 'fill-[#0D4A38] text-[#0D4A38] dark:fill-emerald-400 dark:text-emerald-400'
-                                  : 'text-[#5F736B]'
+                                  ? 'fill-sky-600 text-sky-600 dark:fill-sky-400 dark:text-sky-400'
+                                  : 'text-[#5C7896] dark:text-[#86A4C4]'
                               }`}
                             />
                           </button>
@@ -538,31 +544,31 @@ export function DuaTool() {
                       {showArabic && (
                         <p
                           dir="rtl"
-                          className={`font-arabic ${arabicSizeClass} text-right text-[#0D261E] dark:text-[#ECF3EF]`}
+                          className={`font-arabic ${arabicSizeClass} text-right text-[#0C1E38] dark:text-[#F0F7FF]`}
                         >
                           {dua.arabic}
                         </p>
                       )}
 
                       {showEnglishTranslit && (
-                        <p className={`${bodySizeClass} italic leading-relaxed text-[#4F635B] dark:text-[#9CB3A8]`}>
+                        <p className={`${bodySizeClass} italic leading-relaxed text-[#496584] dark:text-[#98B4D4]`}>
                           {dua.transliteration}
                         </p>
                       )}
 
                       {showBengaliTranslit && (
-                        <div className="pt-2 border-t border-[#EDF1ED] dark:border-[#193026]">
-                          <p className="text-[11px] font-medium text-[#5F736B] dark:text-[#869E93] mb-0.5">
+                        <div className="pt-2 border-t border-sky-100 dark:border-sky-400/15">
+                          <p className="text-[11px] font-medium text-[#5C7896] dark:text-[#86A4C4] mb-0.5">
                             বাংলা উচ্চারণ (Pronunciation Guide)
                           </p>
                           {dua.transliterationBengali ? (
                             <p
-                              className={`font-bengali ${bodySizeClass} text-[#0D4A38] dark:text-emerald-300`}
+                              className={`font-bengali ${bodySizeClass} text-blue-700 dark:text-sky-300`}
                             >
                               {dua.transliterationBengali}
                             </p>
                           ) : (
-                            <p className="text-xs text-[#60736B] dark:text-[#869E93] italic">
+                            <p className="text-xs text-[#5C7896] dark:text-[#86A4C4] italic">
                               Verified Bengali pronunciation is not available for this entry yet.
                             </p>
                           )}
@@ -570,26 +576,26 @@ export function DuaTool() {
                       )}
 
                       {showBengali && (
-                        <p className={`font-bengali ${bodySizeClass} text-[#243B32] dark:text-[#D1DFD8]`}>
+                        <p className={`font-bengali ${bodySizeClass} text-[#1A3554] dark:text-[#DCEBFA]`}>
                           {dua.bengali}
                         </p>
                       )}
 
                       {showEnglish && (
-                        <p className={`${bodySizeClass} leading-relaxed text-[#395047] dark:text-[#A9C0B5]`}>
+                        <p className={`${bodySizeClass} leading-relaxed text-[#355373] dark:text-[#B4CCE6]`}>
                           {dua.english}
                         </p>
                       )}
                     </div>
 
                     {/* Footer Actions */}
-                    <div className="pt-3 border-t border-[#E8ECE8] dark:border-[#1D352B] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => void handleCopy(dua)}
                           aria-label={`Copy ${dua.title}`}
-                          className="min-h-[40px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[#4F635B] dark:text-[#9CB3A8] hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                          className="min-h-[40px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[#496584] dark:text-[#98B4D4] hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
                         >
                           {copiedId === dua.id ? (
                             <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -603,7 +609,7 @@ export function DuaTool() {
                           type="button"
                           onClick={() => void handleShare(dua)}
                           aria-label={`Share ${dua.title}`}
-                          className="min-h-[40px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[#4F635B] dark:text-[#9CB3A8] hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                          className="min-h-[40px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[#496584] dark:text-[#98B4D4] hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
                         >
                           <Share2 className="h-3.5 w-3.5" />
                           <span>Share</span>
@@ -615,7 +621,7 @@ export function DuaTool() {
                             setAudioNoticeId((prev) => (prev === dua.id ? null : dua.id))
                           }
                           aria-label={`Audio availability for ${dua.title}`}
-                          className="min-h-[40px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[#5F736B] dark:text-[#869E93] hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                          className="min-h-[40px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[#5C7896] dark:text-[#86A4C4] hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
                         >
                           <VolumeX className="h-3.5 w-3.5" />
                           <span className="hidden sm:inline">Audio</span>
@@ -625,7 +631,7 @@ export function DuaTool() {
                       <button
                         type="button"
                         onClick={() => setSelectedDua(dua)}
-                        className="min-h-[40px] px-2 inline-flex items-center gap-1 font-semibold text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer"
+                        className="min-h-[40px] px-2 inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-sky-300 hover:underline cursor-pointer"
                       >
                         <span>Details & Source</span>
                         <ChevronRight className="h-3.5 w-3.5" />
@@ -633,7 +639,7 @@ export function DuaTool() {
                     </div>
 
                     {audioNoticeId === dua.id && (
-                      <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8] bg-[#FAF8F3] dark:bg-[#091510] rounded-xl px-3 py-2 border border-[#E4E8E3] dark:border-[#1D352B]">
+                      <p className="text-xs text-[#496584] dark:text-[#98B4D4] bg-sky-50/70 dark:bg-[#09152B] rounded-xl px-3 py-2 border border-sky-200/70 dark:border-sky-400/20">
                         Verified Arabic audio recitation for this Dua is not bundled yet. Use the Arabic text and transliteration guide above, or ask Noor AI for pronunciation guidance.
                       </p>
                     )}
@@ -647,7 +653,7 @@ export function DuaTool() {
                 <button
                   type="button"
                   onClick={() => setShowAll((v) => !v)}
-                  className="min-h-[44px] px-5 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] text-xs font-semibold text-[#0D4A38] dark:text-emerald-300 hover:border-[#0D4A38] cursor-pointer"
+                  className="min-h-[44px] px-5 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] text-xs font-semibold text-blue-700 dark:text-sky-300 hover:border-blue-500 cursor-pointer"
                 >
                   {showAll
                     ? 'Show fewer Duas'
@@ -662,22 +668,22 @@ export function DuaTool() {
       {/* Dua Detail Modal */}
       {selectedDua && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 pt-safe px-safe bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <SurfaceCard className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl p-6 max-h-[88vh] overflow-y-auto space-y-4">
+          <SurfaceCard accent="royal" className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] max-h-[88dvh] overflow-y-auto space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold text-[#0D4A38] dark:text-emerald-300">
+                <p className="text-xs font-semibold text-blue-700 dark:text-sky-300">
                   {DUA_CATEGORY_LABELS[selectedDua.category][lang]} ·{' '}
                   {VERIFICATION_LABELS[selectedDua.verificationStatus][lang]} ·{' '}
                   {selectedDua.reference}
                 </p>
-                <h3 className="mt-1 font-display text-xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                <h3 className="mt-1 font-display text-xl font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                   {selectedDua.title}
                 </h3>
-                <p className="font-bengali text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+                <p className="font-bengali text-xs text-[#496584] dark:text-[#98B4D4]">
                   {selectedDua.titleBengali} ·{' '}
                   <span className="font-arabic">{selectedDua.titleArabic}</span>
                 </p>
@@ -686,7 +692,7 @@ export function DuaTool() {
                 type="button"
                 aria-label="Close Dua detail"
                 onClick={() => setSelectedDua(null)}
-                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-sky-50 dark:hover:bg-sky-950/40 text-[#496584] dark:text-[#98B4D4] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -694,20 +700,20 @@ export function DuaTool() {
 
             <p
               dir="rtl"
-              className="font-arabic text-2xl sm:text-3xl text-right text-[#0D261E] dark:text-[#ECF3EF]"
+              className="font-arabic text-2xl sm:text-3xl text-right text-[#0C1E38] dark:text-[#F0F7FF]"
             >
               {selectedDua.arabic}
             </p>
 
             <div className="space-y-2">
-              <p className="text-xs italic text-[#4F635B] dark:text-[#9CB3A8]">
-                <strong className="not-italic text-[#0D261E] dark:text-[#ECF3EF]">
+              <p className="text-xs italic text-[#496584] dark:text-[#98B4D4]">
+                <strong className="not-italic text-[#0C1E38] dark:text-[#F0F7FF]">
                   Transliteration:{' '}
                 </strong>
                 {selectedDua.transliteration}
               </p>
-              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-                <strong className="text-[#0D261E] dark:text-[#ECF3EF]">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">
                   বাংলা উচ্চারণ:{' '}
                 </strong>
                 {selectedDua.transliterationBengali ?? (
@@ -718,17 +724,17 @@ export function DuaTool() {
               </p>
             </div>
 
-            <p className="text-base leading-relaxed text-[#1E352C] dark:text-[#D8E5DF]">
+            <p className="text-base leading-relaxed text-[#1A3554] dark:text-[#DCEBFA]">
               {selectedDua.english}
             </p>
 
-            <p className="font-bengali text-sm text-[#4F635B] dark:text-[#9CB3A8]">
+            <p className="font-bengali text-sm text-[#496584] dark:text-[#98B4D4]">
               {selectedDua.bengali}
             </p>
 
-            <div className="pt-3 border-t border-[#E4E8E3] dark:border-[#1D352B] space-y-1.5 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+            <div className="pt-3 border-t border-sky-200/70 dark:border-sky-400/15 space-y-1.5 text-xs text-[#496584] dark:text-[#98B4D4]">
               <p>
-                <strong className="text-[#0D261E] dark:text-[#ECF3EF]">
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">
                   When / Context:{' '}
                 </strong>
                 {selectedDua.contextOfUse}
@@ -737,25 +743,25 @@ export function DuaTool() {
                   : ''}
               </p>
               <p>
-                <strong className="text-[#0D261E] dark:text-[#ECF3EF]">
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">
                   Source & Reference:{' '}
                 </strong>
                 {selectedDua.source} · {selectedDua.reference}
               </p>
               <p>
-                <strong className="text-[#0D261E] dark:text-[#ECF3EF]">
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">
                   Provenance:{' '}
                 </strong>
                 {selectedDua.provenance}
               </p>
             </div>
 
-            <div className="pt-3 border-t border-[#E4E8E3] dark:border-[#1D352B] flex flex-wrap items-center justify-between gap-2">
+            <div className="pt-3 border-t border-sky-200/70 dark:border-sky-400/15 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void handleCopy(selectedDua)}
-                  className="min-h-[40px] px-3 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Copy className="h-3.5 w-3.5" />
                   <span>Copy</span>
@@ -763,7 +769,7 @@ export function DuaTool() {
                 <button
                   type="button"
                   onClick={() => void handleShare(selectedDua)}
-                  className="min-h-[40px] px-3 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Share2 className="h-3.5 w-3.5" />
                   <span>Share</span>
@@ -771,7 +777,7 @@ export function DuaTool() {
                 <button
                   type="button"
                   onClick={() => toggleDuaFavorite(selectedDua)}
-                  className="min-h-[40px] px-3 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Heart
                     className={`h-3.5 w-3.5 ${
@@ -785,12 +791,12 @@ export function DuaTool() {
                 <button
                   type="button"
                   onClick={() => toggleDuaBookmark(selectedDua)}
-                  className="min-h-[40px] px-3 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Bookmark
                     className={`h-3.5 w-3.5 ${
                       isBookmarked(`dua-${selectedDua.id}`)
-                        ? 'fill-[#0D4A38] text-[#0D4A38] dark:fill-emerald-400 dark:text-emerald-400'
+                        ? 'fill-sky-600 text-sky-600 dark:fill-sky-400 dark:text-sky-400'
                         : ''
                     }`}
                   />
@@ -805,7 +811,7 @@ export function DuaTool() {
                   setSelectedDua(null);
                   askAiWithPrompt(prompt);
                 }}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                className="noor-btn-3d min-h-[40px] px-3.5 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Ask Noor AI</span>

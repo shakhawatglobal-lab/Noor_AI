@@ -41,25 +41,25 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     if (this.state.hasError) {
       return (
         <div className="noor-card mx-auto my-6 max-w-xl p-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-500/10 text-amber-500 dark:text-amber-300">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-lg shadow-amber-500/25">
             <AlertTriangle className="h-6 w-6" />
           </div>
-          <h3 className="text-base font-semibold text-slate-900 dark:text-cyan-50">
+          <h3 className="text-base font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
             {this.props.title ?? 'Module Recovered Safely'}
           </h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-cyan-100/70">
+          <p className="mt-1.5 text-sm leading-relaxed text-[#496584] dark:text-[#98B4D4]">
             {this.props.description ??
               'This section encountered a temporary display issue. Your offline data and all other tools remain unaffected.'}
           </p>
           {this.state.errorMessage && (
-            <p className="mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-xs text-slate-500 dark:border-cyan-500/15 dark:bg-[#051218] dark:text-cyan-300/70">
+            <p className="mt-2 rounded-xl border border-sky-200 dark:border-sky-500/20 bg-sky-50/70 dark:bg-[#09172E] px-3 py-1.5 font-mono text-xs text-[#496584] dark:text-sky-200/80">
               {this.state.errorMessage}
             </p>
           )}
           <button
             type="button"
             onClick={this.handleReset}
-            className="noor-btn-3d mt-4 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white"
+            className="noor-btn-3d mt-4 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white cursor-pointer"
           >
             <RotateCcw className="h-4 w-4" />
             {this.props.resetLabel ?? 'Reload View'}

@@ -14,6 +14,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Settings,
   ShieldCheck,
   Square,
   Sun,
@@ -60,24 +61,15 @@ import type {
   ObligatoryPrayerKey,
   QuranLayoutMode,
 } from '../../types/noor';
-import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import {
+  CALCULATION_METHOD_OPTIONS,
+  getAsrMadhabLabel,
+  getCalculationMethodLabel,
+  resolvePrayerDefaultsForLocation,
+} from '../../utils/prayerMethodResolver';
+import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 import { ArabicStyleSelector } from './ArabicStyleSelector';
 import { NotificationSettingsSection } from './NotificationSettingsSection';
-
-const CALC_METHODS: Array<{ id: CalculationMethodId; label: string }> = [
-  { id: 'MuslimWorldLeague', label: 'Muslim World League (MWL)' },
-  { id: 'Karachi', label: 'Univ. of Islamic Sciences, Karachi' },
-  { id: 'NorthAmerica', label: 'ISNA (North America)' },
-  { id: 'UmmAlQura', label: 'Umm al-Qura University, Makkah' },
-  { id: 'Egyptian', label: 'Egyptian General Authority' },
-  { id: 'Kuwait', label: 'Kuwait' },
-  { id: 'Qatar', label: 'Qatar' },
-  { id: 'Dubai', label: 'Dubai / UAE' },
-  { id: 'Singapore', label: 'MUIS (Singapore)' },
-  { id: 'Turkey', label: 'Diyanet (Turkey)' },
-  { id: 'Tehran', label: 'Institute of Geophysics, Tehran' },
-  { id: 'MoonsightingCommittee', label: 'Moonsighting Committee' },
-];
 
 type SectionKey =
   | 'all'
@@ -325,19 +317,22 @@ export function SettingsModule() {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-10">
-      <SectionHeader
+      <FeatureHeroBanner
+        accent="sky"
+        arabicTitle="الإِعْدَادَاتُ"
         title={lang === 'bn' ? 'কেন্দ্রীভূত সেটিংস' : 'Application Settings'}
         subtitle={
           lang === 'bn'
             ? 'নূর এআই-এর থিম, আরবি ফন্ট, নামাজের হিসাব, অডিও, অফলাইন স্টোরেজ ও গোপনীয়তা এক জায়গায় নিয়ন্ত্রণ করুন'
             : 'All visual, Arabic typography, prayer calculation, Quran, audio, notification, and offline storage preferences in one organized place'
         }
+        icon={<Settings className="h-6 w-6 text-white" />}
       />
 
       {/* Search & Category Filter Bar */}
-      <SurfaceCard className="p-4 space-y-3">
+      <SurfaceCard accent="sky" className="p-4 space-y-3">
         <div className="relative">
-          <Search className="h-4 w-4 text-[#5A7A7E] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="h-4 w-4 text-[#5C7896] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
@@ -348,14 +343,14 @@ export function SettingsModule() {
                 : 'Search settings (e.g. Arabic style, GPS, Adhan, PDF, theme, Hijri)...'
             }
             aria-label="Search settings"
-            className="w-full min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] ltr:pl-10 ltr:pr-10 rtl:pr-10 rtl:pl-10 text-sm text-[#071A1E] dark:text-[#E6F7F8]"
+            className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] ltr:pl-10 ltr:pr-10 rtl:pr-10 rtl:pl-10 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear settings search"
-              className="absolute ltr:right-2 rtl:left-2 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#5A7A7E] cursor-pointer"
+              className="absolute ltr:right-2 rtl:left-2 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#5C7896] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -366,10 +361,10 @@ export function SettingsModule() {
           <button
             type="button"
             onClick={() => setSelectedSection('all')}
-            className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+            className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
               selectedSection === 'all'
-                ? 'bg-gradient-to-r from-emerald-600 to-cyan-600 text-white border-transparent'
-                : 'border-teal-500/20 dark:border-cyan-500/20 text-[#436468] dark:text-[#8FB4B8]'
+                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white border-transparent shadow-sm'
+                : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             All Categories
@@ -379,10 +374,10 @@ export function SettingsModule() {
               key={s.id}
               type="button"
               onClick={() => setSelectedSection(s.id)}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${
+              className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
                 selectedSection === s.id
-                  ? 'bg-gradient-to-r from-emerald-600 to-cyan-600 text-white border-transparent'
-                  : 'border-teal-500/20 dark:border-cyan-500/20 text-[#436468] dark:text-[#8FB4B8] hover:border-cyan-400/40'
+                  ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white border-transparent shadow-sm'
+                  : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4] hover:border-sky-400/60'
               }`}
             >
               {s.label}
@@ -392,7 +387,7 @@ export function SettingsModule() {
       </SurfaceCard>
 
       {statusNote && (
-        <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-4 py-3 text-xs font-medium text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+        <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/12 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
           <span>{statusNote}</span>
           <button
             type="button"
@@ -406,32 +401,34 @@ export function SettingsModule() {
 
       {/* A. Appearance & Display */}
       {visibleSections.has('appearance') && (
-        <SurfaceCard className="p-6 space-y-5">
-          <div className="flex items-center gap-2.5">
-            <Palette className="h-5 w-5 text-teal-700 dark:text-cyan-300" />
+        <SurfaceCard accent="violet" className="p-6 space-y-5">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shadow-violet-500/25 flex items-center justify-center shrink-0">
+              <Palette className="h-5 w-5" />
+            </div>
             <div>
-              <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 Appearance &amp; Display
               </h3>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                 Theme mode, global Arabic script typography, and reading scale
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-teal-500/10 dark:border-cyan-500/15">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
             <div>
-              <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                 App Color Theme
               </p>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
-                Switch between futuristic obsidian dark and serene daylight light mode
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                Switch between Midnight Sapphire dark and Sunlit Sky light mode
               </p>
             </div>
             <button
               type="button"
               onClick={toggleTheme}
-              className="min-h-[42px] px-4 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 inline-flex items-center gap-2 text-xs font-semibold text-[#071A1E] dark:text-[#E6F7F8] hover:border-cyan-400/50 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] inline-flex items-center gap-2 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400/60 cursor-pointer"
             >
               {preferences.theme === 'dark' ? (
                 <>
@@ -440,26 +437,26 @@ export function SettingsModule() {
                 </>
               ) : (
                 <>
-                  <Moon className="h-4 w-4 text-teal-700" />
+                  <Moon className="h-4 w-4 text-indigo-600" />
                   <span>{t.profile.darkMode}</span>
                 </>
               )}
             </button>
           </div>
 
-          <div className="space-y-2.5 pt-2 border-t border-teal-500/10 dark:border-cyan-500/15">
+          <div className="space-y-2.5 pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
             <div>
-              <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                 Global Arabic Display Style
               </p>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                 Applies across Digital Quran, Duas, Hadiths, Bookmarks, and Arabic cards (never alters Downloaded Printed PDF pages)
               </p>
             </div>
             <ArabicStyleSelector />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-teal-500/10 dark:border-cyan-500/15">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
             <ScaleOptionRow
               label="Arabic Text Scale"
               options={['sm', 'md', 'lg', 'xl']}
@@ -480,20 +477,22 @@ export function SettingsModule() {
 
       {/* B. Language & Region */}
       {visibleSections.has('language') && (
-        <SurfaceCard className="p-6 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <Globe className="h-5 w-5 text-teal-700 dark:text-cyan-300" />
+        <SurfaceCard accent="turquoise" className="p-6 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-cyan-400 to-teal-600 text-white shadow-md shadow-teal-500/25 flex items-center justify-center shrink-0">
+              <Globe className="h-5 w-5" />
+            </div>
             <div>
-              <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 Language &amp; Region
               </h3>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                 Changes interface copy and switches document direction (LTR / RTL) cleanly
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-teal-500/10 dark:bg-[#081C23] border border-teal-500/15 dark:border-cyan-500/20">
+          <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/45 dark:border-sky-400/20">
             {(
               [
                 { id: 'en', label: 'English (LTR)' },
@@ -505,10 +504,10 @@ export function SettingsModule() {
                 key={opt.id}
                 type="button"
                 onClick={() => void updatePreferences({ language: opt.id })}
-                className={`min-h-[42px] rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
+                className={`min-h-[42px] rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-all ${
                   preferences.language === opt.id
-                    ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                    : 'text-[#436468] dark:text-[#8FB4B8]'
+                    ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                    : 'text-[#496584] dark:text-[#98B4D4]'
                 }`}
               >
                 {opt.label}
@@ -520,15 +519,17 @@ export function SettingsModule() {
 
       {/* C. Location & Prayer */}
       {visibleSections.has('location') && (
-        <SurfaceCard className="p-6 space-y-5">
+        <SurfaceCard accent="sky" className="p-6 space-y-5">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2.5">
-              <MapPin className="h-5 w-5 text-teal-700 dark:text-cyan-300" />
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
+                <MapPin className="h-5 w-5" />
+              </div>
               <div>
-                <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                   Location &amp; Prayer Calculation
                 </h3>
-                <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                   Automatic GPS detection, calculation convention, Asr madhab &amp; Hijri offset
                 </p>
               </div>
@@ -547,150 +548,224 @@ export function SettingsModule() {
             </button>
           </div>
 
-          <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 bg-teal-50/40 dark:bg-[#05141A] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div>
-              <p className="font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                 Active: {locDisplay.displayFull}
               </p>
-              <p className="text-[#436468] dark:text-[#8FB4B8] font-mono-num">
+              <p className="text-[#496584] dark:text-[#98B4D4] font-mono-num">
                 {preferences.location.latitude.toFixed(4)}°,{' '}
                 {preferences.location.longitude.toFixed(4)}° ·{' '}
                 {preferences.location.timezone ?? 'Local'} ({preferences.location.source ?? 'preset'})
               </p>
             </div>
-            <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+            <label className="inline-flex items-center gap-2 font-semibold text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer">
               <input
                 type="checkbox"
                 checked={preferences.locationAutoMode !== false}
                 onChange={(e) =>
                   void updatePreferences({ locationAutoMode: e.target.checked })
                 }
-                className="h-4 w-4 accent-emerald-600"
+                className="h-4 w-4 accent-sky-600"
               />
               <span>Auto GPS Detection</span>
             </label>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="settings-city-select"
-                className="block text-xs font-semibold text-[#436468] dark:text-[#8FB4B8] mb-1.5"
-              >
-                Manual City Preset
-              </label>
-              <select
-                id="settings-city-select"
-                value={
-                  preferences.location.source === 'preset' &&
-                  PRESET_LOCATIONS.some((l) => l.city === preferences.location.city)
-                    ? preferences.location.city
-                    : 'custom'
-                }
-                onChange={(e) => {
-                  const chosen = PRESET_LOCATIONS.find((l) => l.city === e.target.value);
-                  if (chosen) {
-                    void updatePreferences({ location: chosen, locationAutoMode: false });
-                  }
-                }}
-                className="w-full min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3 text-sm text-[#071A1E] dark:text-[#E6F7F8]"
-              >
-                {preferences.location.source !== 'preset' && (
-                  <option value="custom">{locDisplay.displayFull}</option>
-                )}
-                {PRESET_LOCATIONS.map((loc) => (
-                  <option key={loc.city} value={loc.city}>
-                    {loc.city}, {loc.country}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {(() => {
+            const locationRecommendation = resolvePrayerDefaultsForLocation(preferences.location);
+            const calcAuto = preferences.calculationMethodAutoMode !== false;
+            const madhabAuto = preferences.madhabAutoMode !== false;
 
-            <div>
-              <label
-                htmlFor="settings-method-select"
-                className="block text-xs font-semibold text-[#436468] dark:text-[#8FB4B8] mb-1.5"
-              >
-                Prayer Calculation Method
-              </label>
-              <select
-                id="settings-method-select"
-                value={preferences.calculationMethod}
-                onChange={(e) =>
-                  void updatePreferences({
-                    calculationMethod: e.target.value as CalculationMethodId,
-                  })
-                }
-                className="w-full min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3 text-sm text-[#071A1E] dark:text-[#E6F7F8]"
-              >
-                {CALC_METHODS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <span className="block text-xs font-semibold text-[#436468] dark:text-[#8FB4B8] mb-1.5">
-                Asr Jurisprudence (Shadow Ratio)
-              </span>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23]">
-                {(['Shafi', 'Hanafi'] as MadhabId[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => void updatePreferences({ madhab: m })}
-                    className={`min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer ${
-                      preferences.madhab === m
-                        ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                        : 'text-[#436468] dark:text-[#8FB4B8]'
-                    }`}
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="settings-city-select"
+                    className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5"
                   >
-                    {m === 'Shafi' ? 'Standard / Shafi’i (1×)' : 'Hanafi (2×)'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <span className="block text-xs font-semibold text-[#436468] dark:text-[#8FB4B8] mb-1.5">
-                Hijri Calendar Sighting Offset
-              </span>
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23]">
-                {([-1, 0, 1] as const).map((offset) => (
-                  <button
-                    key={offset}
-                    type="button"
-                    onClick={() => void updatePreferences({ hijriAdjustment: offset })}
-                    className={`min-h-[38px] rounded-lg text-xs font-mono-num font-semibold cursor-pointer ${
-                      (preferences.hijriAdjustment ?? 0) === offset
-                        ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                        : 'text-[#436468] dark:text-[#8FB4B8]'
-                    }`}
+                    Manual City Preset
+                  </label>
+                  <select
+                    id="settings-city-select"
+                    value={
+                      preferences.location.source === 'preset' &&
+                      PRESET_LOCATIONS.some((l) => l.city === preferences.location.city)
+                        ? preferences.location.city
+                        : 'custom'
+                    }
+                    onChange={(e) => {
+                      const chosen = PRESET_LOCATIONS.find((l) => l.city === e.target.value);
+                      if (chosen) {
+                        void updatePreferences({ location: chosen, locationAutoMode: false });
+                      }
+                    }}
+                    className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
                   >
-                    {offset === 0 ? '0 days' : offset > 0 ? `+${offset} day` : `${offset} day`}
-                  </button>
-                ))}
+                    {preferences.location.source !== 'preset' && (
+                      <option value="custom">{locDisplay.displayFull}</option>
+                    )}
+                    {PRESET_LOCATIONS.map((loc) => (
+                      <option key={loc.city} value={loc.city}>
+                        {loc.city}, {loc.country}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="settings-method-select"
+                      className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]"
+                    >
+                      Prayer Calculation Method
+                    </label>
+                    <div className="inline-flex rounded-lg bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void updatePreferences({ calculationMethodAutoMode: true })
+                        }
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-all ${
+                          calcAuto
+                            ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                            : 'text-[#496584] dark:text-[#98B4D4]'
+                        }`}
+                      >
+                        Auto
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void updatePreferences({ calculationMethodAutoMode: false })
+                        }
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-all ${
+                          !calcAuto
+                            ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                            : 'text-[#496584] dark:text-[#98B4D4]'
+                        }`}
+                      >
+                        Manual
+                      </button>
+                    </div>
+                  </div>
+                  <select
+                    id="settings-method-select"
+                    value={preferences.calculationMethod}
+                    onChange={(e) =>
+                      void updatePreferences({
+                        calculationMethod: e.target.value as CalculationMethodId,
+                        calculationMethodAutoMode: false,
+                      })
+                    }
+                    className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+                  >
+                    {CALCULATION_METHOD_OPTIONS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
+                    {calcAuto
+                      ? `Auto for ${locationRecommendation.regionLabel} · ${getCalculationMethodLabel(
+                          preferences.calculationMethod
+                        )}`
+                      : `Manual · Recommended for ${locationRecommendation.regionLabel}: ${getCalculationMethodLabel(
+                          locationRecommendation.method
+                        )}`}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
+                      Asr Shadow Convention (Asr only)
+                    </span>
+                    <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                      {madhabAuto ? 'Auto' : 'Manual'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
+                    <button
+                      type="button"
+                      onClick={() => void updatePreferences({ madhabAutoMode: true })}
+                      className={`min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                        madhabAuto
+                          ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                          : 'text-[#496584] dark:text-[#98B4D4]'
+                      }`}
+                    >
+                      Auto
+                    </button>
+                    {(['Shafi', 'Hanafi'] as MadhabId[]).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() =>
+                          void updatePreferences({ madhab: m, madhabAutoMode: false })
+                        }
+                        className={`min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                          !madhabAuto && preferences.madhab === m
+                            ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                            : 'text-[#496584] dark:text-[#98B4D4]'
+                        }`}
+                      >
+                        {m === 'Shafi' ? 'Standard (1×)' : 'Hanafi (2×)'}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
+                    Active: {getAsrMadhabLabel(preferences.madhab)} ·{' '}
+                    {madhabAuto
+                      ? `Auto for ${locationRecommendation.regionLabel}`
+                      : `Manual override (Recommended: ${getAsrMadhabLabel(
+                          locationRecommendation.madhab
+                        )})`}
+                  </p>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5">
+                    Hijri Calendar Sighting Offset
+                  </span>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
+                    {([-1, 0, 1] as const).map((offset) => (
+                      <button
+                        key={offset}
+                        type="button"
+                        onClick={() => void updatePreferences({ hijriAdjustment: offset })}
+                        className={`min-h-[38px] rounded-lg text-xs font-mono-num font-semibold cursor-pointer transition-all ${
+                          (preferences.hijriAdjustment ?? 0) === offset
+                            ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                            : 'text-[#496584] dark:text-[#98B4D4]'
+                        }`}
+                      >
+                        {offset === 0 ? '0 days' : offset > 0 ? `+${offset} day` : `${offset} day`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            );
+          })()}
         </SurfaceCard>
       )}
 
       {/* D. Quran & Reading */}
       {visibleSections.has('quran') && (
-        <SurfaceCard className="p-6 space-y-4">
+        <SurfaceCard accent="emerald" className="p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <BookOpen className="h-5 w-5 text-teal-700 dark:text-cyan-300" />
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-500/25 flex items-center justify-center shrink-0">
+                <BookOpen className="h-5 w-5" />
+              </div>
               <div>
-                <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                   Quran &amp; Reading
                 </h3>
-                <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                   Independent verse layers, text scales, and Printed Quran Library access
                 </p>
               </div>
@@ -700,14 +775,14 @@ export function SettingsModule() {
               <button
                 type="button"
                 onClick={() => openSurah(readingProgress.surahNumber)}
-                className="min-h-[38px] px-3 rounded-xl border border-teal-500/25 dark:border-cyan-500/25 text-xs font-semibold text-teal-700 dark:text-cyan-300 cursor-pointer"
+                className="min-h-[38px] px-3.5 rounded-xl border border-emerald-400/40 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 cursor-pointer"
               >
                 Resume {readingProgress.surahNameEnglish}
               </button>
               <button
                 type="button"
                 onClick={openPrintedQuran}
-                className="min-h-[38px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-semibold shadow-sm cursor-pointer"
               >
                 Open Printed Quran PDFs
               </button>
@@ -737,10 +812,10 @@ export function SettingsModule() {
                 type="button"
                 aria-pressed={layer.val}
                 onClick={() => void updatePreferences({ [layer.key]: !layer.val })}
-                className={`min-h-[44px] px-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold cursor-pointer ${
+                className={`min-h-[44px] px-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold cursor-pointer transition-all ${
                   layer.val
-                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-800 dark:text-cyan-200'
-                    : 'border-teal-500/15 dark:border-cyan-500/20 text-[#436468] dark:text-[#8FB4B8]'
+                    ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                    : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
                 }`}
               >
                 <span>{layer.label}</span>
@@ -780,15 +855,17 @@ export function SettingsModule() {
 
       {/* E. Audio (Adhan) */}
       {visibleSections.has('audio') && (
-        <SurfaceCard className="p-6 space-y-4">
+        <SurfaceCard accent="royal" className="p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Volume2 className="h-5 w-5 text-teal-700 dark:text-cyan-300" />
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0">
+                <Volume2 className="h-5 w-5" />
+              </div>
               <div>
-                <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                   Adhan &amp; Audio
                 </h3>
-                <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                   Prayer time audio mode, recording choice, and in-app playback volume
                 </p>
               </div>
@@ -797,7 +874,7 @@ export function SettingsModule() {
             <button
               type="button"
               onClick={() => openTool('prayer-times')}
-              className="min-h-[38px] px-3 rounded-xl border border-teal-500/25 dark:border-cyan-500/25 text-xs font-semibold text-teal-700 dark:text-cyan-300 cursor-pointer"
+              className="min-h-[38px] px-3.5 rounded-xl border border-indigo-400/35 bg-indigo-500/10 text-xs font-semibold text-indigo-700 dark:text-sky-300 cursor-pointer"
             >
               Per-Prayer Adhan Matrix
             </button>
@@ -806,7 +883,7 @@ export function SettingsModule() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium text-[#071A1E] dark:text-[#E6F7F8]">
+                <span className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                   Play Adhan at Prayer Time
                 </span>
                 <button
@@ -818,8 +895,8 @@ export function SettingsModule() {
                   }
                   className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
                     adhan.globalEnabled
-                      ? 'bg-emerald-600 text-white'
-                      : 'border border-teal-500/25 text-[#436468] dark:text-[#8FB4B8]'
+                      ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                      : 'border border-sky-300/60 dark:border-sky-400/25 text-[#496584] dark:text-[#98B4D4]'
                   }`}
                 >
                   {adhan.globalEnabled ? 'Enabled' : 'Disabled'}
@@ -827,10 +904,10 @@ export function SettingsModule() {
               </div>
 
               <div>
-                <span className="block text-xs font-semibold text-[#436468] dark:text-[#8FB4B8] mb-1.5">
+                <span className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5">
                   Playback Mode
                 </span>
-                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23]">
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
                   {(
                     [
                       { id: 'full_adhan', label: 'Full Adhan' },
@@ -842,10 +919,10 @@ export function SettingsModule() {
                       key={m.id}
                       type="button"
                       onClick={() => void updateAdhanSettings({ playbackMode: m.id })}
-                      className={`min-h-[36px] rounded-lg text-xs font-semibold cursor-pointer ${
+                      className={`min-h-[36px] rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                         adhan.playbackMode === m.id
-                          ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                          : 'text-[#436468] dark:text-[#8FB4B8]'
+                          ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                          : 'text-[#496584] dark:text-[#98B4D4]'
                       }`}
                     >
                       {m.label}
@@ -859,7 +936,7 @@ export function SettingsModule() {
               <div>
                 <label
                   htmlFor="settings-adhan-track"
-                  className="block text-xs font-semibold text-[#436468] dark:text-[#8FB4B8] mb-1.5"
+                  className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5"
                 >
                   Default Adhan Reciter
                 </label>
@@ -869,7 +946,7 @@ export function SettingsModule() {
                   onChange={(e) =>
                     void updateAdhanSettings({ defaultTrackId: e.target.value })
                   }
-                  className="w-full min-h-[42px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3 text-xs text-[#071A1E] dark:text-[#E6F7F8]"
+                  className="w-full min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                 >
                   {ADHAN_TRACKS.map((track) => (
                     <option key={track.id} value={track.id}>
@@ -884,12 +961,12 @@ export function SettingsModule() {
                   type="button"
                   onClick={() => void updateAdhanSettings({ muted: !adhan.muted })}
                   aria-label={adhan.muted ? 'Unmute Adhan' : 'Mute Adhan'}
-                  className="min-h-[38px] min-w-[38px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 flex items-center justify-center cursor-pointer"
+                  className="min-h-[38px] min-w-[38px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] flex items-center justify-center cursor-pointer"
                 >
                   {adhan.muted ? (
                     <VolumeX className="h-4 w-4 text-rose-500" />
                   ) : (
-                    <Volume2 className="h-4 w-4 text-teal-700 dark:text-cyan-300" />
+                    <Volume2 className="h-4 w-4 text-sky-600 dark:text-sky-300" />
                   )}
                 </button>
                 <input
@@ -901,9 +978,9 @@ export function SettingsModule() {
                     void updateAdhanSettings({ volume: Number(e.target.value) })
                   }
                   aria-label="In-app Adhan volume"
-                  className="flex-1 accent-emerald-600"
+                  className="flex-1 accent-sky-600"
                 />
-                <span className="w-10 text-right font-mono-num text-xs font-semibold">
+                <span className="w-10 text-right font-mono-num text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                   {adhan.volume}%
                 </span>
                 {adhanPlayerState.status === 'playing' ||
@@ -920,7 +997,7 @@ export function SettingsModule() {
                   <button
                     type="button"
                     onClick={handleTestAdhan}
-                    className="min-h-[38px] px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/12 text-xs font-semibold text-teal-800 dark:text-cyan-200 cursor-pointer"
+                    className="min-h-[38px] px-3.5 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-800 dark:text-sky-200 cursor-pointer"
                   >
                     Test
                   </button>
@@ -936,25 +1013,27 @@ export function SettingsModule() {
 
       {/* G. Account & Privacy */}
       {visibleSections.has('account') && (
-        <SurfaceCard className="p-6 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck className="h-5 w-5 text-teal-700 dark:text-cyan-300" />
+        <SurfaceCard accent="royal" className="p-6 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
             <div>
-              <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 Account &amp; Privacy
               </h3>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                 Sync status, account access, and local-first privacy guarantees
               </p>
             </div>
           </div>
 
-          <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 bg-teal-50/40 dark:bg-[#05141A] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5 text-xs">
-              <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {authUser ? `${authUser.name} (${authUser.email})` : 'Local Guest Mode Active'}
               </p>
-              <p className="text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-[#496584] dark:text-[#98B4D4]">
                 {authUser
                   ? `Cloud sync status: ${syncStatus}${lastSyncedAt ? ` · Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}` : ''}`
                   : 'Bookmarks, prayer logs, and settings stay stored locally in IndexedDB on this device.'}
@@ -966,7 +1045,7 @@ export function SettingsModule() {
                 <button
                   type="button"
                   onClick={() => void syncNow()}
-                  className="min-h-[38px] px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-xs font-semibold text-teal-700 dark:text-cyan-200 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[38px] px-3 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-700 dark:text-sky-200 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>Sync Now</span>
@@ -975,7 +1054,7 @@ export function SettingsModule() {
               <button
                 type="button"
                 onClick={() => setActiveTab('profile')}
-                className="min-h-[38px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="noor-btn-3d min-h-[38px] px-3.5 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <User className="h-3.5 w-3.5" />
                 <span>Manage Account in Profile</span>
@@ -983,14 +1062,14 @@ export function SettingsModule() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-teal-500/10 dark:border-cyan-500/15">
-            <p className="text-xs text-[#436468] dark:text-[#8FB4B8] max-w-xl">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
+            <p className="text-xs text-[#496584] dark:text-[#98B4D4] max-w-xl">
               Your GPS location coordinates and prayer calculations run locally in your browser without ads or analytics trackers. Resetting display defaults never deletes your bookmarks, prayer logs, or offline PDFs.
             </p>
             <button
               type="button"
               onClick={() => void handleResetDisplayDefaults()}
-              className="min-h-[40px] px-3.5 rounded-xl border border-teal-500/25 dark:border-cyan-500/25 text-xs font-semibold text-[#071A1E] dark:text-[#E6F7F8] inline-flex items-center gap-1.5 hover:border-cyan-400/50 cursor-pointer"
+              className="min-h-[40px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/25 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 hover:border-sky-400/60 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset Display Defaults</span>
@@ -1001,45 +1080,47 @@ export function SettingsModule() {
 
       {/* H. Storage & Downloads */}
       {visibleSections.has('storage') && (
-        <SurfaceCard className="p-6 space-y-5">
+        <SurfaceCard accent="emerald" className="p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Database className="h-5 w-5 text-teal-700 dark:text-cyan-300" />
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-600 text-white shadow-md shadow-emerald-500/25 flex items-center justify-center shrink-0">
+                <Database className="h-5 w-5" />
+              </div>
               <div>
-                <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                   Storage &amp; Offline Downloads
                 </h3>
-                <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                   Manage Printed Quran PDFs, cached Surahs, Ayah audio, and browser storage quota
                 </p>
               </div>
             </div>
 
             {storageEst.supported && storageEst.quotaBytes > 0 && (
-              <span className="rounded-xl border border-cyan-500/25 bg-cyan-500/10 px-3 py-1.5 text-xs font-mono-num text-teal-800 dark:text-cyan-200">
+              <span className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs font-mono-num text-sky-800 dark:text-sky-200">
                 Used: {formatBytes(storageEst.usedBytes)} / {formatBytes(storageEst.quotaBytes)}
               </span>
             )}
           </div>
 
           <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 p-3 bg-teal-50/40 dark:bg-[#05141A]">
-              <p className="font-mono-num text-xl font-bold text-teal-700 dark:text-cyan-300">
+            <div className="rounded-xl border border-emerald-400/20 p-3 bg-emerald-50/50 dark:bg-[#09182D]">
+              <p className="font-mono-num text-xl font-bold text-emerald-700 dark:text-emerald-300">
                 {downloadedPdfs.length}
               </p>
-              <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">Printed PDFs</p>
+              <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">Printed PDFs</p>
             </div>
-            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 p-3 bg-teal-50/40 dark:bg-[#05141A]">
-              <p className="font-mono-num text-xl font-bold text-teal-700 dark:text-cyan-300">
+            <div className="rounded-xl border border-sky-400/20 p-3 bg-sky-50/50 dark:bg-[#09182D]">
+              <p className="font-mono-num text-xl font-bold text-sky-700 dark:text-sky-300">
                 {offlineSurahCount}
               </p>
-              <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">Cached Surahs</p>
+              <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">Cached Surahs</p>
             </div>
-            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 p-3 bg-teal-50/40 dark:bg-[#05141A]">
-              <p className="font-mono-num text-xl font-bold text-teal-700 dark:text-cyan-300">
+            <div className="rounded-xl border border-indigo-400/20 p-3 bg-indigo-50/50 dark:bg-[#09182D]">
+              <p className="font-mono-num text-xl font-bold text-indigo-700 dark:text-indigo-300">
                 {audioSurahCount} · {cachedAdhanCount}
               </p>
-              <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
                 Audio Surahs · Adhans
               </p>
             </div>
@@ -1047,22 +1128,22 @@ export function SettingsModule() {
 
           {downloadedPdfs.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
                 Saved Printed Quran Editions on Device
               </p>
-              <div className="divide-y divide-teal-500/10 dark:divide-cyan-500/15 rounded-xl border border-teal-500/15 dark:border-cyan-500/20">
+              <div className="divide-y divide-sky-200/60 dark:divide-sky-400/15 rounded-xl border border-sky-300/45 dark:border-sky-400/20 overflow-hidden">
                 {downloadedPdfs.map((rec) => {
                   const ed = getPrintedQuranEditionById(rec.editionId);
                   return (
                     <div
                       key={rec.editionId}
-                      className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
+                      className="px-4 py-3 flex items-center justify-between gap-3 text-xs bg-white/60 dark:bg-[#09152B]"
                     >
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#071A1E] dark:text-[#E6F7F8] truncate">
+                        <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
                           {ed ? ed.titleEnglish : rec.editionId}
                         </p>
-                        <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8] font-mono-num">
+                        <p className="text-[11px] text-[#496584] dark:text-[#98B4D4] font-mono-num">
                           {formatBytes(rec.downloadedBytes)} · {rec.status}
                           {rec.lastPage > 1 ? ` · Page ${rec.lastPage}` : ''}
                         </p>
@@ -1083,11 +1164,11 @@ export function SettingsModule() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-teal-500/10 dark:border-cyan-500/15">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
             <button
               type="button"
               onClick={openPrintedQuran}
-              className="min-h-[40px] px-3.5 rounded-xl border border-emerald-600/30 bg-emerald-600/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <HardDrive className="h-3.5 w-3.5" />
               <span>Manage in Printed Quran Library</span>
@@ -1120,28 +1201,30 @@ export function SettingsModule() {
 
       {/* I. About & Support */}
       {visibleSections.has('about') && (
-        <SurfaceCard className="p-6 space-y-3">
-          <div className="flex items-center gap-2.5">
-            <Info className="h-5 w-5 text-teal-700 dark:text-cyan-300" />
+        <SurfaceCard accent="sky" className="p-6 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-sky-400 to-teal-500 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
+              <Info className="h-5 w-5" />
+            </div>
             <div>
-              <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 About Noor AI &amp; Verified Sources
               </h3>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                 Offline-First Islamic Companion · PWA Ready
               </p>
             </div>
           </div>
 
-          <div className="text-xs leading-relaxed text-[#436468] dark:text-[#8FB4B8] space-y-2">
+          <div className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4] space-y-2">
             <p>
               <strong>Digital Texts &amp; Prayers:</strong> Astronomical prayer calculations run locally via the Adhan engine. Quran text layers use verified Uthmani Arabic, Muhiuddin Khan Bengali translation, and Saheeh International English translation.
             </p>
             <p>
               <strong>Printed Quran Library:</strong> Only open-licensed or authorized free distributions (King Fahd Complex Mushaf Madinah, Maktaba Yasin CC BY-NC-ND 3.0 15-Line Tajweedi Mushaf, Internet Archive open editions) are linked for direct download. Commercial print editions without an official free PDF (such as Emdadia Library Dhaka editions) are respectfully marked <em>Source Required / Coming Soon</em> with an option to import your own legal local PDF.
             </p>
-            <p className="inline-flex items-center gap-1.5 text-teal-700 dark:text-cyan-300 font-medium">
-              <Cloud className="h-3.5 w-3.5" />
+            <p className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-300 font-semibold">
+              <Cloud className="h-3.5 w-3.5 shrink-0" />
               <span>
                 Web Note: Browser notifications &amp; automatic Adhan audio require the Noor AI tab or installed PWA to remain open or permitted by your OS.
               </span>
@@ -1165,18 +1248,18 @@ function ScaleOptionRow({
   onChange: (val: string) => void;
 }) {
   return (
-    <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 px-3.5 py-2.5 flex items-center justify-between gap-2">
-      <span className="text-xs font-medium text-[#233F43] dark:text-[#CBE3E6]">{label}</span>
-      <div className="flex items-center gap-1 p-0.5 rounded-lg bg-teal-500/10 dark:bg-[#081C23]">
+    <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white/60 dark:bg-[#09152B]">
+      <span className="text-xs font-semibold text-[#0C1E38] dark:text-[#E2EEFF]">{label}</span>
+      <div className="flex items-center gap-1 p-0.5 rounded-lg bg-sky-100/80 dark:bg-[#0D1E3A]">
         {options.map((opt) => (
           <button
             key={opt}
             type="button"
             onClick={() => onChange(opt)}
-            className={`min-h-[30px] px-2.5 rounded-md text-[11px] font-semibold uppercase cursor-pointer ${
+            className={`min-h-[30px] px-2.5 rounded-md text-[11px] font-semibold uppercase cursor-pointer transition-all ${
               value === opt
-                ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                : 'text-[#436468] dark:text-[#8FB4B8]'
+                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                : 'text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             {opt}

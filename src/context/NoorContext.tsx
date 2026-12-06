@@ -73,6 +73,7 @@ import {
   normalizeLearningProgress,
 } from '../utils/learningEngine';
 import { calculatePrayerTimesOffline } from '../utils/offlinePrayers';
+import { resolveEffectivePrayerSettings } from '../utils/prayerMethodResolver';
 
 type DeepLinkDuaCategory = 'Morning' | 'Evening' | 'Sleep';
 
@@ -139,7 +140,9 @@ const FALLBACK_PREFS: UserPreferences = {
   },
   locationAutoMode: true,
   calculationMethod: 'Karachi',
+  calculationMethodAutoMode: true,
   madhab: 'Hanafi',
+  madhabAutoMode: true,
   notifications: {
     fajr: true,
     dhuhr: true,
@@ -230,15 +233,30 @@ function sanitizePreferences(raw?: Partial<UserPreferences>): UserPreferences {
       },
     },
   };
+  const mergedLocation: UserLocation = {
+    ...FALLBACK_PREFS.location,
+    ...(raw?.location ?? {}),
+  };
+  const effectivePrayer = resolveEffectivePrayerSettings(
+    {
+      location: mergedLocation,
+      calculationMethod: raw?.calculationMethod ?? FALLBACK_PREFS.calculationMethod,
+      calculationMethodAutoMode: raw?.calculationMethodAutoMode,
+      madhab: raw?.madhab ?? FALLBACK_PREFS.madhab,
+      madhabAutoMode: raw?.madhabAutoMode,
+    },
+    mergedLocation
+  );
   return {
     ...FALLBACK_PREFS,
     ...(raw ?? {}),
     locationAutoMode: raw?.locationAutoMode !== false,
     arabicStyle: raw?.arabicStyle === 'standard' ? 'standard' : 'nurani',
-    location: {
-      ...FALLBACK_PREFS.location,
-      ...(raw?.location ?? {}),
-    },
+    location: mergedLocation,
+    calculationMethod: effectivePrayer.calculationMethod,
+    calculationMethodAutoMode: effectivePrayer.calculationMethodAutoMode,
+    madhab: effectivePrayer.madhab,
+    madhabAutoMode: effectivePrayer.madhabAutoMode,
     notifications,
     adhanSettings: normalizeAdhanSettings(raw?.adhanSettings, notifications),
   };
@@ -706,15 +724,24 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           sanitized.location.source === 'preset' &&
           lastGpsFallbackRef.current
         ) {
+          const gpsLoc = lastGpsFallbackRef.current;
+          const effective = resolveEffectivePrayerSettings(sanitized, gpsLoc);
           return {
             ...snap,
             preferences: {
               ...sanitized,
-              location: lastGpsFallbackRef.current,
+              location: gpsLoc,
+              calculationMethod: effective.calculationMethod,
+              calculationMethodAutoMode: effective.calculationMethodAutoMode,
+              madhab: effective.madhab,
+              madhabAutoMode: effective.madhabAutoMode,
             },
           };
         }
-        return snap;
+        return {
+          ...snap,
+          preferences: sanitized,
+        };
       };
 
       if (storedSession?.token && storedSession?.user) {
@@ -730,10 +757,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         } else if (lastGpsFallbackRef.current) {
           applySnapshotToState({
             ...stateSnapshotRef.current,
-            preferences: {
+            preferences: sanitizePreferences({
               ...FALLBACK_PREFS,
               location: lastGpsFallbackRef.current,
-            },
+            }),
           });
         }
       } else if (storedGuest?.snapshot) {
@@ -741,10 +768,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       } else if (lastGpsFallbackRef.current) {
         applySnapshotToState({
           ...stateSnapshotRef.current,
-          preferences: {
+          preferences: sanitizePreferences({
             ...FALLBACK_PREFS,
             location: lastGpsFallbackRef.current,
-          },
+          }),
         });
       }
 
@@ -777,16 +804,24 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           currentPrefs.location.source === 'gps' &&
           incomingPrefs.location.source !== 'gps'
         ) {
+          const effective = resolveEffectivePrayerSettings(incomingPrefs, currentPrefs.location);
           return {
             ...serverSnap,
             preferences: {
               ...incomingPrefs,
               location: currentPrefs.location,
               locationAutoMode: true,
+              calculationMethod: effective.calculationMethod,
+              calculationMethodAutoMode: effective.calculationMethodAutoMode,
+              madhab: effective.madhab,
+              madhabAutoMode: effective.madhabAutoMode,
             },
           };
         }
-        return serverSnap;
+        return {
+          ...serverSnap,
+          preferences: incomingPrefs,
+        };
       };
 
       if (storedSession?.token && storedSession?.user) {
@@ -971,10 +1006,40 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           : currentPrefs.adhanSettings,
         nextNotifications
       );
+
+      const nextLocation = patch.location ? { ...patch.location } : currentPrefs.location;
+      const nextCalcAutoMode =
+        typeof patch.calculationMethodAutoMode === 'boolean'
+          ? patch.calculationMethodAutoMode
+          : patch.calculationMethod !== undefined
+            ? false
+            : currentPrefs.calculationMethodAutoMode !== false;
+      const nextMadhabAutoMode =
+        typeof patch.madhabAutoMode === 'boolean'
+          ? patch.madhabAutoMode
+          : patch.madhab !== undefined
+            ? false
+            : currentPrefs.madhabAutoMode !== false;
+
+      const effectivePrayer = resolveEffectivePrayerSettings(
+        {
+          location: nextLocation,
+          calculationMethod: patch.calculationMethod ?? currentPrefs.calculationMethod,
+          calculationMethodAutoMode: nextCalcAutoMode,
+          madhab: patch.madhab ?? currentPrefs.madhab,
+          madhabAutoMode: nextMadhabAutoMode,
+        },
+        nextLocation
+      );
+
       const next: UserPreferences = {
         ...currentPrefs,
         ...patch,
-        location: patch.location ? { ...patch.location } : currentPrefs.location,
+        location: nextLocation,
+        calculationMethod: effectivePrayer.calculationMethod,
+        calculationMethodAutoMode: effectivePrayer.calculationMethodAutoMode,
+        madhab: effectivePrayer.madhab,
+        madhabAutoMode: effectivePrayer.madhabAutoMode,
         notifications: nextNotifications,
         adhanSettings: nextAdhanSettings,
       };
@@ -989,7 +1054,16 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       stateSnapshotRef.current = nextSnapshot;
       await persistSnapshotLocally(nextSnapshot, Boolean(authUserRef.current));
 
-      if (patch.location || patch.calculationMethod || patch.madhab) {
+      const prayerSettingsChanged =
+        Boolean(patch.location) ||
+        next.calculationMethod !== currentPrefs.calculationMethod ||
+        next.madhab !== currentPrefs.madhab ||
+        patch.calculationMethod !== undefined ||
+        patch.madhab !== undefined ||
+        patch.calculationMethodAutoMode !== undefined ||
+        patch.madhabAutoMode !== undefined;
+
+      if (prayerSettingsChanged) {
         computeLocalPrayers(next);
       }
       if (patch.location && patch.location.source !== 'gps' && patch.locationAutoMode === false) {
@@ -1010,11 +1084,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
       if (
         isOnline &&
-        (patch.location ||
-          patch.calculationMethod ||
-          patch.madhab ||
-          patch.notifications ||
-          patch.adhanSettings)
+        (prayerSettingsChanged || patch.notifications || patch.adhanSettings)
       ) {
         void syncWebPushScheduleToServer(next).then((synced) => {
           if (synced) {
@@ -1090,9 +1160,15 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             source: 'gps',
             accuracyMeters: coordsRes.accuracyMeters,
           };
+          const provisionalEffective = resolveEffectivePrayerSettings(
+            currentPrefs,
+            provisionalLocation
+          );
           computeLocalPrayers({
             ...currentPrefs,
             location: provisionalLocation,
+            calculationMethod: provisionalEffective.calculationMethod,
+            madhab: provisionalEffective.madhab,
           });
         }
 
@@ -1132,6 +1208,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           area: geo.area,
           city: geo.city,
           country: geo.country,
+          countryCode: geo.countryCode,
           latitude: coordsRes.latitude,
           longitude: coordsRes.longitude,
           timezone: finalTz,
@@ -1269,6 +1346,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             area: geo.area,
             city: geo.city,
             country: geo.country,
+            countryCode: geo.countryCode,
             timezone: resolveLocalTimezoneForCoords(loc.latitude, loc.longitude, geo.timezone),
             updatedAt: new Date().toISOString(),
           };

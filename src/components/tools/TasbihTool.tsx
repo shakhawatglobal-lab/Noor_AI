@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Plus,
   RotateCcw,
+  RotateCw,
   Save,
   Trash2,
   Undo2,
@@ -15,7 +16,7 @@ import { TASBIH_PRESET_MAP } from '../../data/tasbihPresets';
 import { getTranslations } from '../../i18n/translations';
 import { offlineDb } from '../../services/offlineDb';
 import type { TasbihItem, TasbihSessionRecord } from '../../types/noor';
-import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 const TASBIH_PREFS_KEY = 'noor_tasbih_feedback_prefs_v1';
 
@@ -281,9 +282,12 @@ export function TasbihTool() {
 
   return (
     <div className="space-y-6">
-      <SectionHeader
+      <FeatureHeroBanner
+        accent="violet"
+        arabicTitle="التسبيح والذكر"
         title={t.tasbih.title}
         subtitle={t.tasbih.subtitle}
+        icon={<RotateCw className="h-6 w-6 text-white" />}
         action={
           <div className="flex items-center gap-2">
             <button
@@ -292,12 +296,16 @@ export function TasbihTool() {
                 setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
               }
               aria-label={feedbackPrefs.soundEnabled ? t.tasbih.soundOn : t.tasbih.soundOff}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-cyan-900/15 dark:border-cyan-400/25 bg-white/90 dark:bg-[#08161C] text-teal-700 dark:text-cyan-300 cursor-pointer"
+              className={`min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl border backdrop-blur-md transition-colors cursor-pointer ${
+                feedbackPrefs.soundEnabled
+                  ? 'bg-white/25 border-white/40 text-white'
+                  : 'bg-black/15 border-white/20 text-white/60'
+              }`}
             >
               {feedbackPrefs.soundEnabled ? (
                 <Volume2 className="h-4 w-4" />
               ) : (
-                <VolumeX className="h-4 w-4 text-slate-400" />
+                <VolumeX className="h-4 w-4" />
               )}
             </button>
             <button
@@ -309,10 +317,10 @@ export function TasbihTool() {
                 }))
               }
               aria-label="Toggle Haptics"
-              className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+              className={`min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl border backdrop-blur-md transition-colors cursor-pointer ${
                 feedbackPrefs.vibrationEnabled
-                  ? 'border-cyan-500/40 bg-cyan-500/10 text-teal-700 dark:text-cyan-300'
-                  : 'border-cyan-900/15 dark:border-cyan-400/20 bg-white/90 dark:bg-[#08161C] text-slate-400'
+                  ? 'bg-white/25 border-white/40 text-white'
+                  : 'bg-black/15 border-white/20 text-white/60'
               }`}
             >
               <Vibrate className="h-4 w-4" />
@@ -335,8 +343,8 @@ export function TasbihTool() {
                   isCustom ? 'rounded-l-xl' : 'rounded-xl'
                 } ${
                   isSelected
-                    ? 'noor-btn-3d text-white font-semibold'
-                    : 'border border-cyan-900/15 dark:border-cyan-400/20 bg-white/90 dark:bg-[#08161C] text-[#071A1E] dark:text-cyan-100 hover:border-cyan-500/45'
+                    ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-semibold shadow-md shadow-violet-500/25'
+                    : 'border border-sky-200/80 dark:border-sky-400/20 bg-white/95 dark:bg-[#0D1E3A] text-[#0C1E38] dark:text-[#F0F7FF] hover:border-violet-400'
                 }`}
               >
                 {item.label}
@@ -346,7 +354,7 @@ export function TasbihTool() {
                   type="button"
                   onClick={() => handleDeleteCustom(item.id)}
                   aria-label="Remove custom Dhikr"
-                  className="min-h-[40px] px-2.5 rounded-r-xl border border-l-0 border-cyan-900/15 dark:border-cyan-400/20 bg-rose-500/10 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                  className="min-h-[40px] px-2.5 rounded-r-xl border border-l-0 border-sky-200/80 dark:border-sky-400/20 bg-rose-500/10 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -358,7 +366,7 @@ export function TasbihTool() {
         <button
           type="button"
           onClick={() => setShowCustomForm((v) => !v)}
-          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-dashed border-cyan-500/45 bg-cyan-500/5 px-3.5 py-2 text-xs font-semibold text-teal-700 dark:text-cyan-300 hover:bg-cyan-500/15 cursor-pointer"
+          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-dashed border-violet-400/60 bg-violet-500/10 px-3.5 py-2 text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-500/20 cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5" />
           <span>{t.tasbih.newCustom}</span>
@@ -366,7 +374,7 @@ export function TasbihTool() {
       </div>
 
       {showCustomForm && (
-        <SurfaceCard className="p-5">
+        <SurfaceCard accent="violet" className="p-5">
           <form onSubmit={handleAddCustomDhikr} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <input
               type="text"
@@ -374,21 +382,21 @@ export function TasbihTool() {
               value={customLabel}
               onChange={(e) => setCustomLabel(e.target.value)}
               placeholder="Dhikr title (e.g. Ya Hayyu Ya Qayyum)"
-              className="min-h-[42px] rounded-xl border border-cyan-900/15 dark:border-cyan-400/25 bg-[#F4FAF8] dark:bg-[#041015] px-3.5 text-sm"
+              className="min-h-[42px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3.5 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
             />
             <input
               type="text"
               value={customArabic}
               onChange={(e) => setCustomArabic(e.target.value)}
               placeholder="Arabic text (optional)"
-              className="min-h-[42px] rounded-xl border border-cyan-900/15 dark:border-cyan-400/25 bg-[#F4FAF8] dark:bg-[#041015] px-3.5 text-sm font-arabic text-right"
+              className="min-h-[42px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3.5 text-sm font-arabic text-right text-[#0C1E38] dark:text-[#F0F7FF]"
             />
             <input
               type="text"
               value={customBengali}
               onChange={(e) => setCustomBengali(e.target.value)}
               placeholder="Meaning / Bengali (optional)"
-              className="min-h-[42px] rounded-xl border border-cyan-900/15 dark:border-cyan-400/25 bg-[#F4FAF8] dark:bg-[#041015] px-3.5 text-sm"
+              className="min-h-[42px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3.5 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
             />
             <div className="flex gap-2">
               <input
@@ -397,7 +405,7 @@ export function TasbihTool() {
                 max={10000}
                 value={customTarget}
                 onChange={(e) => setCustomTarget(Number(e.target.value))}
-                className="w-24 min-h-[42px] rounded-xl border border-cyan-900/15 dark:border-cyan-400/25 bg-[#F4FAF8] dark:bg-[#041015] px-3 text-sm font-mono-num"
+                className="w-24 min-h-[42px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3 text-sm font-mono-num text-[#0C1E38] dark:text-[#F0F7FF]"
               />
               <button
                 type="submit"
@@ -410,35 +418,34 @@ export function TasbihTool() {
         </SurfaceCard>
       )}
 
-      {/* MAIN FUTURISTIC ORBITAL COUNTER STAGE */}
+      {/* MAIN ORBITAL COUNTER STAGE */}
       {activeItem && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <SurfaceCard className="lg:col-span-8 p-6 sm:p-8 flex flex-col items-center relative overflow-hidden">
+          <SurfaceCard accent="violet" className="lg:col-span-8 p-6 sm:p-8 flex flex-col items-center relative overflow-hidden">
             <div className="pointer-events-none absolute inset-0 islamic-lattice opacity-35" />
 
             {/* Active Dhikr Text */}
             <div className="relative z-10 text-center max-w-lg space-y-1.5">
-              <p className="font-arabic text-3xl sm:text-4xl font-bold text-[#071A1E] dark:text-cyan-50">
+              <p className="font-arabic text-3xl sm:text-4xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {activeItem.arabic}
               </p>
-              <p className="text-sm font-semibold text-teal-700 dark:text-cyan-300">
+              <p className="text-sm font-semibold text-violet-700 dark:text-violet-300">
                 {activeItem.label}
               </p>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                 {lang === 'bn' && activeItem.bengali ? activeItem.bengali : activeItem.meaning}
               </p>
             </div>
 
             {/* Huge 3D Concentric Glowing Touch Button */}
             <div className="relative z-10 my-7 flex items-center justify-center">
-              {/* Outer Pulse Halo */}
               <div
                 className={`pointer-events-none absolute -inset-4 rounded-full transition-all duration-200 ${
                   cycleJustCompleted
                     ? 'bg-emerald-400/25 scale-105 shadow-[0_0_65px_rgba(16,185,129,0.55)]'
                     : pulseActive
-                      ? 'bg-cyan-400/20 scale-[1.03] shadow-[0_0_50px_rgba(34,211,238,0.45)]'
-                      : 'bg-cyan-500/5'
+                      ? 'bg-violet-400/25 scale-[1.03] shadow-[0_0_50px_rgba(139,92,246,0.45)]'
+                      : 'bg-sky-500/5'
                 }`}
               />
 
@@ -450,16 +457,14 @@ export function TasbihTool() {
                   pulseActive ? 'scale-[0.96]' : 'hover:scale-[1.015] active:scale-[0.96]'
                 }`}
               >
-                {/* SVG Neon Progress Ring */}
                 <svg viewBox="0 0 280 280" className="absolute inset-0 w-full h-full -rotate-90">
                   <defs>
                     <linearGradient id="tasbihRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#22D3EE" />
-                      <stop offset="50%" stopColor="#14B8A6" />
+                      <stop offset="0%" stopColor="#8B5CF6" />
+                      <stop offset="50%" stopColor="#38BDF8" />
                       <stop offset="100%" stopColor="#10B981" />
                     </linearGradient>
                   </defs>
-                  {/* Background Track */}
                   <circle
                     cx="140"
                     cy="140"
@@ -467,9 +472,8 @@ export function TasbihTool() {
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="12"
-                    className="text-cyan-900/12 dark:text-cyan-400/15"
+                    className="text-sky-900/10 dark:text-sky-400/15"
                   />
-                  {/* Neon Progress Arc */}
                   <circle
                     cx="140"
                     cy="140"
@@ -484,15 +488,15 @@ export function TasbihTool() {
                   />
                 </svg>
 
-                {/* Inner 3D Tactile Sphere */}
-                <div className="w-52 h-52 sm:w-56 sm:h-56 rounded-full bg-gradient-to-br from-[#FFFFFF] via-[#ECFAF8] to-[#D6F3EE] dark:from-[#0B262F] dark:via-[#06181F] dark:to-[#030D11] border border-cyan-500/35 dark:border-cyan-400/40 shadow-[0_18px_40px_-14px_rgba(8,145,178,0.45),inset_0_2px_6px_rgba(255,255,255,0.45)] dark:shadow-[0_22px_45px_-12px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(165,243,252,0.22)] flex flex-col items-center justify-center px-4">
-                  <span className="font-mono-num text-6xl sm:text-7xl font-bold tracking-tight text-[#071A1E] dark:text-white">
+                {/* Inner Tactile Sphere */}
+                <div className="w-52 h-52 sm:w-56 sm:h-56 rounded-full bg-gradient-to-br from-[#FFFFFF] via-[#F2F7FF] to-[#DFECFF] dark:from-[#12274F] dark:via-[#0A1834] dark:to-[#060F24] border border-violet-400/40 dark:border-sky-400/35 shadow-[0_18px_40px_-14px_rgba(99,102,241,0.45),inset_0_2px_6px_rgba(255,255,255,0.65)] dark:shadow-[0_22px_45px_-12px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(186,230,253,0.22)] flex flex-col items-center justify-center px-4">
+                  <span className="font-mono-num text-6xl sm:text-7xl font-bold tracking-tight text-[#0C1E38] dark:text-[#F0F7FF]">
                     {activeItem.count}
                   </span>
-                  <span className="font-mono-num mt-1.5 text-sm font-semibold text-teal-700 dark:text-cyan-300">
+                  <span className="font-mono-num mt-1.5 text-sm font-semibold text-violet-700 dark:text-sky-300">
                     / {activeItem.target}
                   </span>
-                  <span className="mt-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#436468] dark:text-cyan-200/75">
+                  <span className="mt-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#496584] dark:text-[#98B4D4]">
                     {cycleJustCompleted ? t.tasbih.cycleComplete : t.tasbih.tapToCount}
                   </span>
                 </div>
@@ -506,13 +510,13 @@ export function TasbihTool() {
               </div>
             )}
 
-            {/* Tactile Modern Action Controls */}
+            {/* Tactile Action Controls */}
             <div className="relative z-10 w-full max-w-md grid grid-cols-3 gap-2.5">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={activeItem.count <= 0}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-900/15 dark:border-cyan-400/25 bg-[#F4FAF8] dark:bg-[#051218] px-3 py-2 text-xs sm:text-sm font-medium text-[#071A1E] dark:text-cyan-100 hover:border-cyan-500/50 disabled:opacity-40 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/75 dark:bg-[#09152B] px-3 py-2 text-xs sm:text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-violet-400 disabled:opacity-40 cursor-pointer"
               >
                 <Undo2 className="h-4 w-4" />
                 <span>{t.tasbih.undo}</span>
@@ -521,7 +525,7 @@ export function TasbihTool() {
               <button
                 type="button"
                 onClick={handleReset}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-900/15 dark:border-cyan-400/25 bg-[#F4FAF8] dark:bg-[#051218] px-3 py-2 text-xs sm:text-sm font-medium text-[#071A1E] dark:text-cyan-100 hover:border-rose-400/50 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/75 dark:bg-[#09152B] px-3 py-2 text-xs sm:text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-rose-400/60 cursor-pointer"
               >
                 <RotateCcw className="h-4 w-4" />
                 <span>{t.tasbih.reset}</span>
@@ -540,28 +544,28 @@ export function TasbihTool() {
 
           {/* Target, Lifetime Stats & Session History */}
           <div className="lg:col-span-4 space-y-4">
-            <SurfaceCard className="p-5 space-y-4">
+            <SurfaceCard accent="violet" className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-cyan-900/10 dark:border-cyan-400/15 bg-[#F4FAF8] dark:bg-[#051218] p-3.5">
-                  <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+                <div className="rounded-xl border border-sky-200/75 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#09152B] p-3.5">
+                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                     {t.tasbih.lifetimeLabel}
                   </p>
-                  <p className="font-mono-num text-2xl font-bold text-[#071A1E] dark:text-cyan-100 mt-1">
+                  <p className="font-mono-num text-2xl font-bold text-[#0C1E38] dark:text-[#F0F7FF] mt-1">
                     {activeItem.totalLifetime.toLocaleString()}
                   </p>
                 </div>
-                <div className="rounded-xl border border-cyan-900/10 dark:border-cyan-400/15 bg-[#F4FAF8] dark:bg-[#051218] p-3.5">
-                  <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+                <div className="rounded-xl border border-violet-200/80 dark:border-violet-400/20 bg-violet-50/70 dark:bg-violet-950/25 p-3.5">
+                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                     {t.tasbih.sessionsLabel}
                   </p>
-                  <p className="font-mono-num text-2xl font-bold text-teal-700 dark:text-emerald-300 mt-1">
+                  <p className="font-mono-num text-2xl font-bold text-violet-700 dark:text-violet-300 mt-1">
                     {activeItem.sessionsCompleted ?? 0}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-cyan-300">
+                <p className="text-xs font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
                   {t.tasbih.targetLabel}
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -572,8 +576,8 @@ export function TasbihTool() {
                       onClick={() => handleTargetChange(targetVal)}
                       className={`min-h-[38px] px-3.5 rounded-xl font-mono-num text-xs font-semibold transition-all cursor-pointer ${
                         activeItem.target === targetVal
-                          ? 'noor-btn-3d text-white'
-                          : 'border border-cyan-900/15 dark:border-cyan-400/20 bg-[#F4FAF8] dark:bg-[#051218] text-[#071A1E] dark:text-cyan-100'
+                          ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-sm'
+                          : 'border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/60 dark:bg-[#09152B] text-[#0C1E38] dark:text-[#F0F7FF]'
                       }`}
                     >
                       {targetVal}
@@ -581,7 +585,7 @@ export function TasbihTool() {
                   ))}
                 </div>
                 {activePresetMeta?.recommendedCountNote && (
-                  <p className="text-xs text-[#436468] dark:text-[#8FB4B8] pt-1">
+                  <p className="text-xs text-[#496584] dark:text-[#98B4D4] pt-1">
                     {activePresetMeta.recommendedCountNote}
                     {activePresetMeta.reference ? ` (${activePresetMeta.reference})` : ''}
                   </p>
@@ -589,12 +593,12 @@ export function TasbihTool() {
               </div>
             </SurfaceCard>
 
-            <SurfaceCard className="p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-[#071A1E] dark:text-cyan-50">
+            <SurfaceCard accent="violet" className="p-5 space-y-3">
+              <h3 className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {t.tasbih.recentSessions}
               </h3>
               {sessions.length === 0 ? (
-                <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                   Complete a cycle or tap {t.tasbih.saveSession} to record your Dhikr sessions offline.
                 </p>
               ) : (
@@ -602,17 +606,17 @@ export function TasbihTool() {
                   {sessions.slice(0, 8).map((s) => (
                     <div
                       key={s.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-cyan-900/10 dark:border-cyan-400/15 bg-[#F4FAF8] dark:bg-[#051218] px-3 py-2.5 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-sky-200/75 dark:border-sky-400/15 bg-sky-50/70 dark:bg-[#09152B] px-3 py-2.5 text-xs"
                     >
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#071A1E] dark:text-cyan-50 truncate">
+                        <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
                           {s.label}
                         </p>
-                        <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+                        <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
                           {new Date(s.completedAt).toLocaleDateString()}
                         </p>
                       </div>
-                      <span className="font-mono-num font-bold text-teal-700 dark:text-emerald-300 shrink-0">
+                      <span className="font-mono-num font-bold text-violet-700 dark:text-violet-300 shrink-0">
                         {s.count} / {s.target}
                       </span>
                     </div>

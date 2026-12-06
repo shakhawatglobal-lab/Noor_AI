@@ -254,7 +254,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
           <button
             type="button"
             onClick={() => setActiveTopicId(null)}
-            className="min-h-[44px] px-3.5 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] text-sm font-medium text-[#0D261E] dark:text-[#ECF3EF] hover:border-[#0D4A38] inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-[44px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-blue-500 inline-flex items-center gap-2 cursor-pointer"
           >
             {isRtl ? <ArrowRight className="h-4 w-4" /> : <ArrowLeft className="h-4 w-4" />}
             <span>{copy.backToTopics}</span>
@@ -268,10 +268,10 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                   toggleTopicCompletion(prev, activeTopic)
                 )
               }
-              className={`min-h-[44px] px-4 rounded-xl text-sm font-medium inline-flex items-center gap-2 cursor-pointer transition-colors ${
+              className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-all ${
                 isCompleted
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                  : 'border border-[#0D4A38] dark:border-emerald-500 text-[#0D4A38] dark:text-emerald-300 hover:bg-[#EEF3EF] dark:hover:bg-[#173026]'
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
+                  : 'border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] text-blue-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40'
               }`}
             >
               <CheckCircle2 className="h-4 w-4" />
@@ -287,7 +287,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                   difficulty: activeTopic.difficulty,
                 })
               }
-              className="min-h-[44px] px-4 rounded-xl bg-[#0D4A38] hover:bg-[#09382A] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+              className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
             >
               <HelpCircle className="h-4 w-4" />
               <span>{copy.quizTopic}</span>
@@ -295,9 +295,9 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
           </div>
         </div>
 
-        <SurfaceCard className="p-6 sm:p-7 space-y-6">
-          <div className="space-y-2 pb-5 border-b border-[#E4E8E3] dark:border-[#1D352B]">
-            <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <SurfaceCard accent="royal" className="p-6 sm:p-7 space-y-6">
+          <div className="space-y-2 pb-5 border-b border-sky-200/70 dark:border-sky-400/15">
+            <p className="text-xs font-semibold text-blue-700 dark:text-sky-300 flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>{categoryLoc.title}</span>
               <span aria-hidden="true">·</span>
               <span>{getDifficultyLabel(activeTopic.difficulty, lang)}</span>
@@ -308,14 +308,14 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
               </span>
             </p>
             <h2
-              className={`font-display text-2xl sm:text-3xl font-semibold text-[#0D261E] dark:text-[#ECF3EF] ${
+              className={`font-display text-2xl sm:text-3xl font-semibold text-[#0C1E38] dark:text-[#F0F7FF] ${
                 lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
               }`}
             >
               {localized.title}
             </h2>
             <p
-              className={`text-sm leading-relaxed text-[#4F635B] dark:text-[#9CB3A8] ${
+              className={`text-sm leading-relaxed text-[#496584] dark:text-[#98B4D4] ${
                 lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
               }`}
             >
@@ -332,17 +332,17 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                     key={idx}
                     type="button"
                     onClick={() => handleSelectSection(idx)}
-                    className={`min-h-[40px] px-3 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                    className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                       idx === sectionIndex
-                        ? 'bg-[#0D4A38] dark:bg-emerald-600 text-white'
-                        : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8] hover:text-[#0D261E]'
+                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                        : 'bg-sky-50/75 dark:bg-[#09152B] text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF]'
                     }`}
                   >
                     <span className="font-mono-num">{idx + 1}.</span> {sec.heading}
                   </button>
                 ))}
               </div>
-              <span className="font-mono-num text-xs text-[#5F736B] dark:text-[#9CB3A8]">
+              <span className="font-mono-num text-xs text-[#5C7896] dark:text-[#86A4C4]">
                 {copy.sectionLabel} {sectionIndex + 1} / {localized.sections.length}
               </span>
             </div>
@@ -352,14 +352,14 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
           {currentSection && (
             <div className="space-y-4">
               <h3
-                className={`text-lg font-semibold text-[#0D261E] dark:text-[#ECF3EF] ${
+                className={`text-lg font-semibold text-[#0C1E38] dark:text-[#F0F7FF] ${
                   lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                 }`}
               >
                 {currentSection.heading}
               </h3>
               <p
-                className={`text-sm sm:text-[15px] leading-relaxed text-[#243B32] dark:text-[#D1DFD8] ${
+                className={`text-sm sm:text-[15px] leading-relaxed text-[#1A3554] dark:text-[#DCEBFA] ${
                   lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                 }`}
               >
@@ -367,15 +367,15 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
               </p>
 
               {currentSection.arabicQuote && (
-                <div className="rounded-2xl border border-[#DCE2DC] dark:border-[#1D352B] bg-[#FAF8F3] dark:bg-[#091510] p-4 sm:p-5 space-y-2">
+                <div className="rounded-2xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#09152B] p-4 sm:p-5 space-y-2">
                   <p
                     dir="rtl"
-                    className="font-arabic text-xl sm:text-2xl leading-loose text-right text-[#0D261E] dark:text-[#ECF3EF]"
+                    className="font-arabic text-xl sm:text-2xl leading-loose text-right text-[#0C1E38] dark:text-[#F0F7FF]"
                   >
                     {currentSection.arabicQuote}
                   </p>
                   {currentSection.quoteSource && (
-                    <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
+                    <p className="text-xs font-semibold text-blue-700 dark:text-sky-300">
                       {currentSection.quoteSource}
                     </p>
                   )}
@@ -391,7 +391,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                 type="button"
                 disabled={sectionIndex === 0}
                 onClick={() => handleSelectSection(sectionIndex - 1)}
-                className="min-h-[44px] px-4 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
               >
                 {isRtl ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
                 <span>{copy.prevSection}</span>
@@ -400,7 +400,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                 type="button"
                 disabled={sectionIndex >= localized.sections.length - 1}
                 onClick={() => handleSelectSection(sectionIndex + 1)}
-                className="min-h-[44px] px-4 rounded-xl bg-[#EEF3EF] dark:bg-[#173026] text-[#0D4A38] dark:text-emerald-300 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-sky-100/80 dark:bg-sky-950/45 text-blue-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
               >
                 <span>{copy.nextSection}</span>
                 {isRtl ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
@@ -409,26 +409,26 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
           )}
 
           {/* Key Takeaways */}
-          <div className="pt-5 border-t border-[#E4E8E3] dark:border-[#1D352B] space-y-2.5">
-            <h4 className="text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+          <div className="pt-5 border-t border-sky-200/70 dark:border-sky-400/15 space-y-2.5">
+            <h4 className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               {copy.keyTakeaways}
             </h4>
             <ul className="space-y-2">
               {localized.keyTakeaways.map((point, idx) => (
                 <li
                   key={idx}
-                  className={`flex items-start gap-2.5 text-sm text-[#243B32] dark:text-[#D1DFD8] ${
+                  className={`flex items-start gap-2.5 text-sm text-[#1A3554] dark:text-[#DCEBFA] ${
                     lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                   }`}
                 >
-                  <CheckCircle2 className="h-4 w-4 text-[#0D4A38] dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <span>{point}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Scholarly Difference of Opinion (when relevant) */}
+          {/* Scholarly Difference of Opinion */}
           {localized.scholarlyDifferenceNote && (
             <div className="rounded-2xl border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/70 dark:bg-amber-950/20 p-4 space-y-1.5">
               <p className="text-xs font-semibold text-amber-900 dark:text-amber-200 inline-flex items-center gap-1.5">
@@ -446,12 +446,12 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
           )}
 
           {/* Primary Sources */}
-          <div className="pt-4 border-t border-[#E4E8E3] dark:border-[#1D352B] space-y-2">
-            <p className="text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] inline-flex items-center gap-1.5">
+          <div className="pt-4 border-t border-sky-200/70 dark:border-sky-400/15 space-y-2">
+            <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4] inline-flex items-center gap-1.5">
               <Info className="h-3.5 w-3.5" />
               <span>{copy.primarySources}</span>
             </p>
-            <p className="text-xs text-[#0D4A38] dark:text-emerald-300 leading-relaxed">
+            <p className="text-xs font-medium text-blue-700 dark:text-sky-300 leading-relaxed">
               {activeTopic.primarySources.join(' · ')}
             </p>
           </div>
@@ -471,48 +471,48 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
     <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-6">
       {/* Progress & Continue Learning Strip */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <SurfaceCard className="lg:col-span-5 p-5 flex flex-col justify-between gap-4">
+        <SurfaceCard accent="royal" className="lg:col-span-5 p-5 flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8]">
+              <p className="text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
                 {copy.overallProgress}
               </p>
-              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0D261E] dark:text-[#ECF3EF]">
+              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {stats.completedTopicsCount} / {stats.totalTopics}
-                <span className="ml-2 text-xs font-normal text-[#4F635B] dark:text-[#9CB3A8]">
+                <span className="ml-2 text-xs font-normal text-[#496584] dark:text-[#98B4D4]">
                   {copy.completedOf}
                 </span>
               </p>
             </div>
-            <span className="font-mono-num text-lg font-semibold text-[#0D4A38] dark:text-emerald-300">
+            <span className="font-mono-num text-lg font-bold text-indigo-700 dark:text-sky-300">
               {stats.completionPct}%
             </span>
           </div>
 
-          <div className="h-2 rounded-full bg-[#EEF3EF] dark:bg-[#132820] overflow-hidden">
+          <div className="h-2.5 rounded-full bg-sky-100/80 dark:bg-[#09152B] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#0D4A38] dark:bg-emerald-500 transition-all"
+              className="h-full rounded-full bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-500 transition-all"
               style={{ width: `${stats.completionPct}%` }}
             />
           </div>
         </SurfaceCard>
 
-        <SurfaceCard className="lg:col-span-7 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <SurfaceCard accent="royal" className="lg:col-span-7 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
-            <p className="text-xs font-semibold text-[#0D4A38] dark:text-emerald-300 inline-flex items-center gap-1.5">
+            <p className="text-xs font-semibold text-indigo-700 dark:text-sky-300 inline-flex items-center gap-1.5">
               <PlayCircle className="h-3.5 w-3.5" />
               <span>
                 {learningProgress.lastTopicId ? copy.continueLearning : copy.startRecommended}
               </span>
             </p>
             <h3
-              className={`font-display text-lg font-semibold text-[#0D261E] dark:text-[#ECF3EF] truncate ${
+              className={`font-display text-lg font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate ${
                 lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
               }`}
             >
               {continueLocalized.title}
             </h3>
-            <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+            <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
               {continueCategoryTitle} · {getDifficultyLabel(continueTopic.difficulty, lang)} ·{' '}
               <span className="font-mono-num">
                 {continueTopic.estimatedMinutes} {copy.minRead}
@@ -522,7 +522,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
           <button
             type="button"
             onClick={() => openTopicReader(continueTopic)}
-            className="min-h-[44px] px-4 rounded-xl bg-[#0D4A38] hover:bg-[#09382A] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-medium shrink-0 cursor-pointer"
+            className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-sm font-semibold shrink-0 cursor-pointer"
           >
             {copy.resumeLesson}
           </button>
@@ -535,19 +535,19 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
           <button
             type="button"
             onClick={() => setSelectedCategory('all')}
-            className={`min-h-[42px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 self-start cursor-pointer transition-colors ${
+            className={`min-h-[42px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 self-start cursor-pointer transition-all ${
               selectedCategory === 'all'
-                ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                : 'border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] text-[#243B32] dark:text-[#D1DFD8]'
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                : 'border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] text-[#0C1E38] dark:text-[#F0F7FF]'
             }`}
           >
             <Layers className="h-4 w-4" />
             <span>{copy.allCategories}</span>
-            <span className="font-mono-num opacity-80">({LEARNING_TOPICS.length})</span>
+            <span className="font-mono-num opacity-85">({LEARNING_TOPICS.length})</span>
           </button>
 
           {/* Difficulty Filter */}
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820] min-h-[42px]">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-sky-100/75 dark:bg-[#09152B] border border-sky-200/70 dark:border-sky-400/15 min-h-[42px]">
             {(
               [
                 { id: 'All', label: copy.allLevels },
@@ -560,10 +560,10 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                 key={lvl.id}
                 type="button"
                 onClick={() => setSelectedDifficulty(lvl.id)}
-                className={`px-2.5 rounded-lg text-xs font-medium cursor-pointer ${
+                className={`px-2.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                   selectedDifficulty === lvl.id
-                    ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
-                    : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                    : 'text-[#496584] dark:text-[#98B4D4]'
                 }`}
               >
                 {lvl.label}
@@ -582,26 +582,26 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(active ? 'all' : cat.id)}
-                className={`text-left rounded-2xl border p-4 transition-colors cursor-pointer ${
+                className={`text-left rounded-2xl border p-4 transition-all cursor-pointer ${
                   active
-                    ? 'border-[#0D4A38] dark:border-emerald-500 bg-[#EEF3EF]/70 dark:bg-[#152D23]'
-                    : 'border-[#E4E8E3] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] hover:border-[#0D4A38] dark:hover:border-emerald-500'
+                    ? 'border-blue-500 dark:border-sky-400 bg-sky-50/90 dark:bg-sky-950/35 shadow-sm'
+                    : 'border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] hover:border-blue-400 dark:hover:border-sky-400'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3
-                    className={`text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF] ${
+                    className={`text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] ${
                       lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                     }`}
                   >
                     {loc.title}
                   </h3>
-                  <span className="font-mono-num text-xs font-semibold text-[#0D4A38] dark:text-emerald-300 shrink-0">
+                  <span className="font-mono-num text-xs font-semibold text-blue-700 dark:text-sky-300 shrink-0">
                     {catStat.completed}/{catStat.total}
                   </span>
                 </div>
                 <p
-                  className={`mt-1 text-xs text-[#4F635B] dark:text-[#9CB3A8] line-clamp-2 ${
+                  className={`mt-1 text-xs text-[#496584] dark:text-[#98B4D4] line-clamp-2 ${
                     lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                   }`}
                 >
@@ -625,7 +625,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                 setSelectedCategory('all');
                 setSelectedDifficulty('All');
               }}
-              className="min-h-[44px] px-4 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-xs font-medium cursor-pointer"
+              className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-xs font-semibold cursor-pointer"
             >
               {copy.resetFilters}
             </button>
@@ -635,7 +635,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
         <div className="space-y-3">
           {selectedCategory !== 'all' && (
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8]">
+              <span className="text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
                 {
                   getLocalizedCategory(
                     LEARNING_CATEGORIES.find((c) => c.id === selectedCategory)!,
@@ -651,7 +651,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                     difficulty: selectedDifficulty,
                   })
                 }
-                className="min-h-[38px] px-3.5 rounded-xl border border-[#0D4A38] dark:border-emerald-500 text-xs font-medium text-[#0D4A38] dark:text-emerald-300 hover:bg-[#EEF3EF] dark:hover:bg-[#173026] inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-3.5 rounded-xl border border-blue-400/60 dark:border-sky-400/30 text-xs font-semibold text-blue-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <HelpCircle className="h-3.5 w-3.5" />
                 <span>{copy.quizCategory}</span>
@@ -673,23 +673,24 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
               return (
                 <SurfaceCard
                   key={topic.id}
+                  accent="royal"
                   className="p-5 flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[#4F635B] dark:text-[#9CB3A8]">
+                      <span className="text-[#496584] dark:text-[#98B4D4]">
                         {catTitle} · {getDifficultyLabel(topic.difficulty, lang)} ·{' '}
                         <span className="font-mono-num">
                           {topic.estimatedMinutes} {copy.minRead}
                         </span>
                       </span>
                       <span
-                        className={`font-medium shrink-0 ${
+                        className={`font-semibold shrink-0 ${
                           isCompleted
-                            ? 'text-emerald-700 dark:text-emerald-300'
+                            ? 'text-emerald-600 dark:text-emerald-300'
                             : isInProgress
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-[#5F736B] dark:text-[#869E93]'
+                              ? 'text-amber-600 dark:text-amber-300'
+                              : 'text-[#5C7896] dark:text-[#86A4C4]'
                         }`}
                       >
                         {isCompleted
@@ -701,14 +702,14 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                     </div>
 
                     <h3
-                      className={`font-display text-lg font-semibold text-[#0D261E] dark:text-[#ECF3EF] ${
+                      className={`font-display text-lg font-semibold text-[#0C1E38] dark:text-[#F0F7FF] ${
                         lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                       }`}
                     >
                       {loc.title}
                     </h3>
                     <p
-                      className={`text-xs sm:text-sm leading-relaxed text-[#4F635B] dark:text-[#9CB3A8] ${
+                      className={`text-xs sm:text-sm leading-relaxed text-[#496584] dark:text-[#98B4D4] ${
                         lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                       }`}
                     >
@@ -716,11 +717,11 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                     </p>
                   </div>
 
-                  <div className="pt-3 border-t border-[#E4E8E3] dark:border-[#1D352B] flex items-center justify-between gap-2">
+                  <div className="pt-3 border-t border-sky-200/65 dark:border-sky-400/15 flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => openTopicReader(topic)}
-                      className="min-h-[42px] px-4 rounded-xl bg-[#0D4A38] hover:bg-[#09382A] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      className="noor-btn-3d min-h-[42px] px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <BookOpen className="h-3.5 w-3.5" />
                       <span>{copy.readLesson}</span>
@@ -735,7 +736,7 @@ export function LearningHubView({ onLaunchQuiz }: LearningHubViewProps) {
                           difficulty: topic.difficulty,
                         })
                       }
-                      className="min-h-[42px] px-3.5 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium text-[#243B32] dark:text-[#D1DFD8] hover:border-[#0D4A38] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[42px] px-3.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-blue-400 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <HelpCircle className="h-3.5 w-3.5" />
                       <span>{copy.quizTopic}</span>

@@ -46,13 +46,13 @@ export function AdhanPlayerBar() {
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
       role="region"
       aria-label="Adhan playback controls"
-      className="sticky top-[52px] lg:top-16 z-30 border-b border-[#D7DDD7] dark:border-[#1D352B] bg-[#0D4A38] dark:bg-[#0B291F] text-white shadow-sm"
+      className="sticky sticky-below-nav z-30 px-safe border-b border-sky-300/30 dark:border-sky-400/20 bg-gradient-to-r from-sky-600 via-teal-600 to-indigo-600 dark:from-[#0C2E54] dark:via-[#0F4C5C] dark:to-[#1E2E68] text-white shadow-lg shadow-sky-900/15"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 min-w-0">
             {status === 'loading' && (
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-200 shrink-0" />
+              <Loader2 className="h-4 w-4 animate-spin text-sky-100 shrink-0" />
             )}
             {(status === 'error' || status === 'autoplay_blocked') && (
               <AlertCircle className="h-4 w-4 text-amber-300 shrink-0" />
@@ -60,20 +60,20 @@ export function AdhanPlayerBar() {
             <p className="text-xs font-semibold truncate">
               {contextLabel || activeTrack?.title || 'Adhan Audio'}
             </p>
-            <span className="font-mono-num text-[11px] text-emerald-200 shrink-0">
+            <span className="font-mono-num text-[11px] text-sky-100 shrink-0">
               {formatClockSec(currentTimeSec)} / {formatClockSec(durationSec)}
             </span>
           </div>
 
-          <p className="text-[11px] text-emerald-100/85 truncate mt-0.5">
+          <p className="text-[11px] text-white/85 truncate mt-0.5">
             {errorMessage
               ? errorMessage
               : `${activeTrack?.title ?? ''} · ${activeTrack?.reciter ?? ''}${usedFallback ? ' (fallback recording)' : ''}`}
           </p>
 
-          <div className="mt-1.5 h-1 w-full rounded-full bg-white/15 overflow-hidden">
+          <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
             <div
-              className="h-full bg-emerald-300 transition-all duration-200"
+              className="h-full bg-gradient-to-r from-amber-300 to-emerald-300 transition-all duration-200"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -84,7 +84,7 @@ export function AdhanPlayerBar() {
             <button
               type="button"
               onClick={() => void adhanPlayer.retryBlockedPlayback()}
-              className="min-h-[44px] px-3.5 rounded-xl bg-amber-400 text-[#082017] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-xl bg-amber-400 text-[#0C1E38] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               <span>Play Adhan</span>
@@ -100,7 +100,7 @@ export function AdhanPlayerBar() {
                   : void adhanPlayer.resume()
               }
               aria-label={status === 'playing' ? 'Pause Adhan' : 'Resume Adhan'}
-              className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-white/18 hover:bg-white/28 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer backdrop-blur-sm"
             >
               {status === 'playing' ? (
                 <>
@@ -124,7 +124,7 @@ export function AdhanPlayerBar() {
               void updateAdhanSettings({ muted: nextMuted });
             }}
             aria-label={muted ? 'Unmute Adhan' : 'Mute Adhan'}
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-white/15 hover:bg-white/25 text-white inline-flex items-center justify-center cursor-pointer"
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-white/18 hover:bg-white/28 text-white inline-flex items-center justify-center cursor-pointer"
           >
             {muted || volume === 0 ? (
               <VolumeX className="h-4 w-4 text-amber-200" />
@@ -144,14 +144,14 @@ export function AdhanPlayerBar() {
               adhanPlayer.setVolume(val);
               void updateAdhanSettings({ volume: val, muted: val === 0 });
             }}
-            className="hidden md:block w-20 accent-emerald-300 cursor-pointer"
+            className="hidden md:block w-20 accent-amber-300 cursor-pointer"
           />
 
           <button
             type="button"
             onClick={() => adhanPlayer.stop()}
             aria-label="Stop Adhan"
-            className="min-h-[44px] px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
           >
             <Square className="h-3.5 w-3.5 fill-current" />
             <span>Stop Adhan</span>

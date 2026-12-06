@@ -34,6 +34,7 @@ export interface ReverseGeocodeResult {
   area?: string;
   city: string;
   country: string;
+  countryCode?: string;
   timezone?: string;
   resolved: boolean;
   fromCache: boolean;
@@ -339,6 +340,7 @@ interface BigDataCloudResponse {
   city?: string;
   principalSubdivision?: string;
   countryName?: string;
+  countryCode?: string;
   localityInfo?: {
     administrative?: Array<{ name?: string; order?: number; adminLevel?: number }>;
     informative?: Array<{ name?: string; description?: string }>;
@@ -362,6 +364,7 @@ interface NominatimResponse {
     state_district?: string;
     state?: string;
     country?: string;
+    country_code?: string;
   };
 }
 
@@ -454,6 +457,7 @@ async function queryBigDataCloud(
     area: cleaned.area,
     city: cleaned.city,
     country: cleaned.country,
+    countryCode: data.countryCode?.trim().toUpperCase() || undefined,
     timezone: tzInfo?.name,
     provider: 'bigdatacloud',
   };
@@ -500,6 +504,7 @@ async function queryNominatim(
     area: cleaned.area,
     city: cleaned.city,
     country: cleaned.country,
+    countryCode: addr.country_code?.trim().toUpperCase() || undefined,
     provider: 'nominatim',
   };
 }
@@ -563,6 +568,7 @@ export async function reverseGeocodeCoordinates(
       area: cachedExact.area,
       city: cachedExact.city,
       country: cachedExact.country,
+      countryCode: cachedExact.countryCode,
       timezone: cachedExact.timezone,
       resolved: true,
       fromCache: true,
@@ -598,6 +604,7 @@ export async function reverseGeocodeCoordinates(
                   area: nom.area ?? bdc.area,
                   city: nom.city !== 'Current Location' ? nom.city : bdc.city,
                   country: nom.country || bdc.country,
+                  countryCode: bdc.countryCode || nom.countryCode,
                 };
               }
             } catch {
@@ -614,6 +621,7 @@ export async function reverseGeocodeCoordinates(
             area: enriched.area,
             city: enriched.city,
             country: enriched.country,
+            countryCode: enriched.countryCode,
             timezone: enriched.timezone,
             resolved: true,
             fromCache: false,
@@ -636,6 +644,7 @@ export async function reverseGeocodeCoordinates(
             area: nom.area,
             city: nom.city,
             country: nom.country,
+            countryCode: nom.countryCode,
             resolved: true,
             fromCache: false,
             outdated: false,
@@ -653,6 +662,7 @@ export async function reverseGeocodeCoordinates(
         area: cachedExact.area,
         city: cachedExact.city,
         country: cachedExact.country,
+        countryCode: cachedExact.countryCode,
         timezone: cachedExact.timezone,
         resolved: true,
         fromCache: true,
@@ -678,6 +688,7 @@ export async function reverseGeocodeCoordinates(
         area: nearestCache.entry.area,
         city: nearestCache.entry.city,
         country: nearestCache.entry.country,
+        countryCode: nearestCache.entry.countryCode,
         timezone: nearestCache.entry.timezone,
         resolved: true,
         fromCache: true,
@@ -701,6 +712,7 @@ export async function reverseGeocodeCoordinates(
         area: fallbackLocation.area,
         city: fallbackLocation.city,
         country: normalizeCountryName(fallbackLocation.country),
+        countryCode: fallbackLocation.countryCode,
         timezone: fallbackLocation.timezone,
         resolved: true,
         fromCache: true,

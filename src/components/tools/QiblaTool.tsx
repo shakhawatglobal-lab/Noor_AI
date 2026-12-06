@@ -11,7 +11,7 @@ import {
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
 import { formatLocationLabel } from '../../services/locationService';
-import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 const KAABA_LAT = 21.4225241;
 const KAABA_LNG = 39.8261818;
@@ -202,23 +202,26 @@ export function QiblaTool() {
 
   return (
     <div className="space-y-6">
-      <SectionHeader
+      <FeatureHeroBanner
+        accent="turquoise"
+        arabicTitle="اتجاه القبلة"
         title={t.qibla.title}
         subtitle={t.qibla.subtitle}
+        icon={<Compass className="h-6 w-6 text-white" />}
         action={
           <button
             type="button"
             onClick={() => openTool('prayer-times')}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-cyan-800/15 dark:border-cyan-400/25 bg-white/90 dark:bg-[#08161C] px-3.5 py-2 text-xs font-medium text-[#071A1E] dark:text-cyan-100 hover:border-cyan-500/50 transition-colors cursor-pointer"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
           >
-            <MapPin className="h-3.5 w-3.5 text-teal-700 dark:text-cyan-300" />
+            <MapPin className="h-3.5 w-3.5" />
             <span>{formatLocationLabel(preferences.location).displayFull}</span>
           </button>
         }
       />
 
       {!isValidLocation && (
-        <SurfaceCard className="p-4 border-rose-400/40 bg-rose-50/70 dark:bg-rose-950/30">
+        <SurfaceCard className="p-4 border-rose-400/50 bg-rose-50/80 dark:bg-rose-950/35">
           <div className="flex items-center gap-2.5 text-sm text-rose-700 dark:text-rose-200">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
@@ -230,11 +233,12 @@ export function QiblaTool() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Futuristic Orbital Compass Dial */}
+        {/* Orbital Compass Dial */}
         <SurfaceCard
+          accent="turquoise"
           className={`lg:col-span-7 p-6 sm:p-8 flex flex-col items-center relative overflow-hidden transition-all duration-300 ${
             isFacingQibla
-              ? 'border-emerald-400/70 dark:border-emerald-400/75 shadow-[0_0_45px_-12px_rgba(16,185,129,0.55)]'
+              ? 'border-emerald-400/80 dark:border-emerald-400/80 shadow-[0_0_45px_-12px_rgba(16,185,129,0.55)]'
               : ''
           }`}
         >
@@ -245,14 +249,14 @@ export function QiblaTool() {
             <span
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold tracking-wide transition-colors ${
                 isFacingQibla
-                  ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shadow-[0_0_20px_-4px_rgba(16,185,129,0.5)]'
-                  : 'border-cyan-500/30 bg-cyan-500/10 text-teal-800 dark:text-cyan-200'
+                  ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shadow-[0_0_20px_-4px_rgba(16,185,129,0.45)]'
+                  : 'border-sky-400/40 bg-sky-500/10 text-sky-800 dark:text-sky-200'
               }`}
             >
               {isFacingQibla ? (
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
               ) : (
-                <Compass className="h-4 w-4 text-cyan-500" />
+                <Compass className="h-4 w-4 text-sky-500 dark:text-sky-300" />
               )}
               <span>{guidanceLabel}</span>
             </span>
@@ -260,41 +264,40 @@ export function QiblaTool() {
 
           {/* 3D Orbital SVG Dial */}
           <div className="relative z-10 w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center select-none">
-            {/* Ambient Outer Halo */}
             <div
               className={`absolute inset-2 rounded-full transition-all duration-300 ${
                 isFacingQibla
                   ? 'bg-emerald-400/15 shadow-[0_0_55px_rgba(16,185,129,0.38)]'
-                  : 'bg-cyan-400/10 shadow-[0_0_40px_rgba(34,211,238,0.18)]'
+                  : 'bg-sky-400/12 shadow-[0_0_42px_rgba(56,189,248,0.22)]'
               }`}
             />
 
             <svg
               viewBox="0 0 320 320"
-              className="w-full h-full drop-shadow-[0_12px_24px_rgba(0,0,0,0.35)]"
-              aria-label="Futuristic Qibla Compass"
+              className="w-full h-full drop-shadow-[0_14px_26px_rgba(2,132,199,0.28)]"
+              aria-label="Orbital Qibla Compass"
             >
               <defs>
                 <radialGradient id="qiblaDialBg" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#0A2833" />
-                  <stop offset="72%" stopColor="#05141A" />
-                  <stop offset="100%" stopColor="#030A0E" />
+                  <stop offset="0%" stopColor="#0F2448" />
+                  <stop offset="72%" stopColor="#071329" />
+                  <stop offset="100%" stopColor="#040A17" />
                 </radialGradient>
                 <linearGradient id="qiblaNeedleGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#22D3EE" />
-                  <stop offset="55%" stopColor="#10B981" />
-                  <stop offset="100%" stopColor="#064E3B" />
+                  <stop offset="0%" stopColor="#38BDF8" />
+                  <stop offset="55%" stopColor="#14B8A6" />
+                  <stop offset="100%" stopColor="#059669" />
                 </linearGradient>
               </defs>
 
-              {/* Main Obsidian Disc */}
+              {/* Main Sapphire Disc */}
               <circle
                 cx="160"
                 cy="160"
                 r="146"
                 fill="url(#qiblaDialBg)"
-                stroke={isFacingQibla ? '#34D399' : '#22D3EE'}
-                strokeOpacity={isFacingQibla ? '0.85' : '0.38'}
+                stroke={isFacingQibla ? '#34D399' : '#38BDF8'}
+                strokeOpacity={isFacingQibla ? '0.88' : '0.45'}
                 strokeWidth="2.5"
               />
               <circle
@@ -302,8 +305,8 @@ export function QiblaTool() {
                 cy="160"
                 r="118"
                 fill="none"
-                stroke="#22D3EE"
-                strokeOpacity="0.18"
+                stroke="#38BDF8"
+                strokeOpacity="0.2"
                 strokeDasharray="4 6"
                 strokeWidth="1.5"
               />
@@ -312,8 +315,8 @@ export function QiblaTool() {
                 cy="160"
                 r="76"
                 fill="none"
-                stroke="#10B981"
-                strokeOpacity="0.16"
+                stroke="#14B8A6"
+                strokeOpacity="0.2"
                 strokeWidth="1"
               />
 
@@ -343,51 +346,23 @@ export function QiblaTool() {
                       y1={y1}
                       x2={x2}
                       y2={y2}
-                      stroke={deg === 0 ? '#F43F5E' : major ? '#22D3EE' : '#5EEAD4'}
-                      strokeOpacity={major ? 0.9 : 0.4}
+                      stroke={deg === 0 ? '#FB7185' : major ? '#38BDF8' : '#5EEAD4'}
+                      strokeOpacity={major ? 0.92 : 0.42}
                       strokeWidth={major ? 2.5 : 1.2}
                     />
                   );
                 })}
 
-                <text
-                  x="160"
-                  y="44"
-                  textAnchor="middle"
-                  fill="#FDA4AF"
-                  fontSize="14"
-                  fontWeight="700"
-                >
+                <text x="160" y="44" textAnchor="middle" fill="#FDA4AF" fontSize="14" fontWeight="700">
                   N
                 </text>
-                <text
-                  x="276"
-                  y="165"
-                  textAnchor="middle"
-                  fill="#A5F3FC"
-                  fontSize="13"
-                  fontWeight="600"
-                >
+                <text x="276" y="165" textAnchor="middle" fill="#BAE6FD" fontSize="13" fontWeight="600">
                   E
                 </text>
-                <text
-                  x="160"
-                  y="286"
-                  textAnchor="middle"
-                  fill="#A5F3FC"
-                  fontSize="13"
-                  fontWeight="600"
-                >
+                <text x="160" y="286" textAnchor="middle" fill="#BAE6FD" fontSize="13" fontWeight="600">
                   S
                 </text>
-                <text
-                  x="44"
-                  y="165"
-                  textAnchor="middle"
-                  fill="#A5F3FC"
-                  fontSize="13"
-                  fontWeight="600"
-                >
+                <text x="44" y="165" textAnchor="middle" fill="#BAE6FD" fontSize="13" fontWeight="600">
                   W
                 </text>
               </g>
@@ -400,16 +375,13 @@ export function QiblaTool() {
                   transition: 'transform 160ms ease-out',
                 }}
               >
-                {/* Glow Beam */}
                 <polygon
                   points="160,30 172,155 160,145 148,155"
                   fill="url(#qiblaNeedleGrad)"
-                  opacity="0.95"
+                  opacity="0.96"
                 />
-                {/* Tail Counterweight */}
-                <polygon points="160,248 166,166 154,166" fill="#1E4E56" opacity="0.7" />
+                <polygon points="160,248 166,166 154,166" fill="#1E3A5F" opacity="0.75" />
 
-                {/* Stylised Kaaba Cube Beacon at Tip */}
                 <g transform="translate(148, 36)">
                   <rect
                     x="0"
@@ -417,8 +389,8 @@ export function QiblaTool() {
                     width="24"
                     height="24"
                     rx="4"
-                    fill="#090D10"
-                    stroke={isFacingQibla ? '#34D399' : '#22D3EE'}
+                    fill="#081020"
+                    stroke={isFacingQibla ? '#34D399' : '#38BDF8'}
                     strokeWidth="2"
                   />
                   <rect x="0" y="6" width="24" height="3.5" fill="#FBBF24" />
@@ -430,34 +402,34 @@ export function QiblaTool() {
                 cx="160"
                 cy="160"
                 r="14"
-                fill="#040B0E"
-                stroke={isFacingQibla ? '#34D399' : '#22D3EE'}
+                fill="#071022"
+                stroke={isFacingQibla ? '#34D399' : '#38BDF8'}
                 strokeWidth="3"
               />
               <circle
                 cx="160"
                 cy="160"
                 r="5"
-                fill={isFacingQibla ? '#34D399' : '#22D3EE'}
+                fill={isFacingQibla ? '#34D399' : '#38BDF8'}
               />
             </svg>
           </div>
 
-          <p className="relative z-10 mt-4 text-xs text-center text-[#436468] dark:text-[#8FB4B8] max-w-sm">
+          <p className="relative z-10 mt-4 text-xs text-center text-[#496584] dark:text-[#98B4D4] max-w-sm">
             {t.qibla.alignHint}
           </p>
         </SurfaceCard>
 
         {/* Precision Metrics + Sensor Control + Manual Fallback */}
         <div className="lg:col-span-5 space-y-4">
-          <SurfaceCard className="p-5 sm:p-6 space-y-4">
+          <SurfaceCard accent="turquoise" className="p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-cyan-300">
                   {t.qibla.bearingFromNorth}
                 </p>
                 <div className="mt-1 flex items-baseline gap-2.5">
-                  <span className="font-mono-num text-4xl font-bold text-[#071A1E] dark:text-white">
+                  <span className="font-mono-num text-4xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                     {qiblaBearing}°
                   </span>
                   <span className="text-sm font-semibold text-teal-700 dark:text-cyan-300">
@@ -467,23 +439,23 @@ export function QiblaTool() {
               </div>
 
               <div className="text-right">
-                <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">Makkah Distance</p>
-                <p className="font-mono-num text-lg font-semibold text-[#071A1E] dark:text-cyan-100 mt-0.5">
+                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">Makkah Distance</p>
+                <p className="font-mono-num text-lg font-semibold text-[#0C1E38] dark:text-[#F0F7FF] mt-0.5">
                   {distanceKm.toLocaleString()} km
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-cyan-900/10 dark:border-cyan-400/15 text-xs">
-              <div className="rounded-xl border border-cyan-900/10 dark:border-cyan-400/15 bg-[#F4FAF8] dark:bg-[#051218] p-3">
-                <p className="text-[#436468] dark:text-[#8FB4B8]">Current Heading</p>
-                <p className="font-mono-num text-base font-bold text-[#071A1E] dark:text-cyan-100 mt-0.5">
+            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-sky-200/70 dark:border-sky-400/15 text-xs">
+              <div className="rounded-xl border border-sky-200/75 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#09152B] p-3">
+                <p className="text-[#496584] dark:text-[#98B4D4]">Current Heading</p>
+                <p className="font-mono-num text-base font-bold text-[#0C1E38] dark:text-[#F0F7FF] mt-0.5">
                   {activeHeading}° ({bearingToCardinal(activeHeading)})
                 </p>
               </div>
-              <div className="rounded-xl border border-cyan-900/10 dark:border-cyan-400/15 bg-[#F4FAF8] dark:bg-[#051218] p-3">
-                <p className="text-[#436468] dark:text-[#8FB4B8]">Sensor Status</p>
-                <p className="text-sm font-semibold text-teal-700 dark:text-emerald-300 mt-0.5">
+              <div className="rounded-xl border border-sky-200/75 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#09152B] p-3">
+                <p className="text-[#496584] dark:text-[#98B4D4]">Sensor Status</p>
+                <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-300 mt-0.5">
                   {sensorStatus === 'active'
                     ? t.qibla.liveCompassActive
                     : sensorStatus === 'denied'
@@ -505,15 +477,15 @@ export function QiblaTool() {
             </button>
 
             {compassAccuracy !== null && (
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                 Estimated sensor accuracy: ±{compassAccuracy}°
               </p>
             )}
           </SurfaceCard>
 
-          <SurfaceCard className="p-5 sm:p-6 space-y-4">
+          <SurfaceCard accent="turquoise" className="p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#071A1E] dark:text-cyan-50">
+              <h3 className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {t.qibla.manualDialLabel}
               </h3>
               <button
@@ -522,7 +494,7 @@ export function QiblaTool() {
                   setCompassHeading(null);
                   setManualFacing(0);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 dark:text-cyan-300 hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>0° North</span>
@@ -538,11 +510,11 @@ export function QiblaTool() {
                 setCompassHeading(null);
                 setManualFacing(Number(e.target.value));
               }}
-              className="w-full accent-cyan-500 cursor-pointer"
+              className="w-full accent-sky-500 cursor-pointer"
             />
 
-            <div className="flex items-start gap-2 rounded-xl border border-cyan-900/10 dark:border-cyan-400/15 bg-[#F4FAF8] dark:bg-[#051218] p-3 text-xs text-[#436468] dark:text-[#8FB4B8]">
-              <Info className="h-4 w-4 text-cyan-500 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-xl border border-sky-200/75 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#09152B] p-3 text-xs text-[#496584] dark:text-[#98B4D4]">
+              <Info className="h-4 w-4 text-sky-600 dark:text-sky-300 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p>{t.qibla.recalibrateHint}.</p>
                 {!isHttpsOrLocalhost && (

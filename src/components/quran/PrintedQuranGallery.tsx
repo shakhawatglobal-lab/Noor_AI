@@ -73,8 +73,27 @@ export function PrintedQuranGallery() {
     [records]
   );
 
+  const trackedDownloads = useMemo(() => {
+    return Object.values(records)
+      .filter(
+        (r) =>
+          r.status === 'downloading' ||
+          r.status === 'paused' ||
+          r.status === 'error'
+      )
+      .sort((a, b) => {
+        if (a.status === 'downloading' && b.status !== 'downloading') return -1;
+        if (b.status === 'downloading' && a.status !== 'downloading') return 1;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
+  }, [records]);
+
   const handleDownloadClick = async (edition: PrintedQuranEdition) => {
     setActionError(null);
+    if (records[edition.id]?.status === 'completed') {
+      setActiveReaderEditionId(edition.id);
+      return;
+    }
     if (isDownloadActive(edition.id)) return;
 
     if (!isOnline) {
@@ -168,11 +187,11 @@ export function PrintedQuranGallery() {
         className="hidden"
       />
 
-      {/* Emerald Printed Quran Gallery Header Band */}
-      <div className="rounded-2xl overflow-hidden border border-emerald-600/25 shadow-lg shadow-emerald-950/10 bg-gradient-to-r from-[#0F764A] via-[#0B623D] to-[#084D31] text-white">
+      {/* Turquoise & Emerald Printed Quran Gallery Header Band */}
+      <div className="rounded-[24px] overflow-hidden border border-sky-300/40 dark:border-sky-400/20 shadow-lg shadow-sky-900/10 bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-600 text-white">
         <div className="px-5 py-5 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-100/90">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
               {lang === 'bn'
                 ? 'প্রিন্টেড কুরআন লাইব্রেরি · অফলাইন পিডিএফ'
                 : 'Printed Quran Library · Offline Mushaf Editions'}
@@ -182,7 +201,7 @@ export function PrintedQuranGallery() {
                 ? 'প্রিন্টেড কুরআন শরিফ সংগ্রহ'
                 : 'Authentic Printed Quran Gallery'}
             </h2>
-            <p className="text-xs sm:text-sm text-emerald-50/85 max-w-2xl">
+            <p className="text-xs sm:text-sm text-white/90 max-w-2xl">
               {lang === 'bn'
                 ? 'অনুমোদিত মুদ্রিত মুসহাফ ডাউনলোড করে সম্পূর্ণ অফলাইনে মূল পৃষ্ঠা ও হরকতসহ পাঠ করুন।'
                 : 'Download verified printed Mushaf PDFs for crisp, untouched offline page-by-page recitation inside Noor AI.'}
@@ -190,16 +209,16 @@ export function PrintedQuranGallery() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <div className="rounded-xl bg-white/12 backdrop-blur-sm border border-white/20 px-3.5 py-2 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold">
-                <HardDrive className="h-3.5 w-3.5 text-emerald-200" />
+            <div className="rounded-2xl bg-white/18 backdrop-blur-md border border-white/25 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center gap-1.5 font-bold">
+                <HardDrive className="h-3.5 w-3.5 text-amber-200" />
                 <span>
                   {completedEditions.length} PDF{completedEditions.length === 1 ? '' : 's'} Saved
                   {totalOfflinePdfBytes > 0 ? ` · ${formatBytes(totalOfflinePdfBytes)}` : ''}
                 </span>
               </div>
               {storageInfo.supported && storageInfo.quotaBytes > 0 && (
-                <p className="mt-0.5 text-[11px] text-emerald-100/80 font-mono-num">
+                <p className="mt-0.5 text-[11px] text-white/85 font-mono-num">
                   Device storage: {formatBytes(storageInfo.usedBytes)} /{' '}
                   {formatBytes(storageInfo.quotaBytes)}
                 </p>
@@ -211,7 +230,7 @@ export function PrintedQuranGallery() {
 
       {/* Continue Reading Strip */}
       {recentCompleted.length > 0 && (
-        <div className="rounded-2xl border border-emerald-500/25 bg-emerald-50/80 dark:bg-[#071D1A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="noor-card border-emerald-300/70 dark:border-emerald-400/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {(() => {
             const latest = recentCompleted[0];
             const ed = PRINTED_QURAN_EDITIONS.find((e) => e.id === latest.editionId);
@@ -219,10 +238,10 @@ export function PrintedQuranGallery() {
             return (
               <>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                     {lang === 'bn' ? 'সর্বশেষ পাঠ পুনরায় শুরু করুন' : 'Continue Reading Printed Mushaf'}
                   </p>
-                  <p className="mt-0.5 text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8] truncate">
+                  <p className="mt-0.5 text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
                     {lang === 'bn' ? ed.titleBengali : ed.titleEnglish} · Page{' '}
                     <span className="font-mono-num">{latest.lastPage}</span>
                     {latest.totalPages ? ` / ${latest.totalPages}` : ''}
@@ -231,7 +250,7 @@ export function PrintedQuranGallery() {
                 <button
                   type="button"
                   onClick={() => setActiveReaderEditionId(ed.id)}
-                  className="min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer shadow-sm"
+                  className="min-h-[42px] px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer shadow-md shadow-emerald-500/25"
                 >
                   <BookOpen className="h-4 w-4" />
                   <span>{lang === 'bn' ? 'পড়া চালিয়ে যান' : 'Continue Reading'}</span>
@@ -246,7 +265,7 @@ export function PrintedQuranGallery() {
       {actionError && (
         <div
           role="alert"
-          className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 flex items-start justify-between gap-3"
+          className="rounded-xl border border-amber-400/50 bg-amber-500/12 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 flex items-start justify-between gap-3"
         >
           <div className="flex items-start gap-2">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -290,29 +309,29 @@ export function PrintedQuranGallery() {
           return (
             <article
               key={edition.id}
-              className="rounded-2xl border border-emerald-900/12 dark:border-cyan-400/20 bg-white dark:bg-[#07181E] shadow-sm hover:shadow-md transition-shadow flex flex-col overflow-hidden"
+              className="noor-card noor-card-interactive flex flex-col overflow-hidden"
             >
               {/* Cover Visual */}
-              <div className="relative aspect-[3/4] bg-[#F4F8F6] dark:bg-[#041117] border-b border-emerald-900/10 dark:border-cyan-500/15 flex items-center justify-center p-2.5 sm:p-3 overflow-hidden">
+              <div className="relative aspect-[3/4] bg-sky-50/75 dark:bg-[#09152B] border-b border-sky-100 dark:border-sky-400/15 flex items-center justify-center p-2.5 sm:p-3 overflow-hidden">
                 {coverSrc ? (
                   <img
                     src={coverSrc}
                     alt={`${edition.titleEnglish} cover`}
                     loading="lazy"
-                    className="h-full w-full object-contain rounded-lg shadow-md"
+                    className="h-full w-full object-contain rounded-xl shadow-md"
                   />
                 ) : (
-                  <div className="h-full w-full rounded-xl border-2 border-dashed border-emerald-700/25 dark:border-cyan-500/25 bg-gradient-to-b from-[#FAF6EA] to-[#EFE8D2] dark:from-[#0A2229] dark:to-[#06141A] p-3 sm:p-4 flex flex-col items-center justify-center text-center gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-800/80 dark:text-cyan-300/80">
+                  <div className="h-full w-full rounded-xl border-2 border-dashed border-sky-300/70 dark:border-sky-400/25 bg-gradient-to-b from-amber-50 to-orange-50/70 dark:from-[#112445] dark:to-[#0C1933] p-3 sm:p-4 flex flex-col items-center justify-center text-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
                       {edition.scriptStyle}
                     </span>
                     <p
                       dir="rtl"
-                      className="font-arabic-preview-nurani text-xl sm:text-2xl font-bold text-[#14452F] dark:text-cyan-100 leading-relaxed"
+                      className="font-arabic-preview-nurani text-xl sm:text-2xl font-bold text-[#0C1E38] dark:text-white leading-relaxed"
                     >
                       {edition.titleArabic}
                     </p>
-                    <p className="text-[11px] font-semibold text-[#233F43] dark:text-[#CBE3E6] line-clamp-2">
+                    <p className="text-[11px] font-semibold text-[#2C4766] dark:text-[#B9CEE6] line-clamp-2">
                       {edition.publisher}
                     </p>
                     <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
@@ -323,11 +342,11 @@ export function PrintedQuranGallery() {
 
                 {/* Top Corner Status Badge */}
                 <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1 pointer-events-none">
-                  <span className="rounded-md bg-black/65 backdrop-blur-sm px-2 py-0.5 text-[10px] font-medium text-white truncate">
+                  <span className="rounded-md bg-[#0C1E38]/75 backdrop-blur-sm px-2 py-0.5 text-[10px] font-semibold text-white truncate">
                     {edition.scriptStyle}
                   </span>
                   {isCompleted && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
                       <CheckCircle2 className="h-3 w-3" />
                       Offline Ready
                     </span>
@@ -338,50 +357,59 @@ export function PrintedQuranGallery() {
               {/* Card Body */}
               <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-3">
                 <div className="space-y-1.5">
-                  <h3 className="text-xs sm:text-sm font-bold text-[#071A1E] dark:text-[#E6F7F8] leading-snug">
+                  <h3 className="text-xs sm:text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF] leading-snug">
                     {displayTitle}
                   </h3>
-                  <p className="text-[11px] font-medium text-[#436468] dark:text-[#8FB4B8] truncate">
+                  <p className="text-[11px] font-medium text-[#496584] dark:text-[#98B4D4] truncate">
                     {secondaryTitle}
                   </p>
-                  <p className="text-[11px] text-[#527478] dark:text-[#7FA4A8] line-clamp-2">
+                  <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4] line-clamp-2">
                     {edition.publisher}
                   </p>
-                  <p className="text-[10px] text-emerald-700 dark:text-cyan-300/85 truncate">
+                  <p className="text-[10px] font-medium text-emerald-700 dark:text-sky-300 truncate">
                     {edition.licenseLabel}
                   </p>
                 </div>
 
-                {/* Progress / Size / Availability Info */}
+                {/* Progress / Size / Availability Info (fixed minimum height prevents card reflow jumps) */}
                 <div className="space-y-2">
-                  {(isDownloading || isPaused) && (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-mono-num text-[#233F43] dark:text-[#CBE3E6]">
-                        <span>{isPaused ? 'Paused' : 'Downloading'}</span>
-                        <span>
-                          {pct}% · {formatBytes(downloadedBytes)}
-                          {totalBytes > 0 ? ` / ${formatBytes(totalBytes)}` : ''}
-                        </span>
+                  <div className="min-h-[32px] flex flex-col justify-end">
+                    {(isDownloading || isPaused) ? (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-mono-num text-[#2C4766] dark:text-[#B9CEE6] tabular-nums">
+                          <span>{isPaused ? 'Paused' : 'Downloading'}</span>
+                          <span>
+                            {pct}% · {formatBytes(downloadedBytes)}
+                            {totalBytes > 0 ? ` / ${formatBytes(totalBytes)}` : ''}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-sky-100 dark:bg-[#0D2142] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-150 ${
+                              isPaused ? 'bg-amber-500' : 'bg-gradient-to-r from-emerald-500 to-sky-500'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-2 w-full rounded-full bg-emerald-900/10 dark:bg-[#0D2A33] overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            isPaused ? 'bg-amber-500' : 'bg-emerald-600 dark:bg-cyan-400'
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {isError && rec?.errorMessage && (
-                    <p className="text-[11px] text-rose-600 dark:text-rose-300 leading-snug">
-                      {rec.errorMessage}
-                    </p>
-                  )}
+                    ) : isError && rec?.errorMessage ? (
+                      <p className="text-[11px] text-rose-600 dark:text-rose-300 leading-snug line-clamp-2">
+                        {rec.errorMessage}
+                      </p>
+                    ) : isCompleted ? (
+                      <p className="text-[11px] font-mono-num text-emerald-700 dark:text-emerald-300">
+                        Saved offline · {formatBytes(rec.totalBytes || totalBytes)}
+                        {rec.totalPages ? ` · ${rec.totalPages} pages` : ''}
+                      </p>
+                    ) : edition.availability === 'downloadable' && totalBytes > 0 ? (
+                      <p className="text-[11px] font-mono-num text-[#5C7896] dark:text-[#86A4C4]">
+                        Offline PDF · {formatBytes(totalBytes)}
+                      </p>
+                    ) : null}
+                  </div>
 
                   {edition.availability === 'source_required' && !isCompleted && (
-                    <div className="rounded-xl border border-amber-500/25 bg-amber-50/80 dark:bg-amber-950/20 p-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-200/90 flex items-start gap-1.5">
+                    <div className="rounded-xl border border-amber-300/70 dark:border-amber-400/25 bg-amber-50/80 dark:bg-amber-950/20 p-2.5 text-[11px] leading-relaxed text-amber-900 dark:text-amber-200/90 flex items-start gap-1.5">
                       <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                       <span>
                         {lang === 'bn'
@@ -398,7 +426,7 @@ export function PrintedQuranGallery() {
                         <button
                           type="button"
                           onClick={() => setActiveReaderEditionId(edition.id)}
-                          className="flex-1 min-h-[40px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                          className="flex-1 min-h-[40px] px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                         >
                           <BookOpen className="h-3.5 w-3.5" />
                           <span>
@@ -445,7 +473,7 @@ export function PrintedQuranGallery() {
                           <button
                             type="button"
                             onClick={() => void handleDownloadClick(edition)}
-                            className="flex-1 min-h-[40px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="flex-1 min-h-[40px] px-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <Play className="h-3.5 w-3.5" />
                             <span>Resume {pct > 0 ? `(${pct}%)` : ''}</span>
@@ -463,7 +491,7 @@ export function PrintedQuranGallery() {
                         <button
                           type="button"
                           onClick={() => void handleDownloadClick(edition)}
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                          className="noor-btn-3d w-full min-h-[40px] px-3 rounded-xl text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           {!isOnline ? (
                             <WifiOff className="h-3.5 w-3.5" />
@@ -485,7 +513,7 @@ export function PrintedQuranGallery() {
                           type="button"
                           disabled={isImporting}
                           onClick={() => handleTriggerLocalImport(edition.id)}
-                          className="w-full min-h-[40px] px-3 rounded-xl border border-emerald-700/25 dark:border-cyan-500/30 bg-emerald-500/10 dark:bg-[#0B222A] text-emerald-800 dark:text-cyan-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
+                          className="w-full min-h-[40px] px-3 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-sky-500/10 text-sky-800 dark:text-sky-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-sky-500/20 disabled:opacity-50 cursor-pointer"
                         >
                           <FileUp className="h-3.5 w-3.5" />
                           <span>
@@ -505,6 +533,100 @@ export function PrintedQuranGallery() {
           );
         })}
       </div>
+
+      {/* Fixed & Stable Download Progress / Recovery Dock (stays pinned while scrolling on mobile & desktop) */}
+      {trackedDownloads.length > 0 && (() => {
+        const primary = trackedDownloads[0];
+        const ed = PRINTED_QURAN_EDITIONS.find((e) => e.id === primary.editionId);
+        if (!ed) return null;
+        const tot = primary.totalBytes || ed.expectedSizeBytes || 0;
+        const done = primary.downloadedBytes || 0;
+        const pct = tot > 0 ? Math.min(100, Math.round((done / tot) * 100)) : 0;
+        const isActive = primary.status === 'downloading';
+        const isPaused = primary.status === 'paused';
+        const isErr = primary.status === 'error';
+
+        return (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed left-0 right-0 bottom-[calc(4.65rem+env(safe-area-inset-bottom,0px))] lg:bottom-5 z-30 px-safe pointer-events-none"
+          >
+            <div className="mx-auto max-w-2xl px-3 sm:px-4 pointer-events-auto">
+              <div className="rounded-2xl border border-sky-300/75 dark:border-sky-400/35 bg-white/95 dark:bg-[#0B1933]/96 backdrop-blur-xl shadow-2xl shadow-sky-950/30 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`h-2 w-2 rounded-full shrink-0 ${
+                          isActive
+                            ? 'bg-emerald-500 animate-pulse'
+                            : isPaused
+                              ? 'bg-amber-500'
+                              : 'bg-rose-500'
+                        }`}
+                      />
+                      <p className="text-xs font-bold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
+                        {lang === 'bn' ? ed.titleBengali : ed.titleEnglish}
+                      </p>
+                    </div>
+                    <p className="text-[11px] font-mono-num text-[#496584] dark:text-[#98B4D4] tabular-nums mt-0.5 truncate">
+                      {isActive ? 'Downloading' : isPaused ? 'Paused' : 'Download interrupted'} ·{' '}
+                      {pct}% ({formatBytes(done)}
+                      {tot > 0 ? ` / ${formatBytes(tot)}` : ''})
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {isActive ? (
+                      <button
+                        type="button"
+                        onClick={() => pauseDownload(ed.id)}
+                        className="min-h-[36px] px-3 rounded-xl border border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Pause className="h-3.5 w-3.5" />
+                        <span>Pause</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadClick(ed)}
+                        className="min-h-[36px] px-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        <span>{isErr ? 'Retry' : 'Resume'}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(ed.id)}
+                      aria-label={`Cancel download for ${ed.titleEnglish}`}
+                      title="Cancel & clear partial download"
+                      className="min-h-[36px] min-w-[36px] rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-300 flex items-center justify-center cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="h-2 w-full rounded-full bg-sky-100 dark:bg-[#0D2142] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-150 ${
+                      isErr
+                        ? 'bg-rose-500'
+                        : isPaused
+                          ? 'bg-amber-500'
+                          : 'bg-gradient-to-r from-emerald-500 to-sky-500'
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

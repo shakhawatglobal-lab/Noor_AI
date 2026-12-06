@@ -190,7 +190,7 @@ export default function MoonDetailView({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:p-5 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="noor-moon-modal-title"
@@ -198,16 +198,16 @@ export default function MoonDetailView({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-2xl rounded-2xl border border-[#DCE2DC] dark:border-[#1E3B2E] bg-[#FCFBF7] dark:bg-[#0D1C16] text-[#0D261E] dark:text-[#ECF3EF] shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col"
+        className="relative w-full max-w-2xl rounded-3xl border border-sky-300/60 dark:border-sky-400/25 bg-[#F8FBFF] dark:bg-[#0D1E3A] text-[#0C1E38] dark:text-[#F0F7FF] shadow-2xl overflow-hidden my-auto max-h-[90dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#E4E9E4] dark:border-[#1D352B] px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-sky-200/70 dark:border-sky-400/15 px-5 py-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span
                 id="noor-moon-modal-title"
-                className="text-xs font-semibold uppercase tracking-wider text-[#0D4A38] dark:text-emerald-300"
+                className="text-xs font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300"
               >
                 {t.modalTitle}
               </span>
@@ -220,7 +220,7 @@ export default function MoonDetailView({
             <h3 className="font-display text-xl sm:text-2xl font-semibold">
               {hijriFormatted}
             </h3>
-            <p className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm text-[#4F635B] dark:text-[#9CB3A8]">
+            <p className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm text-[#496584] dark:text-[#98B4D4]">
               <CalendarDays className="h-3.5 w-3.5 shrink-0" />
               <span>{gregorianFormatted}</span>
               <span className="text-[11px] opacity-75">· {t.gregorianUnaltered}</span>
@@ -231,7 +231,7 @@ export default function MoonDetailView({
             type="button"
             onClick={onClose}
             aria-label={t.close}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DCE2DC] dark:border-[#244135] bg-white dark:bg-[#132820] text-[#395047] dark:text-[#C8DBD2] hover:bg-[#EEF3EF] dark:hover:bg-[#1A352B] cursor-pointer"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] text-[#496584] dark:text-[#98B4D4] hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -244,20 +244,20 @@ export default function MoonDetailView({
             <button
               type="button"
               onClick={() => onChangeDateKey(shiftDateKey(dateKey, -1))}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DCE2DC] dark:border-[#244135] bg-white dark:bg-[#132820] px-3.5 py-2 text-xs sm:text-sm font-medium hover:bg-[#EEF3EF] dark:hover:bg-[#1A352B] cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] px-3.5 py-2 text-xs sm:text-sm font-medium hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
             >
               <ChevronLeft className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} />
               <span>{t.prevDay}</span>
             </button>
 
-            <span className="font-mono-num text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+            <span className="font-mono-num text-xs text-[#496584] dark:text-[#98B4D4]">
               {dateKey}
             </span>
 
             <button
               type="button"
               onClick={() => onChangeDateKey(shiftDateKey(dateKey, 1))}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DCE2DC] dark:border-[#244135] bg-white dark:bg-[#132820] px-3.5 py-2 text-xs sm:text-sm font-medium hover:bg-[#EEF3EF] dark:hover:bg-[#1A352B] cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] px-3.5 py-2 text-xs sm:text-sm font-medium hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
             >
               <span>{t.nextDay}</span>
               <ChevronRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} />
@@ -265,7 +265,7 @@ export default function MoonDetailView({
           </div>
 
           {/* 3D Moon Viewport + Clean Bottom Dock */}
-          <div className="relative rounded-2xl overflow-hidden border border-[#1E352B] bg-[#060C12]">
+          <div className="relative rounded-2xl overflow-hidden border border-sky-400/25 bg-[#060C12]">
             <MoonCanvas3D
               ref={canvasHandleRef}
               sunDirection={lunar.sunDirection}
@@ -274,7 +274,7 @@ export default function MoonDetailView({
               className="h-[290px] sm:h-[350px] w-full"
             />
 
-            {/* Bottom Controls Dock (non-intrusive, no blur over WebGL) */}
+            {/* Bottom Controls Dock */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#081018] px-3.5 py-2.5 text-white">
               <span className="text-[11px] text-slate-300">{t.dragHint}</span>
               <div className="flex items-center gap-1.5">
@@ -312,47 +312,47 @@ export default function MoonDetailView({
 
           {/* Lunar Telemetry Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#10221B] p-3.5">
-              <p className="text-[11px] font-medium text-[#4F635B] dark:text-[#9CB3A8]">
+            <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] p-3.5">
+              <p className="text-[11px] font-medium text-[#496584] dark:text-[#98B4D4]">
                 {t.phaseLabel}
               </p>
               <p className="mt-1 text-base font-semibold">{phasePrimary}</p>
-              <p className="text-xs text-[#6B8077] dark:text-[#89A397]">{phaseSecondary}</p>
+              <p className="text-xs text-[#5C7896] dark:text-[#86A4C4]">{phaseSecondary}</p>
             </div>
 
-            <div className="rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#10221B] p-3.5">
-              <p className="text-[11px] font-medium text-[#4F635B] dark:text-[#9CB3A8]">
+            <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] p-3.5">
+              <p className="text-[11px] font-medium text-[#496584] dark:text-[#98B4D4]">
                 {t.illuminationLabel}
               </p>
-              <p className="mt-1 font-mono-num text-xl font-semibold text-[#0D4A38] dark:text-emerald-300">
+              <p className="mt-1 font-mono-num text-xl font-semibold text-sky-700 dark:text-sky-300">
                 {lunar.illuminationPct.toFixed(1)}%
               </p>
-              <div className="mt-2 h-1.5 w-full rounded-full bg-[#E5EBE5] dark:bg-[#1C382D] overflow-hidden">
+              <div className="mt-2 h-1.5 w-full rounded-full bg-sky-100 dark:bg-sky-950/60 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#0D4A38] dark:bg-emerald-400 transition-all duration-300"
+                  className="h-full rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 transition-all duration-300"
                   style={{ width: `${Math.min(100, Math.max(0, lunar.illuminationPct))}%` }}
                 />
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#10221B] p-3.5">
-              <p className="text-[11px] font-medium text-[#4F635B] dark:text-[#9CB3A8]">
+            <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] p-3.5">
+              <p className="text-[11px] font-medium text-[#496584] dark:text-[#98B4D4]">
                 {t.lunarAgeLabel}
               </p>
               <p className="mt-1 font-mono-num text-xl font-semibold">
                 {lunar.lunarAgeDays.toFixed(1)}{' '}
-                <span className="text-xs font-normal text-[#4F635B] dark:text-[#9CB3A8]">
+                <span className="text-xs font-normal text-[#496584] dark:text-[#98B4D4]">
                   {t.daysUnit}
                 </span>
               </p>
-              <p className="text-[11px] text-[#6B8077] dark:text-[#89A397]">{t.synodicCycle}</p>
+              <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">{t.synodicCycle}</p>
             </div>
           </div>
 
           {/* Matching Islamic Events */}
           {matchingEvents.length > 0 && (
-            <div className="rounded-xl border border-emerald-600/30 bg-emerald-50/70 dark:bg-emerald-950/35 p-3.5 space-y-1.5">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-[#0D4A38] dark:text-emerald-300">
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-50/75 dark:bg-emerald-950/35 p-3.5 space-y-1.5">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>{t.eventOnDate}</span>
               </p>
@@ -365,7 +365,7 @@ export default function MoonDetailView({
                         ? ev.titleArabic
                         : ev.title}
                   </p>
-                  <p className="text-xs text-[#395047] dark:text-[#A9C0B5] mt-0.5">
+                  <p className="text-xs text-[#355373] dark:text-[#B4CCE6] mt-0.5">
                     {ev.description}
                   </p>
                 </div>

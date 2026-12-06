@@ -21,7 +21,7 @@ import {
 } from '../../data/islamicEvents';
 import type { AppLanguage } from '../../types/noor';
 import { calculateLunarPhase, dateKeyToUtcNoon } from '../../utils/lunarPhase';
-import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 const MoonDetailView = React.lazy(() => import('./MoonDetailView'));
 
@@ -192,7 +192,6 @@ export function CalendarTool() {
   const [viewMonth, setViewMonth] = useState<number>(todayHijri.month);
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
 
-  // Keep calendar anchored to current Hijri month if adjustment shifts today across month boundary
   useEffect(() => {
     setViewYear(todayHijri.year);
     setViewMonth(todayHijri.month);
@@ -276,9 +275,12 @@ export function CalendarTool() {
 
   return (
     <div className="space-y-6" dir={isRtl ? 'rtl' : 'ltr'}>
-      <SectionHeader
+      <FeatureHeroBanner
+        accent="orange"
+        arabicTitle="التقويم الهجري"
         title={t.title}
         subtitle={t.subtitle}
+        icon={<CalendarIcon className="h-6 w-6 text-white" />}
         action={
           <button
             type="button"
@@ -290,16 +292,16 @@ export function CalendarTool() {
                 },
               })
             }
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] px-3.5 py-2 text-xs font-medium cursor-pointer"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer transition-colors"
           >
             {preferences.notifications.islamicEvents ? (
               <>
-                <Bell className="h-4 w-4 text-[#0D4A38] dark:text-emerald-300" />
+                <Bell className="h-4 w-4" />
                 <span>{t.alertsOn}</span>
               </>
             ) : (
               <>
-                <BellOff className="h-4 w-4 text-[#788B83]" />
+                <BellOff className="h-4 w-4 opacity-75" />
                 <span>{t.alertsOff}</span>
               </>
             )}
@@ -309,40 +311,40 @@ export function CalendarTool() {
 
       {/* Today Hero Card + Hijri Adjustment Controls */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <SurfaceCard className="lg:col-span-6 p-6 bg-gradient-to-br from-[#0D4A38] to-[#072B20] text-white border-0 flex flex-col justify-between islamic-lattice">
+        <SurfaceCard className="lg:col-span-6 p-6 bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-600 text-white border-0 shadow-[0_18px_40px_-18px_rgba(99,102,241,0.5)] flex flex-col justify-between islamic-lattice">
           <div>
-            <p className="text-xs text-emerald-200">{t.todayLabel}</p>
-            <h3 className="mt-2 font-display text-2xl sm:text-3xl font-semibold">
+            <p className="text-xs text-indigo-100">{t.todayLabel}</p>
+            <h3 className="mt-2 font-display text-2xl sm:text-3xl font-bold">
               {todayDisplay}
             </h3>
-            <p className="mt-1 text-sm text-emerald-100/85">{gregorianTodayFormatted}</p>
+            <p className="mt-1 text-sm text-sky-100/90">{gregorianTodayFormatted}</p>
 
             <button
               type="button"
               onClick={() => openMoonForDate(todayKey)}
-              className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 px-3.5 py-2 text-xs font-medium text-white transition-colors cursor-pointer"
+              className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 border border-white/25 px-3.5 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
             >
               <Moon className="h-4 w-4" />
               <span>{t.inspectTodayMoon}</span>
             </button>
           </div>
 
-          <p className="mt-5 pt-4 border-t border-white/15 text-xs text-emerald-100/85 leading-relaxed">
+          <p className="mt-5 pt-4 border-t border-white/20 text-xs text-sky-100/90 leading-relaxed">
             {t.sightingNote}
           </p>
         </SurfaceCard>
 
-        <SurfaceCard className="lg:col-span-6 p-5 sm:p-6 flex flex-col justify-between space-y-4">
+        <SurfaceCard accent="orange" className="lg:col-span-6 p-5 sm:p-6 flex flex-col justify-between space-y-4">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+              <h3 className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {t.adjustmentTitle}
               </h3>
-              <span className="font-mono-num rounded-md bg-[#EEF3EF] dark:bg-[#173026] px-2 py-0.5 text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
+              <span className="font-mono-num rounded-md bg-orange-500/15 px-2 py-0.5 text-xs font-semibold text-orange-700 dark:text-orange-300">
                 {adjustment === 0 ? '0 d' : adjustment > 0 ? '+1 d' : '-1 d'}
               </span>
             </div>
-            <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8] leading-relaxed">
+            <p className="text-xs text-[#496584] dark:text-[#98B4D4] leading-relaxed">
               {t.adjustmentDesc}
             </p>
           </div>
@@ -366,10 +368,10 @@ export function CalendarTool() {
                   type="button"
                   onClick={() => handleAdjustmentChange(adj)}
                   aria-pressed={active}
-                  className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-medium border transition-colors cursor-pointer ${
+                  className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
                     active
-                      ? 'bg-[#0D4A38] text-white border-[#0D4A38] dark:bg-emerald-600 dark:border-emerald-600'
-                      : 'bg-[#FAF8F3] dark:bg-[#091510] text-[#395047] dark:text-[#C8DBD2] border-[#D7DDD7] dark:border-[#244135] hover:bg-[#EEF3EF] dark:hover:bg-[#142920]'
+                      ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white border-transparent shadow-sm'
+                      : 'bg-sky-50/55 dark:bg-[#09152B] text-[#355373] dark:text-[#B4CCE6] border-sky-200/80 dark:border-sky-400/20 hover:border-orange-400'
                   }`}
                 >
                   {label}
@@ -379,9 +381,9 @@ export function CalendarTool() {
           </div>
 
           {/* Gregorian Lookup inline strip */}
-          <div className="pt-3 border-t border-[#E6ECE6] dark:border-[#1D352B] space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
-              <CalendarIcon className="h-3.5 w-3.5 text-[#0D4A38] dark:text-emerald-300" />
+          <div className="pt-3 border-t border-sky-200/70 dark:border-sky-400/15 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+              <CalendarIcon className="h-3.5 w-3.5 text-orange-600 dark:text-orange-300" />
               <span>{t.lookupTitle}</span>
             </div>
             <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
@@ -392,20 +394,20 @@ export function CalendarTool() {
                 onChange={(e) => {
                   if (e.target.value) setSelectedDateStr(e.target.value);
                 }}
-                className="min-h-[42px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-xs sm:text-sm font-mono-num"
+                className="min-h-[42px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3 text-xs sm:text-sm font-mono-num text-[#0C1E38] dark:text-[#F0F7FF]"
               />
-              <div className="flex-1 rounded-xl bg-[#EEF3EF] dark:bg-[#173026] px-3 py-2">
-                <p className="text-[10px] text-[#4F635B] dark:text-[#9CB3A8]">
+              <div className="flex-1 rounded-xl bg-sky-50/75 dark:bg-[#09152B] border border-sky-200/70 dark:border-sky-400/15 px-3 py-2">
+                <p className="text-[10px] text-[#5C7896] dark:text-[#86A4C4]">
                   {t.lookupResultLabel}
                 </p>
-                <p className="text-xs sm:text-sm font-semibold text-[#0D4A38] dark:text-emerald-300">
+                <p className="text-xs sm:text-sm font-semibold text-sky-700 dark:text-sky-300">
                   {inspectedDisplay}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => openMoonForDate(selectedDateStr)}
-                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#0D4A38] hover:bg-[#093A2B] dark:bg-emerald-600 dark:hover:bg-emerald-500 px-3.5 text-xs font-medium text-white cursor-pointer whitespace-nowrap"
+                className="noor-btn-3d inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
               >
                 <Moon className="h-3.5 w-3.5" />
                 <span>{t.inspectSelectedMoon}</span>
@@ -416,13 +418,13 @@ export function CalendarTool() {
       </div>
 
       {/* Interactive Monthly Hijri + Gregorian Calendar Grid */}
-      <SurfaceCard className="p-4 sm:p-6 space-y-4">
+      <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="font-display text-lg sm:text-xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+            <h3 className="font-display text-lg sm:text-xl font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               {monthTitle}
             </h3>
-            <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+            <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
               {monthGrid.gregorianSpanLabel} · {monthGrid.monthMeta.nameAr}
             </p>
           </div>
@@ -432,14 +434,14 @@ export function CalendarTool() {
               type="button"
               onClick={() => handleStepMonth(-1)}
               aria-label={t.prevMonth}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#DCE2DC] dark:border-[#244135] bg-white dark:bg-[#132820] hover:bg-[#EEF3EF] dark:hover:bg-[#1A352B] cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] text-[#0C1E38] dark:text-[#F0F7FF] hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
             >
               <ChevronLeft className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} />
             </button>
             <button
               type="button"
               onClick={handleJumpToday}
-              className="inline-flex min-h-[40px] items-center rounded-xl border border-[#DCE2DC] dark:border-[#244135] bg-white dark:bg-[#132820] hover:bg-[#EEF3EF] dark:hover:bg-[#1A352B] px-3 text-xs font-medium cursor-pointer"
+              className="inline-flex min-h-[40px] items-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] text-[#0C1E38] dark:text-[#F0F7FF] hover:bg-sky-50 dark:hover:bg-sky-950/40 px-3 text-xs font-semibold cursor-pointer"
             >
               {t.jumpToday}
             </button>
@@ -447,15 +449,15 @@ export function CalendarTool() {
               type="button"
               onClick={() => handleStepMonth(1)}
               aria-label={t.nextMonth}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#DCE2DC] dark:border-[#244135] bg-white dark:bg-[#132820] hover:bg-[#EEF3EF] dark:hover:bg-[#1A352B] cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] text-[#0C1E38] dark:text-[#F0F7FF] hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
             >
               <ChevronRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} />
             </button>
           </div>
         </div>
 
-        <p className="flex items-center gap-1.5 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-          <Moon className="h-3.5 w-3.5 text-[#0D4A38] dark:text-emerald-300 shrink-0" />
+        <p className="flex items-center gap-1.5 text-xs text-[#496584] dark:text-[#98B4D4]">
+          <Moon className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300 shrink-0" />
           <span>{t.tapDateHint}</span>
         </p>
 
@@ -464,7 +466,7 @@ export function CalendarTool() {
           {weekdays.map((wd) => (
             <div
               key={wd}
-              className="py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#4F635B] dark:text-[#9CB3A8]"
+              className="py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#496584] dark:text-[#98B4D4]"
             >
               {wd}
             </div>
@@ -492,29 +494,31 @@ export function CalendarTool() {
                 }`}
                 className={`group relative flex flex-col justify-between rounded-xl border p-1.5 sm:p-2 min-h-[60px] sm:min-h-[72px] text-left transition-all cursor-pointer ${
                   isSelected
-                    ? 'border-[#0D4A38] bg-[#E7F2EC] dark:border-emerald-400 dark:bg-emerald-950/60 shadow-sm'
+                    ? 'border-sky-500 bg-gradient-to-br from-sky-50 to-indigo-50 dark:border-sky-400 dark:from-sky-950/60 dark:to-indigo-950/50 shadow-sm'
                     : cell.isToday
-                      ? 'border-[#0D4A38]/70 bg-[#F3F8F4] dark:border-emerald-500/70 dark:bg-[#132E24]'
-                      : 'border-[#E2E7E2] dark:border-[#1D352B] bg-[#FCFBF7] dark:bg-[#0D1E18] hover:border-[#0D4A38]/45 dark:hover:border-emerald-400/45 hover:bg-[#F3F7F3] dark:hover:bg-[#132920]'
+                      ? 'border-violet-400/75 bg-violet-50/70 dark:border-violet-400/70 dark:bg-violet-950/35'
+                      : 'border-sky-200/70 dark:border-sky-400/15 bg-white dark:bg-[#09152B] hover:border-sky-400 dark:hover:border-sky-400/45 hover:bg-sky-50/50 dark:hover:bg-sky-950/30'
                 }`}
               >
                 <div className="flex items-start justify-between gap-1 w-full">
                   <span
                     className={`font-mono-num text-sm sm:text-base font-semibold leading-none ${
                       cell.isToday
-                        ? 'text-[#0D4A38] dark:text-emerald-300'
-                        : 'text-[#0D261E] dark:text-[#ECF3EF]'
+                        ? 'text-violet-700 dark:text-violet-300'
+                        : isSelected
+                          ? 'text-sky-700 dark:text-sky-300'
+                          : 'text-[#0C1E38] dark:text-[#F0F7FF]'
                     }`}
                   >
                     {cell.hijri.day}
                   </span>
-                  <span className="text-[#4F635B] dark:text-[#9CB3A8] group-hover:text-[#0D4A38] dark:group-hover:text-emerald-300">
+                  <span className="text-[#496584] dark:text-[#98B4D4] group-hover:text-sky-600 dark:group-hover:text-sky-300">
                     <MiniMoonGlyph phaseFraction={lunar.phaseFraction} />
                   </span>
                 </div>
 
                 <div className="flex items-end justify-between gap-1 w-full mt-1">
-                  <span className="text-[10px] sm:text-[11px] font-mono-num text-[#62776E] dark:text-[#89A397] leading-none truncate">
+                  <span className="text-[10px] sm:text-[11px] font-mono-num text-[#5C7896] dark:text-[#86A4C4] leading-none truncate">
                     {cell.gregorianMonthShort} {cell.gregorianDay}
                   </span>
                   {hasEvent && (
@@ -533,8 +537,8 @@ export function CalendarTool() {
       {/* Annual Islamic Milestones */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF] flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[#0D4A38] dark:text-emerald-300" />
+          <h3 className="text-base font-semibold text-[#0C1E38] dark:text-[#F0F7FF] flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-orange-500 dark:text-orange-300" />
             <span>{t.eventsHeading}</span>
           </h3>
         </div>
@@ -546,10 +550,10 @@ export function CalendarTool() {
                 key={cat}
                 type="button"
                 onClick={() => setCategoryFilter(cat)}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer ${
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
                   categoryFilter === cat
-                    ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                    : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8]'
+                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-sm'
+                    : 'bg-white/90 dark:bg-[#0D1E3A] border border-sky-200/75 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
                 }`}
               >
                 {cat}
@@ -560,16 +564,16 @@ export function CalendarTool() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredEvents.map((ev) => (
-            <SurfaceCard key={ev.id} className="p-5 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-                <span className="font-semibold text-[#0D4A38] dark:text-emerald-300">
+            <SurfaceCard key={ev.id} accent="orange" className="p-5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
+                <span className="font-semibold text-orange-700 dark:text-orange-300">
                   {ev.hijriLabel}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-md bg-[#EEF3EF] dark:bg-[#173026] px-2 py-0.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 rounded-md bg-orange-500/10 px-2 py-0.5 text-[11px] font-medium text-orange-700 dark:text-orange-300">
                   {ev.observanceScope === 'universal' ? t.scopeUniversal : t.scopeTradition}
                 </span>
               </div>
-              <h4 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+              <h4 className="text-base font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {language === 'bn'
                   ? ev.titleBengali
                   : language === 'ar'
@@ -577,19 +581,19 @@ export function CalendarTool() {
                     : ev.title}
               </h4>
               {language === 'en' && (
-                <p className="font-bengali text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+                <p className="font-bengali text-xs text-[#496584] dark:text-[#98B4D4]">
                   {ev.titleBengali} · {ev.titleArabic}
                 </p>
               )}
-              <p className="text-sm text-[#395047] dark:text-[#A9C0B5] leading-relaxed">
+              <p className="text-sm text-[#355373] dark:text-[#B4CCE6] leading-relaxed">
                 {ev.description}
               </p>
             </SurfaceCard>
           ))}
         </div>
 
-        <div className="flex items-start gap-2 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-[#FAF8F3] dark:bg-[#0D1E18] p-3.5 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-          <Info className="h-4 w-4 shrink-0 mt-0.5 text-[#0D4A38] dark:text-emerald-300" />
+        <div className="flex items-start gap-2 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0D1E3A] p-3.5 text-xs text-[#496584] dark:text-[#98B4D4]">
+          <Info className="h-4 w-4 shrink-0 mt-0.5 text-sky-600 dark:text-sky-300" />
           <span>{t.sightingNote}</span>
         </div>
       </div>
@@ -598,8 +602,8 @@ export function CalendarTool() {
       {moonModalDateKey && (
         <Suspense
           fallback={
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
-              <div className="rounded-2xl border border-[#1E3B2E] bg-[#0D1C16] px-6 py-4 text-sm text-emerald-100 shadow-xl">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 pt-safe px-safe pb-safe">
+              <div className="rounded-2xl border border-sky-400/25 bg-[#0D1E3A] px-6 py-4 text-sm text-sky-100 shadow-xl">
                 {t.loadingMoon}
               </div>
             </div>

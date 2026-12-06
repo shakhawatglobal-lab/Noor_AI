@@ -30,7 +30,7 @@ import {
   getLocalizedTopic,
   selectQuizQuestions,
 } from '../../utils/learningEngine';
-import { EmptyState, SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { EmptyState, FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 import { LearningHubView } from './LearningHubView';
 
 type HubTab = 'learn' | 'quiz' | 'progress';
@@ -469,10 +469,16 @@ export function QuizTool() {
 
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-6">
-      <SectionHeader title={copy.hubTitle} subtitle={copy.hubSubtitle} />
+      <FeatureHeroBanner
+        accent="royal"
+        arabicTitle="مركز التعلم والاختبارات"
+        title={copy.hubTitle}
+        subtitle={copy.hubSubtitle}
+        icon={<HelpCircle className="h-6 w-6 text-white" />}
+      />
 
       {/* Top Segmented Navigation Tabs */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#EEF3EF] dark:bg-[#132820] border border-[#DCE2DC] dark:border-[#1D352B]">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-sky-100/75 dark:bg-[#09152B] border border-sky-200/75 dark:border-sky-400/20">
         {(
           [
             { id: 'learn', label: copy.tabLearn, icon: BookOpen },
@@ -487,10 +493,10 @@ export function QuizTool() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+              className={`min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-all ${
                 active
-                  ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
-                  : 'text-[#4F635B] dark:text-[#9CB3A8] hover:text-[#0D261E] dark:hover:text-[#ECF3EF]'
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                  : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF]'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -506,11 +512,11 @@ export function QuizTool() {
       {/* TAB 2: INTERACTIVE VERIFIED QUIZ SYSTEM */}
       {activeTab === 'quiz' && (
         <div className="space-y-6">
-          {/* Setup Card (shown before starting or when user exits session) */}
+          {/* Setup Card */}
           {questions.length === 0 && (
-            <SurfaceCard className="p-5 sm:p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-                <span className="font-semibold text-[#0D4A38] dark:text-emerald-300">
+            <SurfaceCard accent="royal" className="p-5 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
+                <span className="font-semibold text-blue-700 dark:text-sky-300">
                   {copy.verifiedSourceLabel}
                 </span>
                 <span className="font-mono-num">
@@ -520,7 +526,7 @@ export function QuizTool() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5">
                     {copy.subjectCategory}
                   </label>
                   <select
@@ -530,7 +536,7 @@ export function QuizTool() {
                       setCategoryId(nextCat);
                       setTopicId('');
                     }}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm text-[#0D261E] dark:text-[#ECF3EF]"
+                    className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
                   >
                     <option value="all">{copy.allSubjects}</option>
                     {LEARNING_CATEGORIES.map((c) => (
@@ -542,14 +548,14 @@ export function QuizTool() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5">
                     {copy.specificTopic}
                   </label>
                   <select
                     value={topicId}
                     disabled={categoryId === 'all'}
                     onChange={(e) => setTopicId(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-[#FAF8F3] dark:bg-[#091510] px-3 text-sm text-[#0D261E] dark:text-[#ECF3EF] disabled:opacity-50"
+                    className="w-full min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF] disabled:opacity-50"
                   >
                     <option value="">{copy.allTopicsInSubject}</option>
                     {topicsForSelectedCategory.map((t) => (
@@ -561,10 +567,10 @@ export function QuizTool() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5">
                     {copy.difficulty}
                   </label>
-                  <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820] min-h-[44px]">
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-sky-100/75 dark:bg-[#09152B] min-h-[44px]">
                     {(
                       [
                         { id: 'All', label: copy.allLevels },
@@ -577,10 +583,10 @@ export function QuizTool() {
                         key={d.id}
                         type="button"
                         onClick={() => setDifficulty(d.id)}
-                        className={`rounded-lg text-xs font-medium cursor-pointer ${
+                        className={`rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                           difficulty === d.id
-                            ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
-                            : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                            ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                            : 'text-[#496584] dark:text-[#98B4D4]'
                         }`}
                       >
                         {d.label}
@@ -590,10 +596,10 @@ export function QuizTool() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#4F635B] dark:text-[#9CB3A8] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5">
                     {copy.questionFormat}
                   </label>
-                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820] min-h-[44px]">
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-sky-100/75 dark:bg-[#09152B] min-h-[44px]">
                     {(
                       [
                         { id: 'all', label: copy.allFormats },
@@ -605,10 +611,10 @@ export function QuizTool() {
                         key={ft.id}
                         type="button"
                         onClick={() => setQuestionType(ft.id)}
-                        className={`rounded-lg text-xs font-medium px-1 cursor-pointer truncate ${
+                        className={`rounded-lg text-xs font-semibold px-1 cursor-pointer truncate transition-all ${
                           questionType === ft.id
-                            ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
-                            : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                            ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                            : 'text-[#496584] dark:text-[#98B4D4]'
                         }`}
                       >
                         {ft.label}
@@ -618,22 +624,22 @@ export function QuizTool() {
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-[#E4E8E3] dark:border-[#1D352B]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-sky-200/70 dark:border-sky-400/15">
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-[#4F635B] dark:text-[#9CB3A8]">
+                    <span className="text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
                       {copy.questionCount}:
                     </span>
-                    <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EEF3EF] dark:bg-[#132820]">
+                    <div className="flex items-center gap-1 p-1 rounded-xl bg-sky-100/75 dark:bg-[#09152B]">
                       {[5, 10, 0].map((cnt) => (
                         <button
                           key={cnt}
                           type="button"
                           onClick={() => setQuestionCount(cnt)}
-                          className={`min-h-[34px] px-3 rounded-lg text-xs font-medium font-mono-num cursor-pointer ${
+                          className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold font-mono-num cursor-pointer transition-all ${
                             questionCount === cnt
-                              ? 'bg-white dark:bg-[#0F2019] text-[#0D261E] dark:text-emerald-300 shadow-sm'
-                              : 'text-[#4F635B] dark:text-[#9CB3A8]'
+                              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                              : 'text-[#496584] dark:text-[#98B4D4]'
                           }`}
                         >
                           {cnt === 0 ? copy.allQuestions : cnt}
@@ -645,10 +651,10 @@ export function QuizTool() {
                   <button
                     type="button"
                     onClick={() => setRandomizeOrder((v) => !v)}
-                    className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-2 cursor-pointer ${
+                    className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors ${
                       randomizeOrder
-                        ? 'border-[#0D4A38] dark:border-emerald-500 bg-[#EEF3EF]/80 dark:bg-[#173026] text-[#0D4A38] dark:text-emerald-300'
-                        : 'border-[#DCE2DC] dark:border-[#1D352B] text-[#4F635B] dark:text-[#9CB3A8]'
+                        ? 'border-blue-500 dark:border-sky-400 bg-sky-50/90 dark:bg-sky-950/40 text-blue-700 dark:text-sky-300'
+                        : 'border-sky-200/80 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
                     }`}
                   >
                     <Shuffle className="h-3.5 w-3.5" />
@@ -660,7 +666,7 @@ export function QuizTool() {
                   type="button"
                   disabled={previewSelection.selected.length === 0}
                   onClick={() => startQuiz()}
-                  className="min-h-[44px] px-5 rounded-xl bg-[#0D4A38] hover:bg-[#09382A] dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-medium disabled:opacity-40 cursor-pointer shrink-0"
+                  className="noor-btn-3d min-h-[44px] px-5 rounded-xl text-white text-sm font-semibold disabled:opacity-40 cursor-pointer shrink-0"
                 >
                   {copy.startQuiz}
                 </button>
@@ -682,8 +688,8 @@ export function QuizTool() {
             const answeredCount = evaluation.correctCount + evaluation.incorrectCount;
 
             return (
-              <SurfaceCard className="p-5 sm:p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+              <SurfaceCard accent="royal" className="p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
                   <span>
                     {catLabel} · {getDifficultyLabel(currentQ.difficulty, lang)} ·{' '}
                     {(currentQ.type ?? 'mcq') === 'boolean'
@@ -691,7 +697,7 @@ export function QuizTool() {
                       : copy.mcqBadge}
                   </span>
                   <div className="flex items-center gap-3">
-                    <span className="font-mono-num font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                    <span className="font-mono-num font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                       {copy.questionWord} {currentIndex + 1}/{questions.length} ·{' '}
                       {copy.answeredWord} {answeredCount}/{questions.length} ·{' '}
                       {copy.scoreWord} {evaluation.score}
@@ -699,7 +705,7 @@ export function QuizTool() {
                     <button
                       type="button"
                       onClick={resetQuizSession}
-                      className="text-xs text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer"
+                      className="text-xs font-semibold text-blue-700 dark:text-sky-300 hover:underline cursor-pointer"
                     >
                       {copy.backToSetup}
                     </button>
@@ -725,14 +731,14 @@ export function QuizTool() {
                         type="button"
                         onClick={() => setCurrentIndex(idx)}
                         aria-label={`${copy.questionWord} ${idx + 1}`}
-                        className={`min-h-[36px] min-w-[36px] px-2 rounded-lg font-mono-num text-xs font-semibold border cursor-pointer transition-colors ${
+                        className={`min-h-[36px] min-w-[36px] px-2 rounded-lg font-mono-num text-xs font-semibold border cursor-pointer transition-all ${
                           isCurrent
-                            ? 'border-[#0D4A38] dark:border-emerald-400 bg-[#0D4A38] dark:bg-emerald-600 text-white'
+                            ? 'border-transparent bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
                             : hasAns
                               ? wasRight
-                                ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
-                                : 'border-rose-400/60 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
-                              : 'border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0B1914] text-[#4F635B] dark:text-[#9CB3A8]'
+                                ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-200'
+                                : 'border-rose-400/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-200'
+                              : 'border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B] text-[#496584] dark:text-[#98B4D4]'
                         }`}
                       >
                         {idx + 1}
@@ -742,7 +748,7 @@ export function QuizTool() {
                 </div>
 
                 <h3
-                  className={`font-display text-lg sm:text-xl font-semibold text-[#0D261E] dark:text-[#ECF3EF] ${
+                  className={`font-display text-lg sm:text-xl font-semibold text-[#0C1E38] dark:text-[#F0F7FF] ${
                     lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                   }`}
                 >
@@ -761,16 +767,16 @@ export function QuizTool() {
                     const isChosen = idx === selectedIdx;
 
                     let style =
-                      'border-[#DCE2DC] dark:border-[#1D352B] hover:border-[#0D4A38] dark:hover:border-emerald-500 bg-white dark:bg-[#0B1914]';
+                      'border-sky-200/80 dark:border-sky-400/20 hover:border-blue-500 dark:hover:border-sky-400 bg-white dark:bg-[#09152B] text-[#0C1E38] dark:text-[#F0F7FF]';
                     if (isAnswered) {
                       if (isCorrect) {
                         style =
-                          'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200';
+                          'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/45 text-emerald-900 dark:text-emerald-200';
                       } else if (isChosen) {
                         style =
                           'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200';
                       } else {
-                        style = 'border-[#E4E8E3] dark:border-[#1D352B] opacity-60';
+                        style = 'border-sky-200/60 dark:border-sky-400/15 opacity-60 text-[#496584] dark:text-[#98B4D4]';
                       }
                     }
 
@@ -798,7 +804,7 @@ export function QuizTool() {
 
                 {/* Immediate Answer Feedback, Explanation, Source & Scholarly Note */}
                 {isAnswered && (
-                  <div className="pt-4 border-t border-[#E4E8E3] dark:border-[#1D352B] space-y-3">
+                  <div className="pt-4 border-t border-sky-200/70 dark:border-sky-400/15 space-y-3">
                     <p
                       className={`text-xs font-semibold ${
                         selectedIdx === currentQ.correctIndex
@@ -811,13 +817,13 @@ export function QuizTool() {
                         : copy.incorrectFeedback}
                     </p>
                     <p
-                      className={`text-sm leading-relaxed text-[#243B32] dark:text-[#D1DFD8] ${
+                      className={`text-sm leading-relaxed text-[#1A3554] dark:text-[#DCEBFA] ${
                         lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                       }`}
                     >
                       {locQ.explanation}
                     </p>
-                    <p className="text-xs font-medium text-[#0D4A38] dark:text-emerald-300">
+                    <p className="text-xs font-semibold text-blue-700 dark:text-sky-300">
                       {copy.sourceLabel}: {currentQ.sourceReference}
                     </p>
                     {locQ.scholarlyDifferenceNote && (
@@ -844,7 +850,7 @@ export function QuizTool() {
                     type="button"
                     disabled={currentIndex === 0}
                     onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-                    className="min-h-[44px] px-4 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
                   >
                     {isRtl ? (
                       <ChevronRight className="h-4 w-4" />
@@ -860,7 +866,7 @@ export function QuizTool() {
                       onClick={() =>
                         setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))
                       }
-                      className="min-h-[44px] px-5 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      className="noor-btn-3d min-h-[44px] px-5 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <span>{copy.nextQuestion}</span>
                       {isRtl ? (
@@ -873,7 +879,7 @@ export function QuizTool() {
                     <button
                       type="button"
                       onClick={handleFinishQuiz}
-                      className="min-h-[44px] px-5 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-xs sm:text-sm font-medium cursor-pointer"
+                      className="noor-btn-3d min-h-[44px] px-5 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer"
                     >
                       {copy.finishQuiz}
                     </button>
@@ -886,49 +892,49 @@ export function QuizTool() {
           {/* Quiz Completion Summary & Full Review */}
           {questions.length > 0 && finished && (
             <div className="space-y-6">
-              <SurfaceCard className="p-6 sm:p-8 text-center space-y-5">
-                <div className="mx-auto h-12 w-12 rounded-2xl bg-[#EEF3EF] dark:bg-[#173026] text-[#0D4A38] dark:text-emerald-300 flex items-center justify-center">
+              <SurfaceCard accent="royal" className="p-6 sm:p-8 text-center space-y-5">
+                <div className="mx-auto h-12 w-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-indigo-500/25 flex items-center justify-center">
                   <Award className="h-6 w-6" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="font-display text-2xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                  <h3 className="font-display text-2xl font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                     {copy.completedTitle}
                   </h3>
-                  <p className="text-xs sm:text-sm text-[#4F635B] dark:text-[#9CB3A8]">
+                  <p className="text-xs sm:text-sm text-[#496584] dark:text-[#98B4D4]">
                     {copy.savedNote}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto text-left">
-                  <div className="rounded-xl border border-[#E4E8E3] dark:border-[#1D352B] p-3.5">
-                    <p className="text-[11px] text-[#4F635B] dark:text-[#9CB3A8]">
+                  <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#09152B] p-3.5">
+                    <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
                       {copy.accuracyLabel}
                     </p>
-                    <p className="mt-0.5 font-mono-num text-xl font-bold text-[#0D4A38] dark:text-emerald-300">
+                    <p className="mt-0.5 font-mono-num text-xl font-bold text-blue-700 dark:text-sky-300">
                       {evaluation.score}/{evaluation.total} ({evaluation.percentage}%)
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#E4E8E3] dark:border-[#1D352B] p-3.5">
-                    <p className="text-[11px] text-[#4F635B] dark:text-[#9CB3A8]">
+                  <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-400/20 bg-emerald-50/70 dark:bg-emerald-950/25 p-3.5">
+                    <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
                       {copy.correctLabel}
                     </p>
                     <p className="mt-0.5 font-mono-num text-xl font-bold text-emerald-700 dark:text-emerald-300">
                       {evaluation.correctCount}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#E4E8E3] dark:border-[#1D352B] p-3.5">
-                    <p className="text-[11px] text-[#4F635B] dark:text-[#9CB3A8]">
+                  <div className="rounded-xl border border-rose-200/80 dark:border-rose-400/20 bg-rose-50/70 dark:bg-rose-950/25 p-3.5">
+                    <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
                       {copy.incorrectLabel}
                     </p>
                     <p className="mt-0.5 font-mono-num text-xl font-bold text-rose-600 dark:text-rose-300">
                       {evaluation.incorrectCount}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#E4E8E3] dark:border-[#1D352B] p-3.5">
-                    <p className="text-[11px] text-[#4F635B] dark:text-[#9CB3A8]">
+                  <div className="rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#09152B] p-3.5">
+                    <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
                       {copy.unansweredLabel}
                     </p>
-                    <p className="mt-0.5 font-mono-num text-xl font-bold text-[#4F635B] dark:text-[#9CB3A8]">
+                    <p className="mt-0.5 font-mono-num text-xl font-bold text-[#496584] dark:text-[#98B4D4]">
                       {evaluation.unansweredCount}
                     </p>
                   </div>
@@ -938,7 +944,7 @@ export function QuizTool() {
                   <button
                     type="button"
                     onClick={retrySameQuestions}
-                    className="min-h-[44px] px-4 rounded-xl border border-[#0D4A38] dark:border-emerald-500 text-[#0D4A38] dark:text-emerald-300 text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-xl border border-blue-400/60 dark:border-sky-400/30 text-blue-700 dark:text-sky-300 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <RotateCcw className="h-4 w-4" />
                     <span>{copy.retrySameSet}</span>
@@ -946,7 +952,7 @@ export function QuizTool() {
                   <button
                     type="button"
                     onClick={() => startQuiz()}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+                    className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Shuffle className="h-4 w-4" />
                     <span>{copy.newRandomQuiz}</span>
@@ -954,14 +960,14 @@ export function QuizTool() {
                   <button
                     type="button"
                     onClick={resetQuizSession}
-                    className="min-h-[44px] px-4 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-sm font-medium text-[#4F635B] dark:text-[#9CB3A8] cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-sm font-medium text-[#496584] dark:text-[#98B4D4] cursor-pointer"
                   >
                     {copy.backToSetup}
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('learn')}
-                    className="min-h-[44px] px-4 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-sm font-medium text-[#4F635B] dark:text-[#9CB3A8] cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-sm font-medium text-[#496584] dark:text-[#98B4D4] cursor-pointer"
                   >
                     {copy.returnToHub}
                   </button>
@@ -969,11 +975,11 @@ export function QuizTool() {
               </SurfaceCard>
 
               {/* Question-by-Question Review */}
-              <SurfaceCard className="p-5 sm:p-6 space-y-4">
-                <h4 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+              <SurfaceCard accent="royal" className="p-5 sm:p-6 space-y-4">
+                <h4 className="text-base font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                   {copy.reviewAnswers}
                 </h4>
-                <div className="divide-y divide-[#E4E8E3] dark:divide-[#1D352B]">
+                <div className="divide-y divide-sky-200/65 dark:divide-sky-400/15">
                   {questions.map((q, idx) => {
                     const res = evaluation.results[idx];
                     const locQ = getLocalizedQuizQuestion(q, lang);
@@ -986,7 +992,7 @@ export function QuizTool() {
                       <div key={q.id} className="py-4 first:pt-0 last:pb-0 space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <p
-                            className={`text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF] ${
+                            className={`text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] ${
                               lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                             }`}
                           >
@@ -999,7 +1005,7 @@ export function QuizTool() {
                             <XCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
                           )}
                         </div>
-                        <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+                        <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                           {copy.yourAnswer}:{' '}
                           <span
                             className={`font-medium ${
@@ -1021,13 +1027,13 @@ export function QuizTool() {
                           )}
                         </p>
                         <p
-                          className={`text-xs leading-relaxed text-[#243B32] dark:text-[#D1DFD8] ${
+                          className={`text-xs leading-relaxed text-[#1A3554] dark:text-[#DCEBFA] ${
                             lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                           }`}
                         >
                           {locQ.explanation}
                         </p>
-                        <p className="text-[11px] font-medium text-[#0D4A38] dark:text-emerald-300">
+                        <p className="text-[11px] font-semibold text-blue-700 dark:text-sky-300">
                           {copy.sourceLabel}: {q.sourceReference}
                         </p>
                       </div>
@@ -1044,34 +1050,34 @@ export function QuizTool() {
       {activeTab === 'progress' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <SurfaceCard className="p-5">
-              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">{copy.topicsDone}</p>
-              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0D261E] dark:text-[#ECF3EF]">
+            <SurfaceCard accent="royal" className="p-5">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">{copy.topicsDone}</p>
+              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {stats.completedTopicsCount}/{stats.totalTopics}
               </p>
             </SurfaceCard>
-            <SurfaceCard className="p-5">
-              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">{copy.lessonsActive}</p>
-              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0D261E] dark:text-[#ECF3EF]">
+            <SurfaceCard accent="sky" className="p-5">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">{copy.lessonsActive}</p>
+              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {stats.inProgressTopicsCount}
               </p>
             </SurfaceCard>
-            <SurfaceCard className="p-5">
-              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">{copy.quizzesDone}</p>
-              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0D261E] dark:text-[#ECF3EF]">
+            <SurfaceCard accent="violet" className="p-5">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">{copy.quizzesDone}</p>
+              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {stats.quizzesCompleted}
               </p>
             </SurfaceCard>
-            <SurfaceCard className="p-5">
-              <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">{copy.avgScore}</p>
-              <p className="mt-1 font-mono-num text-2xl font-bold text-[#0D4A38] dark:text-emerald-300">
+            <SurfaceCard accent="emerald" className="p-5">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">{copy.avgScore}</p>
+              <p className="mt-1 font-mono-num text-2xl font-bold text-emerald-600 dark:text-emerald-300">
                 {stats.averageQuizAccuracyPct}%
               </p>
             </SurfaceCard>
           </div>
 
-          <SurfaceCard className="p-5 sm:p-6 space-y-4">
-            <h3 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+          <SurfaceCard accent="royal" className="p-5 sm:p-6 space-y-4">
+            <h3 className="text-base font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               {copy.categoryBreakdown}
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1085,23 +1091,23 @@ export function QuizTool() {
                 return (
                   <div
                     key={cat.id}
-                    className="rounded-xl border border-[#E4E8E3] dark:border-[#1D352B] p-4 space-y-3"
+                    className="rounded-xl border border-sky-200/75 dark:border-sky-400/20 bg-sky-50/45 dark:bg-[#09152B] p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`text-sm font-semibold text-[#0D261E] dark:text-[#ECF3EF] truncate ${
+                        className={`text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate ${
                           lang === 'bn' ? 'font-bengali' : isRtl ? 'font-arabic' : ''
                         }`}
                       >
                         {loc.title}
                       </span>
-                      <span className="font-mono-num text-xs font-semibold text-[#0D4A38] dark:text-emerald-300 shrink-0">
+                      <span className="font-mono-num text-xs font-semibold text-blue-700 dark:text-sky-300 shrink-0">
                         {cStat.completed}/{cStat.total}
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-[#EEF3EF] dark:bg-[#132820] overflow-hidden">
+                    <div className="h-1.5 rounded-full bg-sky-100 dark:bg-sky-950/60 overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[#0D4A38] dark:bg-emerald-500"
+                        className="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500"
                         style={{ width: `${cStat.percentage}%` }}
                       />
                     </div>
@@ -1109,7 +1115,7 @@ export function QuizTool() {
                       <button
                         type="button"
                         onClick={() => setActiveTab('learn')}
-                        className="min-h-[36px] flex-1 rounded-lg border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium text-[#243B32] dark:text-[#D1DFD8] cursor-pointer"
+                        className="min-h-[36px] flex-1 rounded-lg border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer"
                       >
                         {copy.studyBtn}
                       </button>
@@ -1118,7 +1124,7 @@ export function QuizTool() {
                         onClick={() =>
                           launchQuizFromHub({ categoryId: cat.id, difficulty: 'All' })
                         }
-                        className="min-h-[36px] flex-1 rounded-lg bg-[#EEF3EF] dark:bg-[#173026] text-xs font-medium text-[#0D4A38] dark:text-emerald-300 cursor-pointer"
+                        className="min-h-[36px] flex-1 rounded-lg bg-sky-100/80 dark:bg-sky-950/45 text-xs font-semibold text-blue-700 dark:text-sky-300 cursor-pointer"
                       >
                         {copy.quizBtn}
                       </button>
@@ -1129,14 +1135,14 @@ export function QuizTool() {
             </div>
           </SurfaceCard>
 
-          <SurfaceCard className="p-5 sm:p-6 space-y-4">
-            <h3 className="text-base font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+          <SurfaceCard accent="royal" className="p-5 sm:p-6 space-y-4">
+            <h3 className="text-base font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
               {copy.recentHistory}
             </h3>
             {quizAttempts.length === 0 ? (
               <EmptyState title={copy.noHistory} description={copy.noHistoryDesc} />
             ) : (
-              <div className="divide-y divide-[#E4E8E3] dark:divide-[#1D352B]">
+              <div className="divide-y divide-sky-200/65 dark:divide-sky-400/15">
                 {quizAttempts.slice(0, 20).map((a) => {
                   const pct = a.total > 0 ? Math.round((a.score / a.total) * 100) : 0;
                   const catMeta = a.categoryId
@@ -1151,16 +1157,16 @@ export function QuizTool() {
                       className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
                     >
                       <div className="space-y-0.5">
-                        <p className="font-medium text-[#0D261E] dark:text-[#ECF3EF]">
+                        <p className="font-medium text-[#0C1E38] dark:text-[#F0F7FF]">
                           {displayCategory}
                           {a.topicTitle ? ` · ${a.topicTitle}` : ''} ·{' '}
                           {getDifficultyLabel(a.difficulty, lang)}
                         </p>
-                        <p className="text-[11px] text-[#5F736B] dark:text-[#869E93]">
+                        <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
                           {new Date(a.createdAt).toLocaleString()}
                         </p>
                       </div>
-                      <span className="font-mono-num text-sm font-semibold text-[#0D4A38] dark:text-emerald-300 shrink-0">
+                      <span className="font-mono-num text-sm font-semibold text-blue-700 dark:text-sky-300 shrink-0">
                         {a.score}/{a.total} ({pct}%)
                       </span>
                     </div>

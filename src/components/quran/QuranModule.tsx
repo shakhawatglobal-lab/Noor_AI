@@ -35,8 +35,8 @@ import type { AyahItem, SurahDetail, SurahMeta } from '../../types/noor';
 import {
   EmptyState,
   ErrorState,
+  FeatureHeroBanner,
   LoadingState,
-  SectionHeader,
   SurfaceCard,
 } from '../ui/CommonUI';
 import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
@@ -643,7 +643,7 @@ export function QuranModule() {
           <button
             type="button"
             onClick={() => setActiveSurahNumber(null)}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3.5 py-2 text-sm font-medium text-[#071A1E] dark:text-[#E6F7F8] hover:border-cyan-500/50 cursor-pointer transition-colors"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white/95 dark:bg-[#0E1E3A] px-3.5 py-2 text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400 cursor-pointer transition-colors"
           >
             <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
             <span>{t.quran.surahsTab}</span>
@@ -666,7 +666,7 @@ export function QuranModule() {
               disabled={activeSurahNumber <= 1}
               onClick={() => setActiveSurahNumber((n) => Math.max(1, (n ?? 1) - 1))}
               aria-label="Previous Surah"
-              className="min-h-[44px] px-3 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] text-sm font-medium disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white/95 dark:bg-[#0E1E3A] text-sm font-medium disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
               <span className="hidden sm:inline">Prev</span>
@@ -676,7 +676,7 @@ export function QuranModule() {
               disabled={activeSurahNumber >= 114}
               onClick={() => setActiveSurahNumber((n) => Math.min(114, (n ?? 1) + 1))}
               aria-label="Next Surah"
-              className="min-h-[44px] px-3 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] text-sm font-medium disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white/95 dark:bg-[#0E1E3A] text-sm font-medium disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
             >
               <span className="hidden sm:inline">Next</span>
               <ChevronRight className="h-4 w-4 rtl:rotate-180" />
@@ -686,36 +686,36 @@ export function QuranModule() {
 
         {/* Surah Header Card */}
         {meta && (
-          <SurfaceCard className="p-6 sm:p-8 islamic-lattice relative overflow-hidden">
+          <SurfaceCard accent="emerald" className="p-6 sm:p-8 islamic-lattice relative overflow-hidden">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-[#436468] dark:text-[#8FB4B8]">
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                     Surah {meta.number} · {meta.revelationType} · {meta.ayahCount} Ayahs · Juz{' '}
                     {meta.juzStart}
                   </span>
                   {isSurahOfflineSaved && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 className="h-3 w-3" />
                       {t.quran.offlineReady}
                     </span>
                   )}
                   {isAudioOfflineSaved && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-semibold text-cyan-700 dark:text-cyan-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/12 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
                       <Volume2 className="h-3 w-3" />
                       {t.quran.audioCached}
                     </span>
                   )}
                 </div>
 
-                <h1 className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                <h1 className="mt-1.5 font-display text-2xl sm:text-3xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                   {meta.nameEnglish} — {meta.meaningEnglish}
                 </h1>
-                <p className="mt-1 font-bengali text-sm text-[#436468] dark:text-[#8FB4B8]">
+                <p className="mt-1 font-bengali text-sm text-[#496584] dark:text-[#98B4D4]">
                   সূরা {meta.nameBengali}
                 </p>
               </div>
-              <div className="font-arabic text-4xl sm:text-5xl text-teal-700 dark:text-cyan-300">
+              <div className="font-arabic text-4xl sm:text-5xl text-emerald-600 dark:text-sky-300">
                 {meta.nameArabic}
               </div>
             </div>
@@ -727,7 +727,7 @@ export function QuranModule() {
                   type="button"
                   disabled={savingTextOffline}
                   onClick={() => void handleSaveTextOffline(meta.number)}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
                 >
                   <HardDriveDownload className="h-3.5 w-3.5" />
                   <span>
@@ -741,7 +741,7 @@ export function QuranModule() {
                   type="button"
                   disabled={Boolean(audioCacheProgress)}
                   onClick={() => void handleDownloadSurahAudio()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-teal-500/25 dark:border-cyan-500/25 bg-teal-500/10 dark:bg-[#0B222A] px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-cyan-200 hover:border-cyan-400/50 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-sky-500/25 bg-sky-500/10 dark:bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 dark:text-sky-200 hover:border-sky-400/50 disabled:opacity-50 cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>
@@ -763,7 +763,7 @@ export function QuranModule() {
             </div>
 
             {/* Quick Independent Layer Toggles + Recitation & Ayah Jump */}
-            <div className="mt-5 pt-5 border-t border-teal-500/15 dark:border-cyan-500/15 flex flex-wrap items-center justify-between gap-3">
+            <div className="mt-5 pt-5 border-t border-sky-200/70 dark:border-sky-400/15 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {(
                   [
@@ -787,10 +787,10 @@ export function QuranModule() {
                     type="button"
                     aria-pressed={item.val}
                     onClick={() => void updatePreferences({ [item.key]: !item.val })}
-                    className={`min-h-[40px] px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
                       item.val
-                        ? 'bg-gradient-to-r from-emerald-600 to-cyan-600 text-white border-transparent shadow-sm shadow-cyan-500/20'
-                        : 'bg-transparent text-[#436468] dark:text-[#8FB4B8] border-teal-500/20 dark:border-cyan-500/20 hover:border-cyan-400/50'
+                        ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-transparent shadow-sm shadow-emerald-500/25'
+                        : 'bg-sky-50/50 dark:bg-[#0A1830] text-[#496584] dark:text-[#98B4D4] border-sky-200/80 dark:border-sky-400/20 hover:border-sky-400'
                     }`}
                   >
                     {item.label}
@@ -801,10 +801,10 @@ export function QuranModule() {
                   type="button"
                   aria-pressed={showTafsirPanel}
                   onClick={() => setShowTafsirPanel((v) => !v)}
-                  className={`min-h-[40px] px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
                     showTafsirPanel
-                      ? 'bg-gradient-to-r from-emerald-600 to-cyan-600 text-white border-transparent'
-                      : 'bg-transparent text-[#436468] dark:text-[#8FB4B8] border-teal-500/20 dark:border-cyan-500/20'
+                      ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white border-transparent shadow-sm'
+                      : 'bg-sky-50/50 dark:bg-[#0A1830] text-[#496584] dark:text-[#98B4D4] border-sky-200/80 dark:border-sky-400/20'
                   }`}
                 >
                   Tafsir
@@ -824,7 +824,7 @@ export function QuranModule() {
                     <button
                       type="button"
                       onClick={() => void playAyah(activeHeaderAyah)}
-                      className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-teal-500/12 dark:bg-cyan-500/15 border border-teal-500/25 dark:border-cyan-400/30 px-3 py-1.5 text-xs font-semibold text-teal-800 dark:text-cyan-200 cursor-pointer whitespace-nowrap"
+                      className="min-h-[40px] inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-sky-500/25 cursor-pointer whitespace-nowrap"
                     >
                       {isHeaderLoading ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -853,11 +853,11 @@ export function QuranModule() {
                     onChange={(e) => setJumpAyah(e.target.value)}
                     placeholder={`Ayah 1–${meta.ayahCount}`}
                     aria-label="Jump to Ayah number"
-                    className="w-28 min-h-[40px] rounded-lg border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-2.5 text-xs font-mono-num text-[#071A1E] dark:text-[#E6F7F8]"
+                    className="w-28 min-h-[40px] rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-2.5 text-xs font-mono-num text-[#0C1E38] dark:text-[#F0F7FF]"
                   />
                   <button
                     type="submit"
-                    className="noor-btn-3d min-h-[40px] px-3 rounded-lg text-white text-xs font-semibold cursor-pointer"
+                    className="noor-btn-3d min-h-[40px] px-3 rounded-xl text-white text-xs font-semibold cursor-pointer"
                   >
                     Go
                   </button>
@@ -884,19 +884,16 @@ export function QuranModule() {
           surahDetail &&
           preferences.quranShowBengaliTranslit && (
             <SurfaceCard
-              className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                surahDetail.hasVerifiedBengaliTranslit
-                  ? 'border-emerald-500/30 dark:border-emerald-400/25'
-                  : 'border-amber-500/30 dark:border-amber-400/30'
-              }`}
+              accent={surahDetail.hasVerifiedBengaliTranslit ? 'emerald' : 'amber'}
+              className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
-              <div className="flex items-start gap-2.5 text-xs leading-relaxed text-[#233F43] dark:text-[#CBE3E6]">
-                <Info className="h-4 w-4 text-teal-700 dark:text-cyan-300 shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2.5 text-xs leading-relaxed text-[#2C4766] dark:text-[#B9CEE6]">
+                <Info className="h-4 w-4 text-sky-600 dark:text-sky-300 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                  <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                     {t.quran.bengaliPronunciation}
                   </p>
-                  <p className="mt-0.5 text-[#436468] dark:text-[#8FB4B8]">
+                  <p className="mt-0.5 text-[#496584] dark:text-[#98B4D4]">
                     {surahDetail.bengaliTranslitNote ??
                       (surahDetail.hasVerifiedBengaliTranslit
                         ? 'Showing reviewed Bengali pronunciation (উচ্চারণ) from verified local corpus.'
@@ -911,7 +908,7 @@ export function QuranModule() {
                     onClick={() =>
                       void updatePreferences({ quranShowEnglishTranslit: true })
                     }
-                    className="noor-btn-3d min-h-[38px] px-3.5 rounded-lg text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                    className="noor-btn-3d min-h-[38px] px-3.5 rounded-xl text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {t.quran.enableEnglishTranslitBtn}
                   </button>
@@ -935,11 +932,11 @@ export function QuranModule() {
             {activeSurahNumber !== 1 &&
               activeSurahNumber !== 9 &&
               preferences.quranShowArabic && (
-                <SurfaceCard className="py-5 px-6 text-center islamic-lattice">
-                  <p className="font-arabic text-2xl sm:text-3xl text-teal-700 dark:text-cyan-300">
+                <SurfaceCard accent="emerald" className="py-5 px-6 text-center islamic-lattice">
+                  <p className="font-arabic text-2xl sm:text-3xl text-emerald-700 dark:text-sky-300">
                     بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
                   </p>
-                  <p className="mt-1 text-xs text-[#436468] dark:text-[#8FB4B8]">
+                  <p className="mt-1 text-xs text-[#496584] dark:text-[#98B4D4]">
                     In the name of Allah, the Entirely Merciful, the Especially Merciful
                   </p>
                 </SurfaceCard>
@@ -982,7 +979,7 @@ export function QuranModule() {
                   key={ayah.number}
                   className={`${isCompact ? 'p-4 sm:p-5' : 'p-5 sm:p-6'} transition-all ${
                     isPlayingThis
-                      ? 'ring-2 ring-cyan-500 dark:ring-cyan-400 shadow-lg shadow-cyan-500/20'
+                      ? 'ring-2 ring-sky-500 dark:ring-sky-400 shadow-lg shadow-sky-500/20'
                       : ''
                   }`}
                 >
@@ -992,7 +989,7 @@ export function QuranModule() {
                   >
                     {/* Ayah Header Row */}
                     <div className="flex items-center justify-between gap-3">
-                      <span className="font-mono-num text-xs font-semibold text-teal-700 dark:text-cyan-300">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 dark:bg-emerald-500/18 px-3 py-1 font-mono-num text-xs font-bold text-emerald-700 dark:text-emerald-300">
                         {surahDetail.meta.number}:{ayah.numberInSurah}
                         {isCurrentProgress ? ' · Last read' : ''}
                       </span>
@@ -1008,12 +1005,12 @@ export function QuranModule() {
                                 ? 'Loading Ayah recitation'
                                 : 'Play Ayah recitation'
                           }
-                          className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-[#436468] dark:text-[#8FB4B8] hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 hover:text-teal-700 dark:hover:text-cyan-300 cursor-pointer"
+                          className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-[#496584] dark:text-[#98B4D4] hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-300 cursor-pointer"
                         >
                           {isLoadingThis ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
                           ) : isPlayingThis ? (
-                            <Pause className="h-4 w-4" />
+                            <Pause className="h-4 w-4 text-sky-500" />
                           ) : (
                             <Play className="h-4 w-4" />
                           )}
@@ -1031,7 +1028,11 @@ export function QuranModule() {
                             })
                           }
                           title="Mark reading progress"
-                          className="min-h-[40px] px-2.5 rounded-lg text-xs font-medium text-[#436468] dark:text-[#8FB4B8] hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 hover:text-teal-700 dark:hover:text-cyan-300 cursor-pointer"
+                          className={`min-h-[40px] px-2.5 rounded-xl text-xs font-medium cursor-pointer ${
+                            isCurrentProgress
+                              ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                              : 'text-[#496584] dark:text-[#98B4D4] hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-300'
+                          }`}
                         >
                           {isCurrentProgress ? 'Saved' : 'Mark read'}
                         </button>
@@ -1051,13 +1052,13 @@ export function QuranModule() {
                               createdAt: new Date().toISOString(),
                             })
                           }
-                          className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 cursor-pointer"
+                          className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-sky-500/10 cursor-pointer"
                         >
                           <Bookmark
                             className={`h-4 w-4 ${
                               bookmarked
-                                ? 'fill-teal-700 text-teal-700 dark:fill-cyan-400 dark:text-cyan-400'
-                                : 'text-[#5A7A7E]'
+                                ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
+                                : 'text-[#5C7896]'
                             }`}
                           />
                         </button>
@@ -1068,7 +1069,7 @@ export function QuranModule() {
                     {preferences.quranShowArabic && (
                       <p
                         dir="rtl"
-                        className={`font-arabic ${arabicTextSizeClass} text-right text-[#071A1E] dark:text-[#E6F7F8]`}
+                        className={`font-arabic ${arabicTextSizeClass} text-right text-[#0C1E38] dark:text-[#F0F7FF]`}
                       >
                         {ayah.arabic}
                       </p>
@@ -1077,20 +1078,20 @@ export function QuranModule() {
                     {/* Layer 2: Verified Bengali Pronunciation / Transliteration */}
                     {preferences.quranShowBengaliTranslit &&
                       (ayah.transliterationBengali ? (
-                        <div className="pt-2 border-t border-teal-500/10 dark:border-cyan-500/10">
+                        <div className="pt-2 border-t border-sky-100 dark:border-sky-400/12">
                           <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 mb-0.5">
                             বাংলা উচ্চারণ · Verified Pronunciation Guide
                           </p>
                           <p
-                            className={`font-bengali ${translitTextSizeClass} text-teal-800 dark:text-cyan-200`}
+                            className={`font-bengali ${translitTextSizeClass} text-sky-800 dark:text-sky-200`}
                           >
                             {ayah.transliterationBengali}
                           </p>
                         </div>
                       ) : (
                         !surahDetail.hasVerifiedBengaliTranslit && (
-                          <div className="pt-2 border-t border-teal-500/10 dark:border-cyan-500/10">
-                            <p className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
+                          <div className="pt-2 border-t border-sky-100 dark:border-sky-400/12">
+                            <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
                               {t.quran.missingBnNoticeShort}
                             </p>
                           </div>
@@ -1100,12 +1101,12 @@ export function QuranModule() {
                     {/* Layer 3: English Transliteration */}
                     {preferences.quranShowEnglishTranslit &&
                       ayah.transliterationEnglish && (
-                        <div className="pt-2 border-t border-teal-500/10 dark:border-cyan-500/10">
-                          <p className="text-[11px] font-medium text-[#5A7A7E] dark:text-[#7FA4A8] mb-0.5">
+                        <div className="pt-2 border-t border-sky-100 dark:border-sky-400/12">
+                          <p className="text-[11px] font-medium text-[#5C7896] dark:text-[#86A4C4] mb-0.5">
                             English Transliteration · Pronunciation Guide
                           </p>
                           <p
-                            className={`${translitTextSizeClass} italic leading-relaxed text-teal-900 dark:text-cyan-100/90`}
+                            className={`${translitTextSizeClass} italic leading-relaxed text-sky-900 dark:text-sky-100/90`}
                           >
                             {ayah.transliterationEnglish}
                           </p>
@@ -1114,12 +1115,12 @@ export function QuranModule() {
 
                     {/* Layer 4: Bengali Translation */}
                     {preferences.quranShowBengali && ayah.bengali && (
-                      <div className="pt-2 border-t border-teal-500/10 dark:border-cyan-500/10">
-                        <p className="text-[11px] font-medium text-[#5A7A7E] dark:text-[#7FA4A8] mb-0.5">
+                      <div className="pt-2 border-t border-sky-100 dark:border-sky-400/12">
+                        <p className="text-[11px] font-medium text-[#5C7896] dark:text-[#86A4C4] mb-0.5">
                           বাংলা অনুবাদ
                         </p>
                         <p
-                          className={`font-bengali ${bengaliTextSizeClass} text-[#1A3538] dark:text-[#CBE3E6]`}
+                          className={`font-bengali ${bengaliTextSizeClass} text-[#1E3554] dark:text-[#CBE0F5]`}
                         >
                           {ayah.bengali}
                         </p>
@@ -1128,12 +1129,12 @@ export function QuranModule() {
 
                     {/* Layer 5: English Translation */}
                     {preferences.quranShowEnglish && ayah.english && (
-                      <div className="pt-2 border-t border-teal-500/10 dark:border-cyan-500/10">
-                        <p className="text-[11px] font-medium text-[#5A7A7E] dark:text-[#7FA4A8] mb-0.5">
+                      <div className="pt-2 border-t border-sky-100 dark:border-sky-400/12">
+                        <p className="text-[11px] font-medium text-[#5C7896] dark:text-[#86A4C4] mb-0.5">
                           English Translation · Saheeh International
                         </p>
                         <p
-                          className={`${englishTextSizeClass} leading-relaxed text-[#2F4D51] dark:text-[#A4C5C9]`}
+                          className={`${englishTextSizeClass} leading-relaxed text-[#2C4766] dark:text-[#B9CEE6]`}
                         >
                           {ayah.english}
                         </p>
@@ -1142,8 +1143,8 @@ export function QuranModule() {
 
                     {/* Optional Tafsir Study Architecture */}
                     {showTafsirPanel && (
-                      <div className="pt-3 border-t border-teal-500/15 dark:border-cyan-500/15 text-xs leading-relaxed text-[#436468] dark:text-[#8FB4B8]">
-                        <span className="font-semibold text-teal-700 dark:text-cyan-300">
+                      <div className="pt-3 border-t border-sky-100 dark:border-sky-400/15 text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
+                        <span className="font-semibold text-sky-700 dark:text-sky-300">
                           Tafsir Study Architecture:{' '}
                         </span>
                         {ayah.tafsir ??
@@ -1155,7 +1156,7 @@ export function QuranModule() {
               );
             })}
 
-            <p className="text-center text-xs text-[#5A7A7E] dark:text-[#7FA4A8] pt-2">
+            <p className="text-center text-xs text-[#5C7896] dark:text-[#86A4C4] pt-2">
               {surahDetail.source}
             </p>
           </div>
@@ -1172,7 +1173,10 @@ export function QuranModule() {
         onClose={() => setSettingsOpen(false)}
       />
 
-      <SectionHeader
+      <FeatureHeroBanner
+        accent="emerald"
+        icon={<BookOpen className="h-6 w-6 text-white" />}
+        arabicTitle="ٱلْقُرْآنُ ٱلْكَرِيمُ"
         title={t.quran.title}
         subtitle={
           quranSubView === 'printed'
@@ -1182,31 +1186,29 @@ export function QuranModule() {
             : `All 114 Surahs · ${offlineSurahSet.size} saved offline · Verified Uthmani script, বাংলা & English layers`
         }
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            {quranSubView === 'digital' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#071A1E] dark:text-[#E6F7F8] hover:border-cyan-400/50 cursor-pointer whitespace-nowrap"
-                >
-                  <SlidersHorizontal className="h-4 w-4 text-teal-700 dark:text-cyan-300" />
-                  <span>{t.quran.settingsBtn}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveSurahNumber(readingProgress.surahNumber)}
-                  className="noor-btn-3d inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
-                >
-                  <BookOpen className="h-4 w-4" />
-                  <span>
-                    {t.quran.continueReading}: {readingProgress.surahNameEnglish} ({readingProgress.surahNumber}:
-                    {readingProgress.ayahNumber})
-                  </span>
-                </button>
-              </>
-            )}
-          </div>
+          quranSubView === 'digital' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/18 hover:bg-white/28 backdrop-blur-md border border-white/25 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                <span>{t.quran.settingsBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSurahNumber(readingProgress.surahNumber)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white text-emerald-700 px-4 py-2 text-xs sm:text-sm font-bold shadow-md hover:bg-emerald-50 cursor-pointer whitespace-nowrap"
+              >
+                <BookOpen className="h-4 w-4" />
+                <span>
+                  {t.quran.continueReading}: {readingProgress.surahNameEnglish} ({readingProgress.surahNumber}:
+                  {readingProgress.ayahNumber})
+                </span>
+              </button>
+            </div>
+          ) : undefined
         }
       />
 
@@ -1215,17 +1217,17 @@ export function QuranModule() {
         <div
           role="tablist"
           aria-label="Quran reading mode"
-          className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23] border border-teal-500/20 dark:border-cyan-500/25 self-start"
+          className="inline-grid grid-cols-2 gap-1 p-1 rounded-2xl bg-sky-100/80 dark:bg-[#0D1E3A] border border-sky-200 dark:border-sky-400/20 self-start"
         >
           <button
             type="button"
             role="tab"
             aria-selected={quranSubView === 'digital'}
             onClick={() => setQuranSubView('digital')}
-            className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-all whitespace-nowrap ${
+            className={`min-h-[40px] px-4 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition-all whitespace-nowrap ${
               quranSubView === 'digital'
-                ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                : 'text-[#436468] dark:text-[#8FB4B8] hover:text-[#071A1E] dark:hover:text-cyan-100'
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
+                : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
             }`}
           >
             {preferences.language === 'bn'
@@ -1237,10 +1239,10 @@ export function QuranModule() {
             role="tab"
             aria-selected={quranSubView === 'printed'}
             onClick={() => setQuranSubView('printed')}
-            className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-all whitespace-nowrap ${
+            className={`min-h-[40px] px-4 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition-all whitespace-nowrap ${
               quranSubView === 'printed'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-[#436468] dark:text-[#8FB4B8] hover:text-[#071A1E] dark:hover:text-cyan-100'
+                ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm'
+                : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
             }`}
           >
             {preferences.language === 'bn'
@@ -1251,7 +1253,7 @@ export function QuranModule() {
 
         {quranSubView === 'digital' && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-[#436468] dark:text-[#8FB4B8]">
+            <span className="text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
               {preferences.language === 'bn' ? 'আরবি ফন্ট:' : 'Arabic Style:'}
             </span>
             <ArabicStyleSelector compact />
@@ -1266,27 +1268,27 @@ export function QuranModule() {
           {/* Search & Filter Bar */}
           <div className="flex flex-col md:flex-row gap-3">
         <div className="relative flex-1">
-          <Search className="h-4 w-4 text-[#5A7A7E] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="h-4 w-4 text-[#5C7896] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t.quran.searchPlaceholder}
             aria-label="Search Quran Surahs or verses"
-            className="w-full min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/95 dark:bg-[#07181E] ltr:pl-10 ltr:pr-4 rtl:pr-10 rtl:pl-4 text-sm text-[#071A1E] dark:text-[#E6F7F8] placeholder:text-[#6D8B8F] focus:outline-none focus:ring-2 focus:ring-cyan-500/60"
+            className="w-full min-h-[44px] rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white/95 dark:bg-[#0D1A33] ltr:pl-10 ltr:pr-4 rtl:pr-10 rtl:pl-4 text-sm text-[#0C1E38] dark:text-[#F0F7FF] placeholder:text-[#6B85A3] focus:outline-none focus:ring-2 focus:ring-sky-400/60"
           />
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23] border border-teal-500/15 dark:border-cyan-500/20 overflow-x-auto">
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-sky-100/70 dark:bg-[#0D1E3A] border border-sky-200 dark:border-sky-400/20 overflow-x-auto">
           {(['All', 'Offline', 'Meccan', 'Medinan', 'Bookmarks'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setRevelationFilter(tab)}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                 revelationFilter === tab
-                  ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                  : 'text-[#436468] dark:text-[#8FB4B8]'
+                  ? 'bg-white dark:bg-[#19325C] text-sky-700 dark:text-sky-300 shadow-sm'
+                  : 'text-[#496584] dark:text-[#98B4D4]'
               }`}
             >
               {tab === 'Bookmarks'
@@ -1309,26 +1311,26 @@ export function QuranModule() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {ayahBookmarks.map((bm) => (
-              <SurfaceCard key={bm.id} className="p-5 space-y-3">
+              <SurfaceCard key={bm.id} accent="amber" className="p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-teal-700 dark:text-cyan-300">
+                  <span className="text-xs font-bold text-amber-600 dark:text-amber-300">
                     {bm.title}
                   </span>
                   <button
                     type="button"
                     onClick={() => void toggleBookmark(bm)}
-                    className="text-xs text-[#5A7A7E] hover:text-rose-500 cursor-pointer"
+                    className="text-xs text-[#5C7896] hover:text-rose-500 cursor-pointer"
                   >
                     Remove
                   </button>
                 </div>
                 {bm.arabic && (
-                  <p className="font-arabic text-xl text-right text-[#071A1E] dark:text-[#E6F7F8]">
+                  <p className="font-arabic text-xl text-right text-[#0C1E38] dark:text-[#F0F7FF]">
                     {bm.arabic}
                   </p>
                 )}
                 {bm.translation && (
-                  <p className="text-sm text-[#436468] dark:text-[#8FB4B8] whitespace-pre-line">
+                  <p className="text-sm text-[#496584] dark:text-[#98B4D4] whitespace-pre-line">
                     {bm.translation}
                   </p>
                 )}
@@ -1340,27 +1342,27 @@ export function QuranModule() {
         <>
           {/* Ayah Keyword Search Results */}
           {searchingVerses && (
-            <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+            <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
               Searching verified Quran verses...
             </p>
           )}
           {verseMatches.length > 0 && (
-            <SurfaceCard className="p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+            <SurfaceCard accent="sky" className="p-5 space-y-3">
+              <h3 className="text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 Matching Verses ({verseMatches.length})
               </h3>
-              <div className="divide-y divide-teal-500/10 dark:divide-cyan-500/10">
+              <div className="divide-y divide-sky-100 dark:divide-sky-400/15">
                 {verseMatches.map((m, idx) => (
                   <button
                     key={`${m.surahNumber}-${m.numberInSurah}-${idx}`}
                     type="button"
                     onClick={() => setActiveSurahNumber(m.surahNumber)}
-                    className="w-full py-3 text-left hover:bg-teal-500/5 dark:hover:bg-cyan-500/10 px-2 rounded-lg transition-colors cursor-pointer"
+                    className="w-full py-3 text-left hover:bg-sky-500/8 px-2 rounded-lg transition-colors cursor-pointer"
                   >
-                    <p className="text-xs font-semibold text-teal-700 dark:text-cyan-300 font-mono-num">
+                    <p className="text-xs font-semibold text-sky-600 dark:text-sky-300 font-mono-num">
                       {m.surahNameEnglish} {m.surahNumber}:{m.numberInSurah}
                     </p>
-                    <p className="mt-1 text-sm text-[#233F43] dark:text-[#CBE3E6] line-clamp-2">
+                    <p className="mt-1 text-sm text-[#2C4766] dark:text-[#B9CEE6] line-clamp-2">
                       {m.english}
                     </p>
                   </button>
@@ -1385,15 +1387,15 @@ export function QuranModule() {
                     key={surah.number}
                     type="button"
                     onClick={() => setActiveSurahNumber(surah.number)}
-                    className="noor-card noor-card-interactive min-h-[86px] p-4 text-left cursor-pointer flex items-center justify-between gap-3"
+                    className="noor-card noor-card-interactive min-h-[88px] p-4 text-left cursor-pointer flex items-center justify-between gap-3 group"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <span className="h-10 w-10 rounded-xl bg-teal-500/12 dark:bg-cyan-500/15 border border-teal-500/20 dark:border-cyan-400/25 text-teal-700 dark:text-cyan-300 font-mono-num text-sm font-semibold flex items-center justify-center shrink-0">
+                      <span className="h-11 w-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white font-mono-num text-sm font-bold flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform">
                         {surah.number}
                       </span>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8] truncate">
+                          <p className="text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
                             {surah.nameEnglish}
                           </p>
                           {isOfflineReady && (
@@ -1404,21 +1406,21 @@ export function QuranModule() {
                           )}
                           {isAudioCached && (
                             <Volume2
-                              className="h-3.5 w-3.5 text-cyan-500 shrink-0"
+                              className="h-3.5 w-3.5 text-sky-500 shrink-0"
                               aria-label="Audio Cached"
                             />
                           )}
                         </div>
-                        <p className="text-xs text-[#436468] dark:text-[#8FB4B8] truncate">
+                        <p className="text-xs text-[#496584] dark:text-[#98B4D4] truncate">
                           {surah.meaningEnglish} · {surah.ayahCount} Ayahs
                         </p>
-                        <p className="font-bengali text-xs text-[#5A7A7E] dark:text-[#7FA4A8] truncate">
+                        <p className="font-bengali text-xs text-[#5C7896] dark:text-[#86A4C4] truncate">
                           {surah.nameBengali} · {surah.revelationType}
                         </p>
                       </div>
                     </div>
 
-                    <span className="font-arabic text-xl text-teal-700 dark:text-cyan-300 shrink-0">
+                    <span className="font-arabic text-xl text-emerald-600 dark:text-sky-300 shrink-0">
                       {surah.nameArabic}
                     </span>
                   </button>

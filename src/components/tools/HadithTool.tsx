@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Bookmark,
+  BookMarked,
   Check,
   ChevronRight,
   Copy,
@@ -24,7 +25,7 @@ import {
   formatHadithShareText,
   shareIslamicText,
 } from '../../utils/shareUtils';
-import { EmptyState, SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { EmptyState, FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 const HADITH_VERIFICATION_LABELS: Record<HadithVerificationStatus, string> = {
   verified_primary: 'Primary Verified Collection',
@@ -164,13 +165,19 @@ export function HadithTool() {
 
   return (
     <div className="space-y-6" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <SectionHeader title={headerTitle} subtitle={headerSubtitle} />
+      <FeatureHeroBanner
+        accent="amber"
+        arabicTitle="الحديث النبوي الشريف"
+        title={headerTitle}
+        subtitle={headerSubtitle}
+        icon={<BookMarked className="h-6 w-6 text-white" />}
+      />
 
       {/* Search & Filters */}
       <div className="space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="relative md:col-span-2">
-            <Search className="h-4 w-4 text-[#5F736B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="h-4 w-4 text-[#5C7896] dark:text-[#86A4C4] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
@@ -180,14 +187,14 @@ export function HadithTool() {
               }}
               placeholder="Search العربية, English, বাংলা, narrator, collection, or Hadith #..."
               aria-label="Search Hadiths"
-              className="w-full min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-white dark:bg-[#0F2019] pl-10 pr-11 text-sm text-[#0D261E] dark:text-[#ECF3EF]"
+              className="w-full min-h-[44px] rounded-xl border border-amber-200/80 dark:border-amber-400/20 bg-white dark:bg-[#0D1E3A] pl-10 pr-11 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
                 aria-label="Clear Hadith search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5F736B] hover:text-[#0D261E] dark:hover:text-white cursor-pointer"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5C7896] hover:text-[#0C1E38] dark:hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -201,7 +208,7 @@ export function HadithTool() {
               setShowAll(false);
             }}
             aria-label="Filter by Hadith collection"
-            className="min-h-[44px] rounded-xl border border-[#D7DDD7] dark:border-[#244135] bg-white dark:bg-[#0F2019] px-3 text-sm text-[#0D261E] dark:text-[#ECF3EF]"
+            className="min-h-[44px] rounded-xl border border-amber-200/80 dark:border-amber-400/20 bg-white dark:bg-[#0D1E3A] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
           >
             <option value="All">All Collections ({HADITH_COLLECTIONS.length})</option>
             {HADITH_COLLECTIONS.map((col) => (
@@ -219,10 +226,10 @@ export function HadithTool() {
               setCategoryFilter('All');
               setShowAll(false);
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
               categoryFilter === 'All'
-                ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8]'
+                ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
+                : 'bg-white/90 dark:bg-[#0D1E3A] border border-sky-200/75 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             {lang === 'bn' ? 'সকল' : lang === 'ar' ? 'الكل' : 'All'}
@@ -236,10 +243,10 @@ export function HadithTool() {
                 setCategoryFilter(cat);
                 setShowAll(false);
               }}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                 categoryFilter === cat
-                  ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                  : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8]'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
+                  : 'bg-white/90 dark:bg-[#0D1E3A] border border-sky-200/75 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
               }`}
             >
               {HADITH_CATEGORY_LABELS[cat][lang]}
@@ -252,10 +259,10 @@ export function HadithTool() {
               setCategoryFilter('Favorites');
               setShowAll(false);
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
               categoryFilter === 'Favorites'
-                ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8]'
+                ? 'bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-sm'
+                : 'bg-white/90 dark:bg-[#0D1E3A] border border-sky-200/75 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             Favorites
@@ -267,23 +274,23 @@ export function HadithTool() {
               setCategoryFilter('Bookmarks');
               setShowAll(false);
             }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
               categoryFilter === 'Bookmarks'
-                ? 'bg-[#0D4A38] text-white dark:bg-emerald-600'
-                : 'bg-[#EEF3EF] dark:bg-[#132820] text-[#4F635B] dark:text-[#9CB3A8]'
+                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                : 'bg-white/90 dark:bg-[#0D1E3A] border border-sky-200/75 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
             }`}
           >
             Bookmarks
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
           <span>
             Showing {visibleHadiths.length} of {filtered.length} verified Hadith
             {filtered.length === 1 ? '' : 's'}
           </span>
           {actionNotice && (
-            <span className="font-medium text-[#0D4A38] dark:text-emerald-300">
+            <span className="font-semibold text-amber-700 dark:text-amber-300">
               {actionNotice}
             </span>
           )}
@@ -303,7 +310,7 @@ export function HadithTool() {
                 setCategoryFilter('All');
                 setCollectionFilter('All');
               }}
-              className="min-h-[44px] px-4 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-xs font-medium cursor-pointer"
+              className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-xs font-semibold cursor-pointer"
             >
               Reset Filters
             </button>
@@ -318,16 +325,21 @@ export function HadithTool() {
             const favorited = isFavorited(favId);
 
             return (
-              <SurfaceCard key={h.id} className="p-5 sm:p-6 space-y-3.5">
+              <SurfaceCard key={h.id} accent="amber" className="p-5 sm:p-6 space-y-3.5">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-0.5 min-w-0">
-                    <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">
-                      <span className="font-semibold text-[#0D4A38] dark:text-emerald-300">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-sm">
                         {h.collection} #{h.hadithNumber}
-                      </span>{' '}
-                      · {h.authenticity} · {HADITH_CATEGORY_LABELS[h.category][lang]}
-                    </p>
-                    <p className="text-[11px] text-[#5F736B] dark:text-[#869E93]">
+                      </span>
+                      <span className="rounded-md border border-amber-300/60 dark:border-amber-400/25 bg-amber-50 dark:bg-amber-950/35 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                        {h.authenticity}
+                      </span>
+                      <span className="text-[#496584] dark:text-[#98B4D4]">
+                        {HADITH_CATEGORY_LABELS[h.category][lang]}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
                       {h.gradingScholarOrSource}
                       {h.crossReferences ? ` · Also in ${h.crossReferences}` : ''}
                     </p>
@@ -338,13 +350,13 @@ export function HadithTool() {
                       type="button"
                       aria-label="Favorite Hadith"
                       onClick={() => toggleHadithFavorite(h)}
-                      className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-amber-50 dark:hover:bg-amber-950/30 cursor-pointer"
                     >
                       <Heart
                         className={`h-4 w-4 ${
                           favorited
                             ? 'fill-rose-600 text-rose-600 dark:fill-rose-400 dark:text-rose-400'
-                            : 'text-[#5F736B]'
+                            : 'text-[#5C7896] dark:text-[#86A4C4]'
                         }`}
                       />
                     </button>
@@ -353,13 +365,13 @@ export function HadithTool() {
                       type="button"
                       aria-label="Bookmark Hadith"
                       onClick={() => toggleHadithBookmark(h)}
-                      className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-amber-50 dark:hover:bg-amber-950/30 cursor-pointer"
                     >
                       <Bookmark
                         className={`h-4 w-4 ${
                           saved
-                            ? 'fill-[#0D4A38] text-[#0D4A38] dark:fill-emerald-400 dark:text-emerald-400'
-                            : 'text-[#5F736B]'
+                            ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
+                            : 'text-[#5C7896] dark:text-[#86A4C4]'
                         }`}
                       />
                     </button>
@@ -368,35 +380,35 @@ export function HadithTool() {
 
                 <p
                   dir="rtl"
-                  className="font-arabic text-2xl text-right text-[#0D261E] dark:text-[#ECF3EF]"
+                  className="font-arabic text-2xl text-right text-[#0C1E38] dark:text-[#F0F7FF]"
                 >
                   {h.arabic}
                 </p>
 
-                <p className="text-[15px] leading-relaxed text-[#1E352C] dark:text-[#D8E5DF]">
+                <p className="text-[15px] leading-relaxed text-[#1A3554] dark:text-[#DCEBFA]">
                   “{h.english}”
                 </p>
 
-                <p className="font-bengali text-sm text-[#4F635B] dark:text-[#9CB3A8]">
+                <p className="font-bengali text-sm text-[#496584] dark:text-[#98B4D4]">
                   {h.bengali}
                 </p>
 
-                {/* Clearly separated Study Note (distinct from Hadith text) */}
-                <p className="text-xs text-[#5F736B] dark:text-[#869E93] bg-[#FAF8F3] dark:bg-[#0A1913] rounded-xl px-3.5 py-2.5 border border-[#ECEFE9] dark:border-[#193026]">
-                  <strong className="text-[#0D261E] dark:text-[#ECF3EF]">Study Note: </strong>
+                {/* Clearly separated Study Note */}
+                <p className="text-xs text-[#496584] dark:text-[#98B4D4] bg-amber-50/60 dark:bg-[#09152B] rounded-xl px-3.5 py-2.5 border border-amber-200/70 dark:border-amber-400/15">
+                  <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Study Note: </strong>
                   {h.note}
                 </p>
 
-                <div className="pt-2 border-t border-[#E8ECE8] dark:border-[#1D352B] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="pt-2 border-t border-sky-200/60 dark:border-sky-400/15 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-1 flex-wrap">
-                    <span className="text-[#4F635B] dark:text-[#9CB3A8] pr-2">
+                    <span className="text-[#496584] dark:text-[#98B4D4] pr-2">
                       Narrated by {h.narrator}
                     </span>
                     <button
                       type="button"
                       onClick={() => void handleCopy(h)}
                       aria-label={`Copy ${h.collection} #${h.hadithNumber}`}
-                      className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#4F635B] dark:text-[#9CB3A8] hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                      className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#496584] dark:text-[#98B4D4] hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
                     >
                       {copiedId === h.id ? (
                         <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -409,7 +421,7 @@ export function HadithTool() {
                       type="button"
                       onClick={() => void handleShare(h)}
                       aria-label={`Share ${h.collection} #${h.hadithNumber}`}
-                      className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#4F635B] dark:text-[#9CB3A8] hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                      className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#496584] dark:text-[#98B4D4] hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
                     >
                       <Share2 className="h-3.5 w-3.5" />
                       <span>Share</span>
@@ -419,7 +431,7 @@ export function HadithTool() {
                   <button
                     type="button"
                     onClick={() => setSelectedHadith(h)}
-                    className="min-h-[38px] inline-flex items-center gap-1 font-semibold text-[#0D4A38] dark:text-emerald-300 hover:underline cursor-pointer"
+                    className="min-h-[38px] inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
                   >
                     <span>Source & Detail</span>
                     <ChevronRight className="h-3.5 w-3.5" />
@@ -434,7 +446,7 @@ export function HadithTool() {
               <button
                 type="button"
                 onClick={() => setShowAll((v) => !v)}
-                className="min-h-[44px] px-5 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] bg-white dark:bg-[#0F2019] text-xs font-semibold text-[#0D4A38] dark:text-emerald-300 hover:border-[#0D4A38] cursor-pointer"
+                className="min-h-[44px] px-5 rounded-xl border border-amber-300/60 dark:border-amber-400/25 bg-white dark:bg-[#0D1E3A] text-xs font-semibold text-amber-700 dark:text-amber-300 hover:border-amber-500 cursor-pointer"
               >
                 {showAll
                   ? 'Show fewer Hadiths'
@@ -448,21 +460,21 @@ export function HadithTool() {
       {/* Hadith Detail Modal */}
       {selectedHadith && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 pt-safe px-safe bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <SurfaceCard className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl p-6 max-h-[88vh] overflow-y-auto space-y-4">
+          <SurfaceCard accent="amber" className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] max-h-[88dvh] overflow-y-auto space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold text-[#0D4A38] dark:text-emerald-300">
+                <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
                   {selectedHadith.collection} #{selectedHadith.hadithNumber} ·{' '}
                   {selectedHadith.authenticity}
                 </p>
-                <h3 className="mt-1 font-display text-xl font-semibold text-[#0D261E] dark:text-[#ECF3EF]">
+                <h3 className="mt-1 font-display text-xl font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                   {HADITH_CATEGORY_LABELS[selectedHadith.category][lang]}
                 </h3>
-                <p className="text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                   {selectedHadith.book} · {selectedHadith.chapter}
                 </p>
               </div>
@@ -470,7 +482,7 @@ export function HadithTool() {
                 type="button"
                 aria-label="Close detail"
                 onClick={() => setSelectedHadith(null)}
-                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-[#EEF3EF] dark:hover:bg-[#173026] cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-sky-50 dark:hover:bg-sky-950/40 text-[#496584] dark:text-[#98B4D4] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -478,57 +490,57 @@ export function HadithTool() {
 
             <p
               dir="rtl"
-              className="font-arabic text-2xl text-right text-[#0D261E] dark:text-[#ECF3EF]"
+              className="font-arabic text-2xl text-right text-[#0C1E38] dark:text-[#F0F7FF]"
             >
               {selectedHadith.arabic}
             </p>
-            <p className="text-base leading-relaxed text-[#1E352C] dark:text-[#D8E5DF]">
+            <p className="text-base leading-relaxed text-[#1A3554] dark:text-[#DCEBFA]">
               “{selectedHadith.english}”
             </p>
-            <p className="font-bengali text-sm text-[#4F635B] dark:text-[#9CB3A8]">
+            <p className="font-bengali text-sm text-[#496584] dark:text-[#98B4D4]">
               {selectedHadith.bengali}
             </p>
 
-            <div className="pt-3 border-t border-[#E4E8E3] dark:border-[#1D352B] space-y-1.5 text-xs text-[#4F635B] dark:text-[#9CB3A8]">
+            <div className="pt-3 border-t border-sky-200/70 dark:border-sky-400/15 space-y-1.5 text-xs text-[#496584] dark:text-[#98B4D4]">
               <p>
-                <strong className="text-[#0D261E] dark:text-[#ECF3EF]">Narrator: </strong>
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Narrator: </strong>
                 {selectedHadith.narrator}
               </p>
               <p>
-                <strong className="text-[#0D261E] dark:text-[#ECF3EF]">
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">
                   Authenticity & Grading:{' '}
                 </strong>
                 {selectedHadith.authenticity} ({selectedHadith.gradingScholarOrSource})
               </p>
               {selectedHadith.crossReferences && (
                 <p>
-                  <strong className="text-[#0D261E] dark:text-[#ECF3EF]">
+                  <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">
                     Cross-References:{' '}
                   </strong>
                   {selectedHadith.crossReferences}
                 </p>
               )}
               <p>
-                <strong className="text-[#0D261E] dark:text-[#ECF3EF]">
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">
                   Verification:{' '}
                 </strong>
                 {HADITH_VERIFICATION_LABELS[selectedHadith.verificationStatus]} ·{' '}
                 {selectedHadith.provenance}
               </p>
-              <div className="mt-2 rounded-xl bg-[#FAF8F3] dark:bg-[#0A1913] p-3 border border-[#E4E8E3] dark:border-[#1D352B]">
-                <strong className="text-[#0D261E] dark:text-[#ECF3EF]">
+              <div className="mt-2 rounded-xl bg-amber-50/70 dark:bg-[#09152B] p-3 border border-amber-200/75 dark:border-amber-400/20">
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">
                   Study Note (Not part of Hadith matn):{' '}
                 </strong>
                 {selectedHadith.note}
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E4E8E3] dark:border-[#1D352B] flex flex-wrap items-center justify-between gap-2">
+            <div className="pt-3 border-t border-sky-200/70 dark:border-sky-400/15 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void handleCopy(selectedHadith)}
-                  className="min-h-[40px] px-3 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Copy className="h-3.5 w-3.5" />
                   <span>Copy</span>
@@ -536,7 +548,7 @@ export function HadithTool() {
                 <button
                   type="button"
                   onClick={() => void handleShare(selectedHadith)}
-                  className="min-h-[40px] px-3 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Share2 className="h-3.5 w-3.5" />
                   <span>Share</span>
@@ -544,7 +556,7 @@ export function HadithTool() {
                 <button
                   type="button"
                   onClick={() => toggleHadithFavorite(selectedHadith)}
-                  className="min-h-[40px] px-3 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Heart
                     className={`h-3.5 w-3.5 ${
@@ -558,12 +570,12 @@ export function HadithTool() {
                 <button
                   type="button"
                   onClick={() => toggleHadithBookmark(selectedHadith)}
-                  className="min-h-[40px] px-3 rounded-xl border border-[#DCE2DC] dark:border-[#1D352B] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Bookmark
                     className={`h-3.5 w-3.5 ${
                       isBookmarked(`hadith-${selectedHadith.id}`)
-                        ? 'fill-[#0D4A38] text-[#0D4A38] dark:fill-emerald-400 dark:text-emerald-400'
+                        ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
                         : ''
                     }`}
                   />
@@ -578,7 +590,7 @@ export function HadithTool() {
                   setSelectedHadith(null);
                   askAiWithPrompt(prompt);
                 }}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#0D4A38] dark:bg-emerald-600 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                className="noor-btn-3d min-h-[40px] px-3.5 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Ask Noor AI</span>

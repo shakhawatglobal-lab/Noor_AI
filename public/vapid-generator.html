@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';" />
+    <title>VAPID Key Generator — Browser Web Crypto (Local Only)</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #eef7fb;
+        --card: #ffffff;
+        --border: #cce4ee;
+        --text: #0b2239;
+        --muted: #4b6982;
+        --accent: #0284c7;
+        --accent-2: #0d9488;
+        --warn-bg: #fff5f5;
+        --warn-border: #fecaca;
+        --warn-text: #991b1b;
+        --field-bg: #f4fafd;
+        --ok: #059669;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #071324;
+          --card: #0e1e36;
+          --border: #1e3b60;
+          --text: #eaf4ff;
+          --muted: #93b3d1;
+          --accent: #38bdf8;
+          --accent-2: #2dd4bf;
+          --warn-bg: rgba(127, 29, 29, 0.35);
+          --warn-border: rgba(248, 113, 113, 0.45);
+          --warn-text: #fecaca;
+          --field-bg: #091629;
+          --ok: #34d399;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: radial-gradient(circle at top, rgba(56, 189, 248, 0.16), transparent 55%), var(--bg);
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+
+      .container {
+        width: 100%;
+        max-width: 720px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 22px;
+        padding: 28px;
+        box-shadow: 0 24px 54px -24px rgba(2, 132, 199, 0.28);
+      }
+
+      .header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 1.45rem;
+        line-height: 1.25;
+        letter-spacing: -0.02em;
+      }
+
+      .subtitle {
+        margin: 6px 0 0;
+        font-size: 0.875rem;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        background: rgba(13, 148, 136, 0.14);
+        color: var(--accent-2);
+        border: 1px solid rgba(13, 148, 136, 0.28);
+        white-space: nowrap;
+      }
+
+      .warning {
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        color: var(--warn-text);
+        border-radius: 14px;
+        padding: 14px 16px;
+        font-size: 0.85rem;
+        line-height: 1.5;
+        margin-bottom: 20px;
+      }
+
+      .warning strong {
+        display: block;
+        margin-bottom: 3px;
+        font-size: 0.9rem;
+      }
+
+      .field-group {
+        margin-bottom: 18px;
+      }
+
+      .field-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+
+      label {
+        font-size: 0.85rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      .hint {
+        font-size: 0.75rem;
+        color: var(--muted);
+      }
+
+      .input-row {
+        display: flex;
+        gap: 10px;
+        align-items: stretch;
+      }
+
+      textarea,
+      input[type='text'] {
+        width: 100%;
+        min-height: 46px;
+        padding: 11px 13px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--field-bg);
+        color: var(--text);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.84rem;
+        line-height: 1.4;
+        resize: none;
+      }
+
+      textarea:focus,
+      input[type='text']:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      button {
+        border: 0;
+        border-radius: 12px;
+        font-family: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 120ms ease, filter 150ms ease, opacity 150ms ease;
+      }
+
+      button:active {
+        transform: translateY(1px);
+      }
+
+      .btn-copy {
+        min-width: 96px;
+        min-height: 46px;
+        padding: 0 16px;
+        background: rgba(2, 132, 199, 0.14);
+        color: var(--accent);
+        border: 1px solid rgba(2, 132, 199, 0.28);
+        font-size: 0.84rem;
+        flex-shrink: 0;
+      }
+
+      .btn-copy:hover {
+        background: rgba(2, 132, 199, 0.22);
+      }
+
+      .btn-copy.copied {
+        color: var(--ok);
+        border-color: rgba(16, 185, 129, 0.4);
+        background: rgba(16, 185, 129, 0.14);
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 22px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border);
+      }
+
+      .btn-primary {
+        min-height: 46px;
+        padding: 12px 20px;
+        background: linear-gradient(135deg, #0284c7, #0d9488);
+        color: #ffffff;
+        font-size: 0.9rem;
+        box-shadow: 0 10px 24px -10px rgba(2, 132, 199, 0.55);
+      }
+
+      .btn-primary:hover {
+        filter: brightness(1.06);
+      }
+
+      .status {
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+
+      .error-box {
+        display: none;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        color: var(--warn-text);
+        font-size: 0.85rem;
+        margin-bottom: 16px;
+      }
+
+      @media (max-width: 560px) {
+        .container {
+          padding: 20px;
+        }
+        .input-row {
+          flex-direction: column;
+        }
+        .btn-copy {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <div class="header">
+        <div>
+          <h1>Browser VAPID Key Generator</h1>
+          <p class="subtitle">
+            ECDSA P-256 keys generated locally via Web Crypto API. Compatible with Noor AI’s Cloudflare Worker (`server/webPush.ts`).
+          </p>
+        </div>
+        <span class="badge">100% Client-Side · Zero Network</span>
+      </div>
+
+      <div class="warning" role="alert">
+        <strong>Keep VAPID_PRIVATE_KEY Strictly Secret</strong>
+        Never commit your private key to GitHub, paste it into frontend code, or share it publicly. Only store
+        <code>VAPID_PRIVATE_KEY</code> in Cloudflare Worker Secrets (<code>wrangler secret put VAPID_PRIVATE_KEY</code> or Cloudflare Dashboard Variables &amp; Secrets).
+        Nothing generated on this page is sent to any server or external service.
+      </div>
+
+      <div id="errorBox" class="error-box" role="alert"></div>
+
+      <div class="field-group">
+        <div class="field-head">
+          <label for="publicKeyField">VAPID_PUBLIC_KEY</label>
+          <span class="hint">65-byte uncompressed P-256 point (URL-safe Base64, no padding)</span>
+        </div>
+        <div class="input-row">
+          <textarea id="publicKeyField" rows="2" readonly spellcheck="false" aria-label="VAPID Public Key"></textarea>
+          <button type="button" class="btn-copy" data-target="publicKeyField">Copy Public</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <div class="field-head">
+          <label for="privateKeyField">VAPID_PRIVATE_KEY</label>
+          <span class="hint">32-byte raw P-256 scalar `jwk.d` (URL-safe Base64, no padding)</span>
+        </div>
+        <div class="input-row">
+          <input id="privateKeyField" type="text" readonly spellcheck="false" autocomplete="off" aria-label="VAPID Private Key" />
+          <button type="button" class="btn-copy" data-target="privateKeyField">Copy Private</button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="generateBtn" type="button" class="btn-primary">Generate New Keys</button>
+        <span id="statusText" class="status">Initializing Web Crypto API…</span>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        const publicField = document.getElementById('publicKeyField');
+        const privateField = document.getElementById('privateKeyField');
+        const generateBtn = document.getElementById('generateBtn');
+        const statusText = document.getElementById('statusText');
+        const errorBox = document.getElementById('errorBox');
+        const copyButtons = document.querySelectorAll('.btn-copy');
+
+        function bytesToBase64Url(bytes) {
+          let binary = '';
+          for (let i = 0; i < bytes.length; i++) {
+            binary += String.fromCharCode(bytes[i]);
+          }
+          return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+        }
+
+        function base64UrlToBytes(str) {
+          const padLen = (4 - (str.length % 4)) % 4;
+          const base64 = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen);
+          const binary = atob(base64);
+          const out = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) {
+            out[i] = binary.charCodeAt(i);
+          }
+          return out;
+        }
+
+        function showError(message) {
+          errorBox.style.display = 'block';
+          errorBox.textContent = message;
+          statusText.textContent = 'Key generation failed.';
+        }
+
+        async function generateKeys() {
+          errorBox.style.display = 'none';
+          if (!window.crypto || !window.crypto.subtle) {
+            showError('Web Crypto API (crypto.subtle) is required. Open this page over HTTPS or localhost.');
+            return;
+          }
+
+          generateBtn.disabled = true;
+          statusText.textContent = 'Generating ECDSA P-256 key pair locally…';
+
+          try {
+            const pair = await crypto.subtle.generateKey(
+              { name: 'ECDSA', namedCurve: 'P-256' },
+              true,
+              ['sign', 'verify']
+            );
+
+            const rawPublic = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+            if (rawPublic.length !== 65 || rawPublic[0] !== 0x04) {
+              throw new Error('Unexpected uncompressed ECDSA P-256 public key length.');
+            }
+
+            const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+            if (!jwk || typeof jwk.d !== 'string') {
+              throw new Error('Browser did not return ECDSA private scalar d.');
+            }
+
+            const rawPrivate = base64UrlToBytes(jwk.d);
+            if (rawPrivate.length !== 32) {
+              throw new Error('Unexpected ECDSA P-256 private scalar length: ' + rawPrivate.length);
+            }
+
+            // Re-encode clean unpadded base64url strings matching server/webPush.ts
+            publicField.value = bytesToBase64Url(rawPublic);
+            privateField.value = bytesToBase64Url(rawPrivate);
+
+            const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            statusText.textContent = 'Valid ECDSA P-256 VAPID pair generated locally at ' + now + '.';
+
+            copyButtons.forEach((btn) => {
+              btn.classList.remove('copied');
+              btn.textContent = btn.dataset.target === 'publicKeyField' ? 'Copy Public' : 'Copy Private';
+            });
+          } catch (err) {
+            showError(err && err.message ? err.message : 'Unable to generate ECDSA P-256 keys.');
+          } finally {
+            generateBtn.disabled = false;
+          }
+        }
+
+        copyButtons.forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const target = document.getElementById(btn.dataset.target);
+            if (!target || !target.value) return;
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(target.value);
+              } else {
+                target.select();
+                document.execCommand('copy');
+              }
+              const defaultLabel = btn.dataset.target === 'publicKeyField' ? 'Copy Public' : 'Copy Private';
+              btn.textContent = 'Copied!';
+              btn.classList.add('copied');
+              setTimeout(() => {
+                btn.textContent = defaultLabel;
+                btn.classList.remove('copied');
+              }, 1800);
+            } catch {
+              target.select();
+              statusText.textContent = 'Select and copy the key manually (clipboard access restricted).';
+            }
+          });
+        });
+
+        generateBtn.addEventListener('click', generateKeys);
+        void generateKeys();
+      })();
+    </script>
+  </body>
+</html>

@@ -12,13 +12,13 @@ export function PrayerCircularRing({
   nextPrayerName,
 }: PrayerCircularRingProps) {
   const uid = useId().replace(/:/g, '');
-  const gradId = `noor-ref-ring-grad-${uid}`;
-  const glowId = `noor-ref-ring-glow-${uid}`;
+  const gradId = `noor-ring-grad-${uid}`;
+  const glowId = `noor-ring-glow-${uid}`;
 
   const clamped = Math.max(0, Math.min(100, progressPercent));
-  const size = 128;
+  const size = 104;
   const center = size / 2;
-  const radius = 48;
+  const radius = 38;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (clamped / 100) * circumference;
 
@@ -32,18 +32,17 @@ export function PrayerCircularRing({
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
-        className="w-[106px] h-[106px] sm:w-[118px] sm:h-[118px]"
+        className="w-[82px] h-[82px] sm:w-[96px] sm:h-[96px]"
       >
         <defs>
-          {/* Under -90deg rotation, local right-bottom -> top-left maps to screen top (emerald) -> right/bottom (cyan) -> left (violet) */}
           <linearGradient id={gradId} x1="100%" y1="90%" x2="10%" y2="10%">
             <stop offset="0%" stopColor="#10B981" />
-            <stop offset="32%" stopColor="#14B8A6" />
-            <stop offset="68%" stopColor="#22D3EE" />
-            <stop offset="100%" stopColor="#8B5CF6" />
+            <stop offset="35%" stopColor="#0EA5E9" />
+            <stop offset="70%" stopColor="#6366F1" />
+            <stop offset="100%" stopColor="#F59E0B" />
           </linearGradient>
           <filter id={glowId} x="-25%" y="-25%" width="150%" height="150%">
-            <feGaussianBlur stdDeviation="2.4" result="blur" />
+            <feGaussianBlur stdDeviation="2" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
@@ -51,24 +50,23 @@ export function PrayerCircularRing({
           </filter>
         </defs>
 
-        {/* Subtle circular base track */}
+        {/* Frosted track */}
         <circle
           cx={center}
           cy={center}
           r={radius}
-          fill="rgba(7, 13, 34, 0.36)"
-          stroke="rgba(255, 255, 255, 0.13)"
-          strokeWidth="7.5"
+          className="fill-white/75 dark:fill-[#0B1B36]/80 stroke-sky-200/80 dark:stroke-sky-400/20"
+          strokeWidth="7"
         />
 
-        {/* Smooth glowing gradient progress arc */}
+        {/* Colorful progress arc */}
         <circle
           cx={center}
           cy={center}
           r={radius}
           fill="none"
           stroke={`url(#${gradId})`}
-          strokeWidth="7.5"
+          strokeWidth="7"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
@@ -78,48 +76,24 @@ export function PrayerCircularRing({
         />
       </svg>
 
-      {/* Center Core: Gold Islamic 8-Point Star + Crescent Emblem & Elapsed Percentage */}
+      {/* Center Crescent & Percentage */}
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
         <svg
-          width="24"
-          height="24"
+          width="20"
+          height="20"
           viewBox="0 0 28 28"
           fill="none"
           aria-hidden="true"
-          className="text-[#EAB308] drop-shadow-[0_0_8px_rgba(234,179,8,0.45)]"
+          className="text-amber-500 dark:text-amber-400 drop-shadow-[0_2px_6px_rgba(245,158,11,0.45)]"
         >
-          {/* Rub el Hizb 8-point star frame */}
-          <rect
-            x="6.5"
-            y="6.5"
-            width="15"
-            height="15"
-            rx="1"
-            stroke="currentColor"
-            strokeOpacity="0.72"
-            strokeWidth="1.25"
-          />
-          <rect
-            x="6.5"
-            y="6.5"
-            width="15"
-            height="15"
-            rx="1"
-            transform="rotate(45 14 14)"
-            stroke="currentColor"
-            strokeOpacity="0.72"
-            strokeWidth="1.25"
-          />
-          {/* Inner crescent moon */}
           <path
-            d="M15.4 10.2C13.3 10.2 11.6 11.9 11.6 14C11.6 16.1 13.3 17.8 15.4 17.8C16.2 17.8 16.9 17.5 17.5 17.1C16.9 17.2 16.4 17.1 15.9 16.8C14.7 16.2 14.1 14.9 14.2 13.5C14.3 12.2 15.2 11.1 16.4 10.6C16.1 10.3 15.8 10.2 15.4 10.2Z"
+            d="M16.5 6.5C11.9 6.5 8.2 10.2 8.2 14.8C8.2 19.4 11.9 23.1 16.5 23.1C18.2 23.1 19.8 22.6 21.1 21.7C19.6 21.9 18.2 21.6 17 20.9C14.3 19.5 13 16.4 13.7 13.4C14.3 10.9 16.1 8.9 18.4 7.8C17.8 7 17.2 6.5 16.5 6.5Z"
             fill="currentColor"
           />
-          {/* Tiny star beside crescent */}
-          <circle cx="17.2" cy="13.2" r="0.85" fill="currentColor" />
+          <circle cx="19.5" cy="11.5" r="1.4" fill="currentColor" />
         </svg>
 
-        <span className="font-mono-num text-[13px] sm:text-sm font-bold tracking-tight text-white leading-none mt-1">
+        <span className="font-mono-num text-xs sm:text-[13px] font-bold tracking-tight text-[#0C1E38] dark:text-white leading-none mt-1">
           {clamped}%
         </span>
       </div>

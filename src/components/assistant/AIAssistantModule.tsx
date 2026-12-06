@@ -22,7 +22,7 @@ import { api } from '../../services/api';
 import { verifyOnlineConnectivity } from '../../services/pwa';
 import type { AppLanguage, CitationVerificationStatus } from '../../types/noor';
 import { copyToClipboard, shareIslamicText } from '../../utils/shareUtils';
-import { SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 const SUGGESTED_QUESTIONS = [
   'What is the significance of Ayat al-Kursi (2:255) in daily protection?',
@@ -370,16 +370,19 @@ export function AIAssistantModule() {
 
   return (
     <div className="space-y-5 max-w-4xl mx-auto">
-      <SectionHeader
+      <FeatureHeroBanner
+        accent="royal"
+        arabicTitle="نُورُ العِلْم"
         title={t.assistant.title}
         subtitle={t.assistant.subtitle}
+        icon={<Sparkles className="h-6 w-6 text-white" />}
         action={
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void handleStartNewConversation()}
               disabled={loading}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3 py-1.5 text-xs font-medium text-teal-700 dark:text-cyan-300 hover:border-cyan-400/50 disabled:opacity-50 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
             >
               <MessageSquarePlus className="h-4 w-4" />
               <span>{t.assistant.newChat}</span>
@@ -388,7 +391,8 @@ export function AIAssistantModule() {
               type="button"
               onClick={() => void handleClearChat()}
               disabled={loading}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3 py-1.5 text-xs font-medium text-[#436468] dark:text-[#8FB4B8] hover:text-rose-500 disabled:opacity-50 cursor-pointer"
+              aria-label="Clear chat"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/15 hover:bg-rose-500/80 backdrop-blur-md border border-white/25 px-3 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
             >
               <Trash2 className="h-4 w-4" />
               <span className="hidden sm:inline">Clear chat</span>
@@ -399,16 +403,19 @@ export function AIAssistantModule() {
 
       {/* Offline Mode Protective Notice (keeps existing messages readable & offline tools 1 click away) */}
       {!isOnline && (
-        <SurfaceCard className="p-4 border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 space-y-3">
+        <SurfaceCard
+          accent="amber"
+          className="p-4 bg-amber-50/75 dark:bg-amber-950/25 space-y-3"
+        >
           <div className="flex items-start gap-3">
-            <div className="h-9 w-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white shadow-md shrink-0">
               <WifiOff className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-[#071A1E] dark:text-amber-100">
+              <h3 className="text-sm font-semibold text-[#0C1E38] dark:text-amber-100">
                 {t.assistant.offlineBannerTitle}
               </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#436468] dark:text-amber-200/80">
+              <p className="mt-1 text-xs leading-relaxed text-[#496584] dark:text-amber-200/80">
                 {t.assistant.offlineBannerBody}
               </p>
             </div>
@@ -417,7 +424,7 @@ export function AIAssistantModule() {
             <button
               type="button"
               onClick={() => setActiveTab('quran')}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 text-xs font-semibold text-teal-800 dark:text-cyan-200 cursor-pointer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/12 px-3.5 text-xs font-semibold text-sky-800 dark:text-sky-200 cursor-pointer"
             >
               <BookOpen className="h-3.5 w-3.5" />
               <span>{t.nav.quran}</span>
@@ -425,7 +432,7 @@ export function AIAssistantModule() {
             <button
               type="button"
               onClick={() => openTool('dua')}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 cursor-pointer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 cursor-pointer"
             >
               <HeartHandshake className="h-3.5 w-3.5" />
               <span>{t.home.duaLabel} &amp; {t.home.hadithLabel}</span>
@@ -443,19 +450,19 @@ export function AIAssistantModule() {
             return (
               <div
                 key={conv.id}
-                className={`inline-flex items-center rounded-xl border transition-colors shrink-0 ${
+                className={`inline-flex items-center rounded-xl border transition-all shrink-0 ${
                   isActive
-                    ? 'border-cyan-500/50 bg-teal-500/10 dark:bg-[#0D2B35]'
-                    : 'border-teal-500/15 dark:border-cyan-500/20 bg-white/90 dark:bg-[#07181E]'
+                    ? 'border-indigo-500/50 bg-indigo-500/12 dark:bg-[#16274F] shadow-sm'
+                    : 'border-sky-300/40 dark:border-sky-400/20 bg-white/90 dark:bg-[#0D1E3A]'
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => void handleSelectConversation(conv.id)}
-                  className={`min-h-[44px] px-3 text-xs font-medium max-w-[190px] truncate cursor-pointer ${
+                  className={`min-h-[44px] px-3.5 text-xs font-semibold max-w-[190px] truncate cursor-pointer ${
                     isActive
-                      ? 'text-teal-700 dark:text-cyan-300'
-                      : 'text-[#436468] dark:text-[#8FB4B8]'
+                      ? 'text-indigo-700 dark:text-sky-300'
+                      : 'text-[#496584] dark:text-[#98B4D4]'
                   }`}
                   title={conv.title || 'Conversation'}
                 >
@@ -466,7 +473,7 @@ export function AIAssistantModule() {
                     type="button"
                     onClick={() => void handleRemoveConversation(conv.id)}
                     aria-label={`Delete conversation ${conv.title || ''}`}
-                    className="min-h-[44px] min-w-[36px] pr-2 flex items-center justify-center text-[#5A7A7E] dark:text-[#7FA4A8] hover:text-rose-500 cursor-pointer"
+                    className="min-h-[44px] min-w-[36px] pr-2 flex items-center justify-center text-[#5C7896] dark:text-[#86A4C4] hover:text-rose-500 cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -479,7 +486,7 @@ export function AIAssistantModule() {
 
       {/* Language Selector & Share Toast */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23] border border-teal-500/15 dark:border-cyan-500/20 self-start">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20 self-start">
           {(
             [
               { id: 'auto', label: 'Auto Detect' },
@@ -492,10 +499,10 @@ export function AIAssistantModule() {
               key={lang.id}
               type="button"
               onClick={() => setAiLanguage(lang.id)}
-              className={`min-h-[38px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                 aiLanguage === lang.id
-                  ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                  : 'text-[#436468] dark:text-[#8FB4B8]'
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                  : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF]'
               }`}
             >
               {lang.label}
@@ -504,21 +511,21 @@ export function AIAssistantModule() {
         </div>
 
         {shareNote && (
-          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
             {shareNote}
           </p>
         )}
       </div>
 
       {/* Suggested Starter Questions */}
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {SUGGESTED_QUESTIONS.map((q) => (
           <button
             key={q}
             type="button"
             disabled={loading}
             onClick={() => void sendQuestion(q)}
-            className="text-left min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/90 dark:bg-[#07181E] px-3.5 py-2 text-xs text-[#233F43] dark:text-[#CBE3E6] hover:border-cyan-400/50 disabled:opacity-55 transition-colors cursor-pointer"
+            className="text-left min-h-[44px] rounded-2xl border border-indigo-400/25 dark:border-sky-400/20 bg-white/95 dark:bg-[#0D1E3A] px-4 py-2.5 text-xs font-medium text-[#0C1E38] dark:text-[#E2EEFF] hover:border-indigo-500/55 dark:hover:border-sky-400/50 hover:shadow-sm disabled:opacity-55 transition-all cursor-pointer"
           >
             {q}
           </button>
@@ -540,8 +547,8 @@ export function AIAssistantModule() {
           if (isUser) {
             return (
               <div key={safeId} className="flex justify-end">
-                <div className="max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-emerald-600 to-cyan-600 px-4 py-3 text-sm text-white shadow-md shadow-cyan-950/20">
-                  <p className="whitespace-pre-wrap">{safeContent}</p>
+                <div className="max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-600 px-4 py-3 text-sm text-white shadow-lg shadow-blue-900/20">
+                  <p className="whitespace-pre-wrap leading-relaxed">{safeContent}</p>
                 </div>
               </div>
             );
@@ -555,10 +562,12 @@ export function AIAssistantModule() {
             : [];
 
           return (
-            <SurfaceCard key={safeId} className="p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#436468] dark:text-[#8FB4B8]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-teal-700 dark:text-cyan-300">
-                  <Sparkles className="h-3.5 w-3.5" />
+            <SurfaceCard key={safeId} accent="royal" className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
+                <span className="inline-flex items-center gap-2 font-semibold text-indigo-700 dark:text-sky-300">
+                  <span className="h-6 w-6 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white inline-flex items-center justify-center shadow-sm">
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </span>
                   <span>Noor AI · Educational Response</span>
                 </span>
                 <div className="flex items-center gap-1">
@@ -566,7 +575,7 @@ export function AIAssistantModule() {
                     type="button"
                     onClick={() => void handleCopy(safeId, safeContent)}
                     aria-label="Copy answer"
-                    className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 cursor-pointer"
+                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
                   >
                     {copiedId === safeId ? (
                       <Check className="h-4 w-4 text-emerald-500" />
@@ -592,12 +601,12 @@ export function AIAssistantModule() {
                       })
                     }
                     aria-label="Bookmark answer"
-                    className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 cursor-pointer"
+                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
                   >
                     <Bookmark
                       className={`h-4 w-4 ${
                         bookmarked
-                          ? 'fill-teal-700 text-teal-700 dark:fill-cyan-400 dark:text-cyan-400'
+                          ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
                           : ''
                       }`}
                     />
@@ -606,7 +615,7 @@ export function AIAssistantModule() {
                     type="button"
                     onClick={() => void handleShare(safeContent)}
                     aria-label="Share answer"
-                    className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 cursor-pointer"
+                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
                   >
                     <Share2 className="h-4 w-4" />
                   </button>
@@ -616,7 +625,7 @@ export function AIAssistantModule() {
               {/* Primary Direct Answer */}
               <div
                 dir={isArabicText ? 'rtl' : 'auto'}
-                className={`text-[15px] leading-relaxed text-[#071A1E] dark:text-[#E6F7F8] whitespace-pre-wrap ${
+                className={`text-[15px] leading-relaxed text-[#0C1E38] dark:text-[#F0F7FF] whitespace-pre-wrap ${
                   isArabicText ? 'font-arabic text-xl' : ''
                 }`}
               >
@@ -627,13 +636,13 @@ export function AIAssistantModule() {
               {typeof msg.explanation === 'string' &&
                 msg.explanation.trim().length > 0 &&
                 msg.explanation.trim() !== safeContent.trim() && (
-                  <div className="pt-3 border-t border-teal-500/10 dark:border-cyan-500/15 space-y-1">
-                    <p className="text-xs font-semibold text-teal-700 dark:text-cyan-300">
+                  <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 space-y-1">
+                    <p className="text-xs font-semibold text-indigo-700 dark:text-sky-300">
                       Context &amp; Explanation
                     </p>
                     <p
                       dir="auto"
-                      className="text-xs sm:text-[13px] leading-relaxed text-[#2F4D51] dark:text-[#A4C5C9] whitespace-pre-wrap"
+                      className="text-xs sm:text-[13px] leading-relaxed text-[#35506E] dark:text-[#B4CCE6] whitespace-pre-wrap"
                     >
                       {msg.explanation}
                     </p>
@@ -642,8 +651,8 @@ export function AIAssistantModule() {
 
               {/* Verified Quran Citations */}
               {quranRefs.length > 0 && (
-                <div className="pt-3 border-t border-teal-500/10 dark:border-cyan-500/15 space-y-2.5">
-                  <p className="text-xs font-semibold text-teal-700 dark:text-cyan-300">
+                <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 space-y-2.5">
+                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                     Quran Evidence
                   </p>
                   <div className="space-y-2.5">
@@ -653,31 +662,31 @@ export function AIAssistantModule() {
                       return (
                         <div
                           key={idx}
-                          className="rounded-xl bg-teal-50/50 dark:bg-[#041218] border border-teal-500/15 dark:border-cyan-500/20 p-3 space-y-1.5"
+                          className="rounded-xl bg-emerald-50/65 dark:bg-[#09182D] border border-emerald-400/25 dark:border-emerald-400/20 p-3.5 space-y-1.5"
                         >
                           <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                            <span className="font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                            <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                               {ref.surahAndAyah || 'Quran Reference'}
                             </span>
-                            <span className={`font-medium ${vMeta.toneClass}`}>
+                            <span className={`font-semibold ${vMeta.toneClass}`}>
                               {vMeta.label}
                             </span>
                           </div>
                           {ref.arabicText && (
                             <p
                               dir="rtl"
-                              className="font-arabic text-lg leading-loose text-[#071A1E] dark:text-[#E6F7F8] text-right pt-1"
+                              className="font-arabic text-lg leading-loose text-[#0C1E38] dark:text-[#F0F7FF] text-right pt-1"
                             >
                               {ref.arabicText}
                             </p>
                           )}
                           {ref.translationText && (
-                            <p className="text-xs text-[#233F43] dark:text-[#CBE3E6] leading-relaxed">
+                            <p className="text-xs text-[#2B4664] dark:text-[#C5DBF2] leading-relaxed">
                               “{ref.translationText}”
                             </p>
                           )}
                           {ref.summary && (
-                            <p className="text-xs text-[#436468] dark:text-[#8FB4B8] leading-relaxed">
+                            <p className="text-xs text-[#496584] dark:text-[#98B4D4] leading-relaxed">
                               {ref.summary}
                             </p>
                           )}
@@ -690,8 +699,8 @@ export function AIAssistantModule() {
 
               {/* Hadith References with Explicit Verification Grading */}
               {hadithRefs.length > 0 && (
-                <div className="pt-3 border-t border-teal-500/10 dark:border-cyan-500/15 space-y-2.5">
-                  <p className="text-xs font-semibold text-teal-700 dark:text-cyan-300">
+                <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 space-y-2.5">
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
                     Hadith Evidence &amp; Verification Status
                   </p>
                   <div className="space-y-2.5">
@@ -701,31 +710,31 @@ export function AIAssistantModule() {
                       return (
                         <div
                           key={idx}
-                          className="rounded-xl bg-teal-50/50 dark:bg-[#041218] border border-teal-500/15 dark:border-cyan-500/20 p-3 space-y-1.5"
+                          className="rounded-xl bg-amber-50/65 dark:bg-[#0B1730] border border-amber-400/30 dark:border-amber-400/20 p-3.5 space-y-1.5"
                         >
                           <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                            <span className="font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                            <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                               {ref.collectionAndNumber || 'Hadith Reference'}
                             </span>
-                            <span className={`font-medium ${vMeta.toneClass}`}>
+                            <span className={`font-semibold ${vMeta.toneClass}`}>
                               {ref.gradingOrStatus || vMeta.label}
                             </span>
                           </div>
                           {ref.narrator && (
-                            <p className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
+                            <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
                               Narrated by {ref.narrator}
                             </p>
                           )}
                           {ref.arabicText && (
                             <p
                               dir="rtl"
-                              className="font-arabic text-base leading-loose text-[#071A1E] dark:text-[#E6F7F8] text-right pt-0.5"
+                              className="font-arabic text-base leading-loose text-[#0C1E38] dark:text-[#F0F7FF] text-right pt-0.5"
                             >
                               {ref.arabicText}
                             </p>
                           )}
                           {ref.summary && (
-                            <p className="text-xs text-[#2F4D51] dark:text-[#A4C5C9] leading-relaxed">
+                            <p className="text-xs text-[#35506E] dark:text-[#B4CCE6] leading-relaxed">
                               {ref.summary}
                             </p>
                           )}
@@ -738,8 +747,8 @@ export function AIAssistantModule() {
 
               {/* Differences Across Schools of Thought */}
               {typeof msg.madhabNotes === 'string' && msg.madhabNotes.trim().length > 0 && (
-                <div className="pt-3 border-t border-teal-500/10 dark:border-cyan-500/15 text-xs text-[#436468] dark:text-[#8FB4B8] leading-relaxed">
-                  <span className="font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 text-xs text-[#496584] dark:text-[#98B4D4] leading-relaxed">
+                  <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                     Schools of Thought Perspective:{' '}
                   </span>
                   {msg.madhabNotes}
@@ -748,8 +757,8 @@ export function AIAssistantModule() {
 
               {/* Consulted Knowledge Sources */}
               {sourcesUsed.length > 0 && (
-                <div className="pt-2.5 border-t border-teal-500/10 dark:border-cyan-500/15 text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
-                  <span className="font-semibold text-[#2F4D51] dark:text-[#A4C5C9]">
+                <div className="pt-2.5 border-t border-sky-200/60 dark:border-sky-400/15 text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
+                  <span className="font-semibold text-[#35506E] dark:text-[#B4CCE6]">
                     Sources Consulted:{' '}
                   </span>
                   {sourcesUsed
@@ -761,7 +770,7 @@ export function AIAssistantModule() {
 
               {/* Scholarly Reminder */}
               {msg.scholarlyDisclaimer && (
-                <p className="pt-2 border-t border-teal-500/10 dark:border-cyan-500/15 text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
+                <p className="pt-2 border-t border-sky-200/60 dark:border-sky-400/15 text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
                   {msg.scholarlyDisclaimer}
                 </p>
               )}
@@ -776,7 +785,7 @@ export function AIAssistantModule() {
                         type="button"
                         disabled={loading}
                         onClick={() => void sendQuestion(f)}
-                        className="min-h-[40px] text-left text-xs font-medium text-teal-800 dark:text-cyan-200 bg-teal-500/10 dark:bg-cyan-500/15 hover:bg-teal-500/20 dark:hover:bg-cyan-500/25 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                        className="min-h-[40px] text-left text-xs font-semibold text-indigo-800 dark:text-sky-200 bg-indigo-500/10 dark:bg-sky-500/15 hover:bg-indigo-500/18 dark:hover:bg-sky-500/25 px-3.5 py-1.5 rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
                       >
                         {f}
                       </button>
@@ -789,22 +798,22 @@ export function AIAssistantModule() {
         })}
 
         {loading && (
-          <SurfaceCard className="p-5 flex items-center gap-3">
-            <div className="h-5 w-5 rounded-full border-2 border-cyan-500/20 border-t-cyan-500 animate-spin" />
-            <span className="text-sm text-[#436468] dark:text-[#8FB4B8]">
+          <SurfaceCard accent="sky" className="p-5 flex items-center gap-3">
+            <div className="h-5 w-5 rounded-full border-2 border-sky-500/20 border-t-sky-500 animate-spin" />
+            <span className="text-sm font-medium text-[#496584] dark:text-[#98B4D4]">
               Retrieving verified Islamic sources and validating citations...
             </span>
           </SurfaceCard>
         )}
 
         {error && (
-          <SurfaceCard className="p-4 border-rose-400/50 dark:border-rose-500/40 bg-rose-50/80 dark:bg-rose-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-800 dark:text-rose-200">
+          <SurfaceCard className="p-4 border-rose-400/50 dark:border-rose-500/40 bg-rose-50/85 dark:bg-rose-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-800 dark:text-rose-200">
             <span>{error}</span>
             {lastFailedQuestion && (
               <button
                 type="button"
                 onClick={() => void sendQuestion(lastFailedQuestion)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 text-xs font-semibold self-start sm:self-auto shrink-0 cursor-pointer"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-1.5 text-xs font-semibold self-start sm:self-auto shrink-0 cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>{t.assistant.retryLast}</span>
@@ -817,12 +826,15 @@ export function AIAssistantModule() {
       </div>
 
       {/* Question Composer with Voice Dictation */}
-      <SurfaceCard className="p-3 sm:p-4 sticky bottom-20 lg:bottom-4 shadow-xl shadow-cyan-950/15 space-y-2">
+      <SurfaceCard
+        accent="royal"
+        className="p-3 sm:p-4 sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 shadow-xl shadow-sky-950/15 space-y-2"
+      >
         {(isListening || voiceNote) && (
           <div className="flex items-center justify-between gap-2 px-1 text-xs">
             {isListening ? (
-              <span className="inline-flex items-center gap-2 font-medium text-cyan-700 dark:text-cyan-300">
-                <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+              <span className="inline-flex items-center gap-2 font-semibold text-sky-700 dark:text-sky-300">
+                <span className="h-2.5 w-2.5 rounded-full bg-rose-500 animate-pulse" />
                 <span>
                   Listening ({getVoiceLangTag()})… Speak clearly, then tap Send or Stop.
                 </span>
@@ -834,7 +846,7 @@ export function AIAssistantModule() {
               <button
                 type="button"
                 onClick={() => setVoiceNote(null)}
-                className="text-[11px] underline text-[#5A7A7E] dark:text-[#8FB4B8] cursor-pointer shrink-0"
+                className="text-[11px] underline text-[#5C7896] dark:text-[#98B4D4] cursor-pointer shrink-0"
               >
                 Dismiss
               </button>
@@ -856,7 +868,7 @@ export function AIAssistantModule() {
             className={`min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
               isListening
                 ? 'border-rose-500 bg-rose-500/15 text-rose-600 dark:text-rose-300 shadow-[0_0_16px_-2px_rgba(244,63,94,0.65)] animate-pulse'
-                : 'border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] text-teal-700 dark:text-cyan-300 hover:border-cyan-400/60'
+                : 'border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] text-indigo-700 dark:text-sky-300 hover:border-sky-400/70'
             }`}
           >
             {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -873,7 +885,7 @@ export function AIAssistantModule() {
             }
             disabled={loading}
             aria-label="Ask Noor AI"
-            className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3.5 sm:px-4 text-sm text-[#071A1E] dark:text-[#E6F7F8] placeholder:text-[#6D8B8F] focus:outline-none focus:ring-2 focus:ring-cyan-500/60 disabled:opacity-60"
+            className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3.5 sm:px-4 text-sm text-[#0C1E38] dark:text-[#F0F7FF] placeholder:text-[#6B87A6] focus:outline-none focus:ring-2 focus:ring-sky-500/50 disabled:opacity-60"
           />
 
           <button

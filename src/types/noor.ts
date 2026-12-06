@@ -56,6 +56,7 @@ export interface UserLocation {
   area?: string;
   city: string;
   country: string;
+  countryCode?: string;
   latitude: number;
   longitude: number;
   timezone?: string;
@@ -121,7 +122,9 @@ export interface UserPreferences {
   location: UserLocation;
   locationAutoMode?: boolean;
   calculationMethod: CalculationMethodId;
+  calculationMethodAutoMode?: boolean;
   madhab: MadhabId;
+  madhabAutoMode?: boolean;
   notifications: {
     fajr: boolean;
     dhuhr: boolean;

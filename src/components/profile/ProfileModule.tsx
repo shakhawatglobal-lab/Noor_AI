@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   Bookmark,
   BookOpen,
   Check,
@@ -18,7 +19,10 @@ import {
   Share2,
   ShieldCheck,
   Smartphone,
+  Sparkles,
+  Sun,
   Trash2,
+  User,
   UserPlus,
   WifiOff,
   X,
@@ -39,7 +43,7 @@ import {
   shareIslamicText,
 } from '../../utils/shareUtils';
 import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
-import { EmptyState, SectionHeader, SurfaceCard } from '../ui/CommonUI';
+import { EmptyState, FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 export function ProfileModule() {
   const {
@@ -83,16 +87,13 @@ export function ProfileModule() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
 
-  // PWA Install instruction modal state
   const [installHelpMode, setInstallHelpMode] = useState<
     'ios_instructions' | 'manual_instructions' | null
   >(null);
 
-  // Offline inventory counts
   const [offlineSurahCount, setOfflineSurahCount] = useState(4);
   const [audioSurahCount, setAudioSurahCount] = useState(0);
 
-  // Optional Account Forms
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
   const [emailInput, setEmailInput] = useState('');
   const [nameInput, setNameInput] = useState('');
@@ -265,48 +266,87 @@ export function ProfileModule() {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-10">
-      <SectionHeader title={t.profile.title} subtitle={t.profile.subtitle} />
+      <FeatureHeroBanner
+        accent="royal"
+        arabicTitle="حِسَابِي وَمَكْتَبَتِي"
+        title={t.profile.title}
+        subtitle={t.profile.subtitle}
+        icon={<User className="h-6 w-6 text-white" />}
+        action={
+          <button
+            type="button"
+            onClick={() => setActiveTab('settings')}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 text-xs font-semibold text-white transition-colors cursor-pointer"
+          >
+            <Settings className="h-4 w-4" />
+            <span>Settings</span>
+          </button>
+        }
+      />
 
-      {/* Top Metrics Row */}
+      {/* Top Colorful Metrics Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <SurfaceCard className="p-4 sm:p-5 flex flex-col justify-between">
-          <p className="text-xs font-medium text-[#436468] dark:text-[#8FB4B8]">Salah Today</p>
-          <p className="mt-2 font-mono-num text-2xl sm:text-3xl font-bold text-[#071A1E] dark:text-[#E6F7F8]">
+        <SurfaceCard accent="sky" className="p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">Salah Today</p>
+            <span className="h-8 w-8 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shadow-sm">
+              <Sun className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="font-mono-num text-2xl sm:text-3xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
             {todayPrayersDone} / 5
           </p>
         </SurfaceCard>
-        <SurfaceCard className="p-4 sm:p-5 flex flex-col justify-between">
-          <p className="text-xs font-medium text-[#436468] dark:text-[#8FB4B8]">Quran Progress</p>
+
+        <SurfaceCard accent="emerald" className="p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">Quran Progress</p>
+            <span className="h-8 w-8 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shadow-sm">
+              <BookOpen className="h-4 w-4" />
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => openSurah(readingProgress.surahNumber)}
-            className="mt-2 text-start font-display text-base sm:text-lg font-semibold text-teal-700 dark:text-cyan-300 hover:underline cursor-pointer truncate block w-full"
+            className="text-start font-display text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer truncate block w-full"
             title={`${readingProgress.surahNameEnglish} · ${readingProgress.ayahNumber}`}
           >
             {readingProgress.surahNameEnglish} · {readingProgress.ayahNumber}
           </button>
         </SurfaceCard>
-        <SurfaceCard className="p-4 sm:p-5 flex flex-col justify-between">
-          <p className="text-xs font-medium text-[#436468] dark:text-[#8FB4B8]">
-            {t.profile.lifetimeTasbih}
-          </p>
-          <p className="mt-2 font-mono-num text-2xl sm:text-3xl font-bold text-[#071A1E] dark:text-[#E6F7F8]">
+
+        <SurfaceCard accent="violet" className="p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
+              {t.profile.lifetimeTasbih}
+            </p>
+            <span className="h-8 w-8 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center shadow-sm">
+              <Sparkles className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="font-mono-num text-2xl sm:text-3xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
             {totalTasbihLifetime.toLocaleString()}
           </p>
         </SurfaceCard>
-        <SurfaceCard className="p-4 sm:p-5 flex flex-col justify-between">
-          <p className="text-xs font-medium text-[#436468] dark:text-[#8FB4B8]">
-            Learning &amp; Quizzes
-          </p>
+
+        <SurfaceCard accent="amber" className="p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
+              Learning &amp; Quizzes
+            </p>
+            <span className="h-8 w-8 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-sm">
+              <Award className="h-4 w-4" />
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => openTool('quiz')}
-            className="mt-2 text-start cursor-pointer group flex items-baseline justify-between gap-2"
+            className="text-start cursor-pointer group flex items-baseline justify-between gap-2"
           >
-            <span className="font-mono-num text-2xl sm:text-3xl font-bold text-[#071A1E] dark:text-[#E6F7F8] group-hover:text-teal-700 dark:group-hover:text-cyan-300">
+            <span className="font-mono-num text-2xl sm:text-3xl font-bold text-[#0C1E38] dark:text-[#F0F7FF] group-hover:text-amber-600 dark:group-hover:text-amber-300">
               {learningProgress.completedTopicIds.length}/27
             </span>
-            <span className="font-mono-num text-xs text-[#436468] dark:text-[#8FB4B8]">
+            <span className="font-mono-num text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
               {quizAttempts.length} quizzes
             </span>
           </button>
@@ -315,24 +355,24 @@ export function ProfileModule() {
 
       {/* Prominent "Get Noor AI / Install App" & Offline Storage Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <SurfaceCard className="p-6 islamic-lattice flex flex-col justify-between gap-4 border-cyan-500/25">
+        <SurfaceCard accent="sky" className="p-6 islamic-lattice flex flex-col justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-teal-700 dark:text-cyan-300 shrink-0">
+            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
               <Smartphone className="h-5 w-5" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                   {t.profile.installTitle}
                 </h3>
                 {isStandalone && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                     <CheckCircle2 className="h-3 w-3" />
                     {t.profile.installedBadge}
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-[#436468] dark:text-[#8FB4B8]">
+              <p className="mt-1 text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
                 {t.profile.installSubtitle}
               </p>
             </div>
@@ -355,13 +395,13 @@ export function ProfileModule() {
                 </span>
               </button>
             )}
-            <span className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
+            <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
               Works offline after first visit · Prayer Times, Qibla, Tasbih &amp; Cached Quran
             </span>
           </div>
 
           {installHelpMode && (
-            <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/10 p-3.5 text-xs space-y-1.5 text-[#071A1E] dark:text-cyan-100">
+            <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3.5 text-xs space-y-1.5 text-[#0C1E38] dark:text-sky-100">
               <div className="flex items-center justify-between">
                 <span className="font-semibold">
                   {installHelpMode === 'ios_instructions'
@@ -377,12 +417,12 @@ export function ProfileModule() {
                 </button>
               </div>
               {installHelpMode === 'ios_instructions' ? (
-                <div className="space-y-1 text-[#233F43] dark:text-cyan-100/80">
+                <div className="space-y-1 text-[#35506E] dark:text-sky-100/80">
                   <p>{t.profile.iosInstallStep1}</p>
                   <p>{t.profile.iosInstallStep2}</p>
                 </div>
               ) : (
-                <p className="text-[#233F43] dark:text-cyan-100/80">
+                <p className="text-[#35506E] dark:text-sky-100/80">
                   {t.profile.manualInstallHint}
                 </p>
               )}
@@ -391,24 +431,24 @@ export function ProfileModule() {
         </SurfaceCard>
 
         {/* Offline Storage Status Card */}
-        <SurfaceCard className="p-6 flex flex-col justify-between gap-4">
+        <SurfaceCard accent="emerald" className="p-6 flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+              <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-500/25 flex items-center justify-center shrink-0">
                 <HardDrive className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                   {t.profile.offlineDataTitle}
                 </h3>
-                <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                   IndexedDB local sanctuary ·{' '}
                   {isOnline ? t.status.online : t.status.offline}
                 </p>
               </div>
             </div>
             <span
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
                 isOnline
                   ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                   : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
@@ -428,27 +468,27 @@ export function ProfileModule() {
           </div>
 
           <div className="grid grid-cols-3 gap-2.5 text-center">
-            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 p-2.5 bg-teal-50/40 dark:bg-[#05141A]">
-              <p className="font-mono-num text-lg font-bold text-teal-700 dark:text-cyan-300">
+            <div className="rounded-xl border border-emerald-400/20 dark:border-emerald-400/20 p-3 bg-emerald-50/50 dark:bg-[#09182D]">
+              <p className="font-mono-num text-lg font-bold text-emerald-700 dark:text-emerald-300">
                 {offlineSurahCount}
               </p>
-              <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
                 {t.profile.cachedSurahsCount}
               </p>
             </div>
-            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 p-2.5 bg-teal-50/40 dark:bg-[#05141A]">
-              <p className="font-mono-num text-lg font-bold text-teal-700 dark:text-cyan-300">
+            <div className="rounded-xl border border-sky-400/20 dark:border-sky-400/20 p-3 bg-sky-50/50 dark:bg-[#09182D]">
+              <p className="font-mono-num text-lg font-bold text-sky-700 dark:text-sky-300">
                 {audioSurahCount}
               </p>
-              <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
                 {t.profile.cachedAudioCount}
               </p>
             </div>
-            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 p-2.5 bg-teal-50/40 dark:bg-[#05141A]">
-              <p className="font-mono-num text-lg font-bold text-teal-700 dark:text-cyan-300">
+            <div className="rounded-xl border border-indigo-400/20 dark:border-indigo-400/20 p-3 bg-indigo-50/50 dark:bg-[#09182D]">
+              <p className="font-mono-num text-lg font-bold text-indigo-700 dark:text-indigo-300">
                 {Object.keys(prayerLogs).length}
               </p>
-              <p className="text-[11px] text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
                 {t.profile.salahDaysLogged}
               </p>
             </div>
@@ -457,17 +497,17 @@ export function ProfileModule() {
       </div>
 
       {/* Optional Account, Guest Merge Prompt & Sync Card */}
-      <SurfaceCard className="p-6 space-y-5">
+      <SurfaceCard accent="royal" className="p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center text-teal-700 dark:text-cyan-300 shrink-0">
+            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {t.profile.accountTitle}
               </h3>
-              <p className="text-xs text-[#436468] dark:text-[#8FB4B8]">
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                 {authUser
                   ? `${authUser.name} (${authUser.email}) · ${authUser.authProvider === 'google' ? 'Google' : 'Email'}`
                   : t.profile.guestBadge}
@@ -481,7 +521,7 @@ export function ProfileModule() {
                 type="button"
                 disabled={authLoading}
                 onClick={() => void syncNow()}
-                className="min-h-[38px] px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-xs font-semibold text-teal-700 dark:text-cyan-200 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                className="min-h-[38px] px-3.5 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-700 dark:text-sky-200 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>{t.profile.syncNowBtn}</span>
@@ -489,7 +529,7 @@ export function ProfileModule() {
               <button
                 type="button"
                 onClick={() => void logoutAccount()}
-                className="min-h-[38px] px-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>{t.profile.logoutBtn}</span>
@@ -500,14 +540,14 @@ export function ProfileModule() {
 
         {/* Pending Guest -> Account Merge Confirmation */}
         {pendingMergeSummary && authUser && (
-          <div className="rounded-2xl border-2 border-cyan-500/45 bg-cyan-500/10 p-4 space-y-3">
-            <h4 className="text-sm font-semibold text-[#071A1E] dark:text-cyan-100">
+          <div className="rounded-2xl border-2 border-sky-400/45 bg-sky-500/10 p-4 space-y-3">
+            <h4 className="text-sm font-semibold text-[#0C1E38] dark:text-sky-100">
               {t.profile.mergeTitle}
             </h4>
-            <p className="text-xs leading-relaxed text-[#233F43] dark:text-cyan-100/80">
+            <p className="text-xs leading-relaxed text-[#35506E] dark:text-sky-100/80">
               {t.profile.mergeBody}
             </p>
-            <div className="flex flex-wrap gap-2 text-[11px] font-mono-num text-teal-800 dark:text-cyan-200">
+            <div className="flex flex-wrap gap-2 text-[11px] font-mono-num text-sky-800 dark:text-sky-200">
               <span>Bookmarks: {pendingMergeSummary.guestBookmarksCount}</span>
               <span>· Favorites: {pendingMergeSummary.guestFavoritesCount}</span>
               <span>· Salah Days: {pendingMergeSummary.guestPrayerDaysCount}</span>
@@ -526,7 +566,7 @@ export function ProfileModule() {
                 type="button"
                 disabled={authLoading}
                 onClick={() => void dismissGuestMergeAndUseCloud()}
-                className="min-h-[40px] px-4 rounded-xl border border-teal-500/25 dark:border-cyan-500/25 text-xs font-medium text-[#436468] dark:text-[#8FB4B8] cursor-pointer"
+                className="min-h-[40px] px-4 rounded-xl border border-sky-300/60 dark:border-sky-400/25 text-xs font-medium text-[#496584] dark:text-[#98B4D4] cursor-pointer"
               >
                 {t.profile.mergeSkipBtn}
               </button>
@@ -535,7 +575,7 @@ export function ProfileModule() {
         )}
 
         {(authError || accountNotice) && (
-          <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/10 px-3.5 py-2.5 text-xs text-[#071A1E] dark:text-cyan-100 flex items-center justify-between gap-2">
+          <div className="rounded-xl border border-sky-400/35 bg-sky-500/10 px-3.5 py-2.5 text-xs text-[#0C1E38] dark:text-sky-100 flex items-center justify-between gap-2">
             <span>{authError || accountNotice}</span>
             <button
               type="button"
@@ -552,7 +592,7 @@ export function ProfileModule() {
 
         {authUser ? (
           <div className="space-y-3 pt-1">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#436468] dark:text-[#8FB4B8]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
               <span>{t.profile.logoutNote}</span>
               {lastSyncedAt && (
                 <span className="font-mono-num">
@@ -564,7 +604,7 @@ export function ProfileModule() {
             <button
               type="button"
               onClick={() => setShowChangePassword((v) => !v)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-teal-500/20 dark:border-cyan-500/25 px-3 text-xs font-medium text-[#071A1E] dark:text-[#E6F7F8] cursor-pointer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-sky-300/60 dark:border-sky-400/25 px-3 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer"
             >
               <KeyRound className="h-3.5 w-3.5" />
               <span>
@@ -584,7 +624,7 @@ export function ProfileModule() {
                     value={currentPasswordInput}
                     onChange={(e) => setCurrentPasswordInput(e.target.value)}
                     placeholder="Current password"
-                    className="min-h-[42px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3 text-xs"
+                    className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                   />
                 )}
                 <input
@@ -594,7 +634,7 @@ export function ProfileModule() {
                   value={newPasswordInput}
                   onChange={(e) => setNewPasswordInput(e.target.value)}
                   placeholder="New password (8+ chars)"
-                  className="min-h-[42px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3 text-xs"
+                  className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                 />
                 <button
                   type="submit"
@@ -607,19 +647,19 @@ export function ProfileModule() {
           </div>
         ) : (
           <div className="space-y-4">
-            <p className="text-xs leading-relaxed text-[#436468] dark:text-[#8FB4B8]">
+            <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
               {t.profile.guestDescription}
             </p>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23]">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
                 <button
                   type="button"
                   onClick={() => setAuthTab('login')}
-                  className={`min-h-[36px] px-3.5 rounded-lg text-xs font-medium cursor-pointer ${
+                  className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                     authTab === 'login'
-                      ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                      : 'text-[#436468] dark:text-[#8FB4B8]'
+                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                      : 'text-[#496584] dark:text-[#98B4D4]'
                   }`}
                 >
                   {t.profile.loginTab}
@@ -627,10 +667,10 @@ export function ProfileModule() {
                 <button
                   type="button"
                   onClick={() => setAuthTab('register')}
-                  className={`min-h-[36px] px-3.5 rounded-lg text-xs font-medium cursor-pointer ${
+                  className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                     authTab === 'register'
-                      ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                      : 'text-[#436468] dark:text-[#8FB4B8]'
+                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+                      : 'text-[#496584] dark:text-[#98B4D4]'
                   }`}
                 >
                   {t.profile.registerTab}
@@ -642,12 +682,12 @@ export function ProfileModule() {
                   type="button"
                   disabled={authLoading}
                   onClick={() => void loginWithGooglePopup()}
-                  className="min-h-[40px] px-4 rounded-xl border border-teal-500/25 dark:border-cyan-500/30 bg-white dark:bg-[#061820] text-xs font-semibold text-[#071A1E] dark:text-[#E6F7F8] hover:border-cyan-400/60 disabled:opacity-50 cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-white dark:bg-[#0D1E3A] text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400/60 disabled:opacity-50 cursor-pointer"
                 >
                   {t.profile.continueGoogle}
                 </button>
               ) : (
-                <span className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
+                <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
                   Google Sign-In requires GOOGLE_CLIENT_ID &amp; GOOGLE_CLIENT_SECRET
                 </span>
               )}
@@ -665,7 +705,7 @@ export function ProfileModule() {
                   onChange={(e) => setNameInput(e.target.value)}
                   placeholder={t.profile.nameLabel}
                   aria-label={t.profile.nameLabel}
-                  className="min-h-[42px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3 text-xs text-[#071A1E] dark:text-[#E6F7F8]"
+                  className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                 />
               )}
               <input
@@ -675,7 +715,7 @@ export function ProfileModule() {
                 onChange={(e) => setEmailInput(e.target.value)}
                 placeholder={t.profile.emailLabel}
                 aria-label={t.profile.emailLabel}
-                className="min-h-[42px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3 text-xs text-[#071A1E] dark:text-[#E6F7F8]"
+                className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
               />
               <input
                 type="password"
@@ -685,7 +725,7 @@ export function ProfileModule() {
                 onChange={(e) => setPasswordInput(e.target.value)}
                 placeholder={t.profile.passwordLabel}
                 aria-label={t.profile.passwordLabel}
-                className="min-h-[42px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white dark:bg-[#041117] px-3 text-xs text-[#071A1E] dark:text-[#E6F7F8]"
+                className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
               />
               <button
                 type="submit"
@@ -707,11 +747,11 @@ export function ProfileModule() {
             </form>
 
             {authTab === 'login' && (
-              <div className="flex items-center justify-between text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">
+              <div className="flex items-center justify-between text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
                 <button
                   type="button"
                   onClick={() => void handlePasswordResetCheck()}
-                  className="underline hover:text-teal-700 dark:hover:text-cyan-300 cursor-pointer"
+                  className="underline hover:text-sky-600 dark:hover:text-sky-300 cursor-pointer"
                 >
                   Forgot password?
                 </button>
@@ -722,16 +762,16 @@ export function ProfileModule() {
         )}
       </SurfaceCard>
 
-      {/* Global Arabic Display Style (Location B) & Centralized Settings Hub Shortcut */}
+      {/* Global Arabic Display Style & Centralized Settings Hub Shortcut */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <SurfaceCard className="p-6 space-y-4">
+        <SurfaceCard accent="violet" className="p-6 space-y-4">
           <div>
-            <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+            <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
               {preferences.language === 'bn'
                 ? 'আরবি ফন্ট স্টাইল (গ্লোবাল)'
                 : 'Global Arabic Typography Style'}
             </h3>
-            <p className="mt-1 text-xs text-[#436468] dark:text-[#8FB4B8]">
+            <p className="mt-1 text-xs text-[#496584] dark:text-[#98B4D4]">
               {preferences.language === 'bn'
                 ? 'কুরআন, দোয়া, হাদিস ও বুকমার্কের আরবি লেখা নূরানী বা স্ট্যান্ডার্ড শৈলীতে দেখুন'
                 : 'Applies globally across Digital Quran, Duas, Hadiths & Bookmarks'}
@@ -740,33 +780,33 @@ export function ProfileModule() {
           <ArabicStyleSelector />
         </SurfaceCard>
 
-        <SurfaceCard className="p-6 flex flex-col justify-between gap-4 islamic-lattice">
+        <SurfaceCard accent="sky" className="p-6 flex flex-col justify-between gap-4 islamic-lattice">
           <div className="flex items-start gap-3.5">
-            <div className="h-11 w-11 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center text-teal-700 dark:text-cyan-300 shrink-0">
+            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-sky-400 to-teal-500 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
               <Settings className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-display text-lg font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {preferences.language === 'bn'
                   ? 'সব সেটিংস এক জায়গায়'
                   : 'All App Preferences & Controls'}
               </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#436468] dark:text-[#8FB4B8]">
+              <p className="mt-1 text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
                 Theme, language, GPS &amp; prayer methods, Quran reading layers, Adhan audio, browser alerts, and offline PDF storage are now organized cleanly inside Settings.
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 px-3 py-2 bg-teal-50/40 dark:bg-[#05141A]">
-              <span className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">Theme &amp; Language</span>
-              <p className="font-semibold text-[#071A1E] dark:text-[#E6F7F8] capitalize">
+            <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 px-3 py-2.5 bg-sky-50/60 dark:bg-[#09152B]">
+              <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">Theme &amp; Language</span>
+              <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] capitalize">
                 {preferences.theme} · {preferences.language.toUpperCase()}
               </p>
             </div>
-            <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 px-3 py-2 bg-teal-50/40 dark:bg-[#05141A]">
-              <span className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8]">Location &amp; Method</span>
-              <p className="font-semibold text-[#071A1E] dark:text-[#E6F7F8] truncate">
+            <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 px-3 py-2.5 bg-sky-50/60 dark:bg-[#09152B]">
+              <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">Location &amp; Method</span>
+              <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
                 {preferences.location.city} · {preferences.madhab}
               </p>
             </div>
@@ -789,25 +829,25 @@ export function ProfileModule() {
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="font-display text-xl font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+            <h3 className="font-display text-xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
               Saved Library ({bookmarks.length} {t.profile.savedBookmarks} · {favorites.length}{' '}
               {t.profile.savedFavorites})
             </h3>
-            <p className="text-xs text-[#5A7A7E] dark:text-[#7FA4A8] mt-0.5">
+            <p className="text-xs text-[#5C7896] dark:text-[#86A4C4] mt-0.5">
               {authUser
                 ? 'Stored locally in IndexedDB and synced to your personal account.'
                 : 'Stored locally offline in IndexedDB and SQLite guest storage.'}
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23] border border-teal-500/15 dark:border-cyan-500/20 self-start sm:self-auto">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20 self-start sm:self-auto">
             <button
               type="button"
               onClick={() => setSavedCollection('bookmarks')}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
                 savedCollection === 'bookmarks'
-                  ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                  : 'text-[#436468] dark:text-[#8FB4B8]'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
+                  : 'text-[#496584] dark:text-[#98B4D4]'
               }`}
             >
               <Bookmark className="h-3.5 w-3.5" />
@@ -819,10 +859,10 @@ export function ProfileModule() {
                 setSavedCollection('favorites');
                 if (bookmarkFilter === 'ai_answer') setBookmarkFilter('all');
               }}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
                 savedCollection === 'favorites'
-                  ? 'bg-white dark:bg-[#113542] text-teal-700 dark:text-cyan-300 shadow-sm'
-                  : 'text-[#436468] dark:text-[#8FB4B8]'
+                  ? 'bg-gradient-to-r from-rose-500 to-orange-500 text-white shadow-sm'
+                  : 'text-[#496584] dark:text-[#98B4D4]'
               }`}
             >
               <Heart className="h-3.5 w-3.5" />
@@ -834,21 +874,21 @@ export function ProfileModule() {
         {/* Search Saved Items + Type Tabs */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="relative flex-1">
-            <Search className="h-4 w-4 text-[#5A7A7E] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="h-4 w-4 text-[#5C7896] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={savedSearch}
               onChange={(e) => setSavedSearch(e.target.value)}
               placeholder={`Search saved ${savedCollection} in English, বাংলা, العربية, or reference...`}
               aria-label="Search saved library"
-              className="w-full min-h-[44px] rounded-xl border border-teal-500/20 dark:border-cyan-500/25 bg-white/95 dark:bg-[#07181E] ltr:pl-10 ltr:pr-11 rtl:pr-10 rtl:pl-11 text-sm text-[#071A1E] dark:text-[#E6F7F8]"
+              className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] ltr:pl-10 ltr:pr-11 rtl:pr-10 rtl:pl-11 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
             />
             {savedSearch && (
               <button
                 type="button"
                 onClick={() => setSavedSearch('')}
                 aria-label="Clear saved search"
-                className="absolute ltr:right-1.5 rtl:left-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5A7A7E] cursor-pointer"
+                className="absolute ltr:right-1.5 rtl:left-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5C7896] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -871,10 +911,10 @@ export function ProfileModule() {
                 key={tab.id}
                 type="button"
                 onClick={() => setBookmarkFilter(tab.id)}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
                   bookmarkFilter === tab.id
                     ? 'noor-btn-3d text-white'
-                    : 'bg-teal-500/10 dark:bg-[#081C23] text-[#436468] dark:text-[#8FB4B8]'
+                    : 'bg-sky-100/80 dark:bg-[#09152B] text-[#496584] dark:text-[#98B4D4]'
                 }`}
               >
                 {tab.label}
@@ -884,7 +924,7 @@ export function ProfileModule() {
         </div>
 
         {shareNote && (
-          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
             {shareNote}
           </p>
         )}
@@ -911,19 +951,23 @@ export function ProfileModule() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredSavedItems.map((item) => (
-              <SurfaceCard key={item.id} className="p-5 flex flex-col justify-between gap-3">
+              <SurfaceCard
+                key={item.id}
+                accent={savedCollection === 'bookmarks' ? 'amber' : 'orange'}
+                className="p-5 flex flex-col justify-between gap-3"
+              >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-xs font-medium text-teal-700 dark:text-cyan-300 flex items-center gap-1.5">
+                      <p className="text-xs font-semibold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
                         {savedCollection === 'bookmarks' ? (
-                          <Bookmark className="h-3.5 w-3.5 shrink-0" />
+                          <Bookmark className="h-3.5 w-3.5 shrink-0 text-amber-500" />
                         ) : (
                           <Heart className="h-3.5 w-3.5 shrink-0 text-rose-500" />
                         )}
                         <span className="truncate">{item.subtitle}</span>
                       </p>
-                      <h4 className="mt-1 text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                      <h4 className="mt-1 text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                         {item.title}
                       </h4>
                     </div>
@@ -937,7 +981,7 @@ export function ProfileModule() {
                           void toggleFavorite(item as (typeof favorites)[number]);
                         }
                       }}
-                      className="min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-[#5A7A7E] hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer shrink-0"
+                      className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#5C7896] hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer shrink-0"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -946,21 +990,21 @@ export function ProfileModule() {
                   {item.arabic && (
                     <p
                       dir="rtl"
-                      className="font-arabic text-xl text-right text-[#071A1E] dark:text-[#E6F7F8]"
+                      className="font-arabic text-xl text-right text-[#0C1E38] dark:text-[#F0F7FF]"
                     >
                       {item.arabic}
                     </p>
                   )}
 
                   {item.translation && (
-                    <p className="text-xs leading-relaxed text-[#436468] dark:text-[#8FB4B8] whitespace-pre-line line-clamp-4">
+                    <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4] whitespace-pre-line line-clamp-4">
                       {item.translation}
                     </p>
                   )}
                 </div>
 
-                <div className="pt-2 border-t border-teal-500/10 dark:border-cyan-500/15 flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[11px] text-[#5A7A7E] dark:text-[#7FA4A8] truncate">
+                <div className="pt-2 border-t border-sky-200/60 dark:border-sky-400/15 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4] truncate">
                     {item.reference ?? ''}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
@@ -968,7 +1012,7 @@ export function ProfileModule() {
                       type="button"
                       onClick={() => void handleCopySaved(item)}
                       aria-label={`Copy ${item.title}`}
-                      className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#436468] dark:text-[#8FB4B8] hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 cursor-pointer"
+                      className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#496584] dark:text-[#98B4D4] hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
                     >
                       {copiedId === item.id ? (
                         <Check className="h-3.5 w-3.5 text-emerald-500" />
@@ -981,7 +1025,7 @@ export function ProfileModule() {
                       type="button"
                       onClick={() => void handleShareSaved(item)}
                       aria-label={`Share ${item.title}`}
-                      className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#436468] dark:text-[#8FB4B8] hover:bg-teal-500/10 dark:hover:bg-cyan-500/15 cursor-pointer"
+                      className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#496584] dark:text-[#98B4D4] hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
                     >
                       <Share2 className="h-3.5 w-3.5" />
                       <span>Share</span>

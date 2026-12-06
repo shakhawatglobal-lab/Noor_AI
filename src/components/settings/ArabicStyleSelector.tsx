@@ -53,7 +53,7 @@ export function ArabicStyleSelector({ compact = false }: ArabicStyleSelectorProp
       <div
         role="radiogroup"
         aria-label="Arabic display script style"
-        className="inline-flex items-center gap-1 p-1 rounded-xl bg-teal-500/10 dark:bg-[#081C23] border border-teal-500/20 dark:border-cyan-500/25"
+        className="inline-flex items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/45 dark:border-sky-400/20"
       >
         {options.map((opt) => {
           const selected = activeStyle === opt.id;
@@ -64,10 +64,10 @@ export function ArabicStyleSelector({ compact = false }: ArabicStyleSelectorProp
               role="radio"
               aria-checked={selected}
               onClick={() => void updatePreferences({ arabicStyle: opt.id })}
-              className={`min-h-[36px] px-3 rounded-lg text-xs font-medium cursor-pointer transition-all whitespace-nowrap flex items-center gap-1.5 ${
+              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold cursor-pointer transition-all whitespace-nowrap flex items-center gap-1.5 ${
                 selected
-                  ? 'bg-gradient-to-r from-emerald-600 to-cyan-600 text-white shadow-sm'
-                  : 'text-[#436468] dark:text-[#8FB4B8] hover:text-[#071A1E] dark:hover:text-cyan-100'
+                  ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                  : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF]'
               }`}
             >
               <Type className="h-3.5 w-3.5 shrink-0" />
@@ -81,7 +81,11 @@ export function ArabicStyleSelector({ compact = false }: ArabicStyleSelectorProp
 
   return (
     <div className="space-y-2.5">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Arabic display style">
+      <div
+        className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+        role="radiogroup"
+        aria-label="Arabic display style"
+      >
         {options.map((opt) => {
           const selected = activeStyle === opt.id;
           return (
@@ -93,34 +97,34 @@ export function ArabicStyleSelector({ compact = false }: ArabicStyleSelectorProp
               onClick={() => void updatePreferences({ arabicStyle: opt.id })}
               className={`text-left rounded-2xl border p-4 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                 selected
-                  ? 'border-cyan-500 bg-cyan-500/10 dark:border-cyan-400 dark:bg-cyan-500/12 shadow-[0_0_24px_-10px_rgba(34,211,238,0.45)]'
-                  : 'border-teal-500/20 dark:border-cyan-500/20 bg-white/80 dark:bg-[#06151B]/80 hover:border-cyan-400/50'
+                  ? 'border-sky-500 bg-sky-500/10 dark:border-sky-400 dark:bg-[#132952] shadow-[0_0_24px_-10px_rgba(14,165,233,0.45)]'
+                  : 'border-sky-300/45 dark:border-sky-400/20 bg-white/85 dark:bg-[#09152B]/85 hover:border-sky-400/60'
               }`}
             >
               <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-semibold text-[#071A1E] dark:text-[#E6F7F8]">
+                    <p className="text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                       {lang === 'bn' ? opt.titleBn : opt.title}
                     </p>
-                    <p className="text-[11px] font-medium text-teal-700 dark:text-cyan-300">
+                    <p className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
                       {opt.badge}
                     </p>
                   </div>
                   {selected && (
-                    <CheckCircle2 className="h-5 w-5 text-emerald-500 dark:text-cyan-300 shrink-0" />
+                    <CheckCircle2 className="h-5 w-5 text-emerald-500 dark:text-sky-300 shrink-0" />
                   )}
                 </div>
 
-                <p className="text-xs leading-relaxed text-[#436468] dark:text-[#8FB4B8]">
+                <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
                   {lang === 'bn' ? opt.descriptionBn : opt.description}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-teal-500/15 dark:border-cyan-500/20 bg-teal-50/60 dark:bg-[#040E13] px-3.5 py-2.5">
+              <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 bg-sky-50/60 dark:bg-[#071022] px-3.5 py-2.5">
                 <p
                   dir="rtl"
-                  className={`${opt.previewClass} text-xl sm:text-2xl text-right text-[#071A1E] dark:text-cyan-50`}
+                  className={`${opt.previewClass} text-xl sm:text-2xl text-right text-[#0C1E38] dark:text-[#F0F7FF]`}
                 >
                   {SAMPLE_AYAH}
                 </p>
