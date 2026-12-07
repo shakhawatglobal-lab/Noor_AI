@@ -298,6 +298,7 @@ interface NoorContextValue {
   openTool: (tool: ToolId) => void;
   quranSubView: QuranSubView;
   setQuranSubView: React.Dispatch<React.SetStateAction<QuranSubView>>;
+  openNobleQuran: () => void;
   openPrintedQuran: () => void;
   selectedSurahToOpen: number | null;
   openSurah: (surahNumber: number) => void;
@@ -2088,6 +2089,12 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     setActiveTab('tools');
   }, []);
 
+  const openNobleQuran = useCallback(() => {
+    setSelectedSurahToOpen(null);
+    setQuranSubView('digital');
+    setActiveTab('quran');
+  }, []);
+
   const openSurah = useCallback((surahNumber: number) => {
     setQuranSubView('digital');
     setSelectedSurahToOpen(surahNumber);
@@ -2129,6 +2136,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       openTool,
       quranSubView,
       setQuranSubView,
+      openNobleQuran,
       openPrintedQuran,
       selectedSurahToOpen,
       openSurah,
@@ -2217,6 +2225,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       activeTool,
       openTool,
       quranSubView,
+      openNobleQuran,
       openPrintedQuran,
       selectedSurahToOpen,
       openSurah,

@@ -290,6 +290,14 @@
   background: rgba(56, 189, 248, 0.25);
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Splash Screen Sanctuary Animations */
 @keyframes noorAuraPulse {
   0%, 100% {

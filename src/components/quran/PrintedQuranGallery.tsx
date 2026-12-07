@@ -311,48 +311,106 @@ export function PrintedQuranGallery() {
               key={edition.id}
               className="noor-card noor-card-interactive flex flex-col overflow-hidden"
             >
-              {/* Cover Visual */}
-              <div className="relative aspect-[3/4] bg-sky-50/75 dark:bg-[#09152B] border-b border-sky-100 dark:border-sky-400/15 flex items-center justify-center p-2 sm:p-3 overflow-hidden">
-                {coverSrc ? (
-                  <img
-                    src={coverSrc}
-                    alt={`${edition.titleEnglish} cover`}
-                    loading="lazy"
-                    className="h-full w-full object-contain rounded-xl shadow-md"
-                  />
-                ) : (
-                  <div className="h-full w-full rounded-xl border-2 border-dashed border-sky-300/70 dark:border-sky-400/25 bg-gradient-to-b from-amber-50 to-orange-50/70 dark:from-[#112445] dark:to-[#0C1933] p-3 sm:p-4 flex flex-col items-center justify-center text-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+              {/* Cover Visual (clickable to open PDF directly once downloaded) */}
+              {isCompleted ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveReaderEditionId(edition.id)}
+                  aria-label={
+                    lang === 'bn'
+                      ? `${displayTitle} পড়ুন`
+                      : `Open ${displayTitle} PDF`
+                  }
+                  className="group relative aspect-[3/4] w-full bg-sky-50/75 dark:bg-[#09152B] border-b border-sky-100 dark:border-sky-400/15 flex items-center justify-center p-2 sm:p-3 overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  {coverSrc ? (
+                    <img
+                      src={coverSrc}
+                      alt={`${edition.titleEnglish} cover`}
+                      loading="lazy"
+                      className="h-full w-full object-contain rounded-xl shadow-md transition-transform duration-200 group-hover:scale-[1.03] group-active:scale-[0.98]"
+                    />
+                  ) : (
+                    <div className="h-full w-full rounded-xl border-2 border-emerald-400/50 bg-gradient-to-b from-amber-50 to-orange-50/70 dark:from-[#112445] dark:to-[#0C1933] p-3 sm:p-4 flex flex-col items-center justify-center text-center gap-2 transition-transform duration-200 group-hover:scale-[1.02]">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                        {edition.scriptStyle}
+                      </span>
+                      <p
+                        dir="rtl"
+                        className="font-arabic-preview-nurani text-xl sm:text-2xl font-bold text-[#0C1E38] dark:text-white leading-relaxed"
+                      >
+                        {edition.titleArabic}
+                      </p>
+                      <p className="text-[11px] font-semibold text-[#2C4766] dark:text-[#B9CEE6] line-clamp-2">
+                        {edition.publisher}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Top Corner Status Badges */}
+                  <div className="absolute top-1.5 left-1.5 right-1.5 sm:top-2 sm:left-2 sm:right-2 flex flex-wrap items-center justify-between gap-1 pointer-events-none">
+                    <span className="max-w-full rounded-md bg-[#0C1E38]/75 backdrop-blur-sm px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10px] font-semibold text-white truncate">
                       {edition.scriptStyle}
                     </span>
-                    <p
-                      dir="rtl"
-                      className="font-arabic-preview-nurani text-xl sm:text-2xl font-bold text-[#0C1E38] dark:text-white leading-relaxed"
-                    >
-                      {edition.titleArabic}
-                    </p>
-                    <p className="text-[11px] font-semibold text-[#2C4766] dark:text-[#B9CEE6] line-clamp-2">
-                      {edition.publisher}
-                    </p>
-                    <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
-                      Source Required / Coming Soon
-                    </span>
-                  </div>
-                )}
-
-                {/* Top Corner Status Badge */}
-                <div className="absolute top-1.5 left-1.5 right-1.5 sm:top-2 sm:left-2 sm:right-2 flex flex-wrap items-center justify-between gap-1 pointer-events-none">
-                  <span className="max-w-full rounded-md bg-[#0C1E38]/75 backdrop-blur-sm px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10px] font-semibold text-white truncate">
-                    {edition.scriptStyle}
-                  </span>
-                  {isCompleted && (
                     <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10px] font-bold text-white shadow-sm shrink-0">
                       <CheckCircle2 className="h-3 w-3 shrink-0" />
                       <span>Offline Ready</span>
                     </span>
+                  </div>
+
+                  {/* Subtle bottom tap-to-open badge on cover */}
+                  <div className="absolute bottom-2 inset-x-2 flex justify-center pointer-events-none">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#091832]/82 group-hover:bg-emerald-600/95 backdrop-blur-sm px-2.5 py-1 text-[10px] font-semibold text-white shadow-md transition-colors">
+                      <BookOpen className="h-3 w-3 shrink-0" />
+                      <span>
+                        {rec.lastPage > 1
+                          ? lang === 'bn'
+                            ? `খুলুন (পৃ. ${rec.lastPage})`
+                            : `Tap cover · p.${rec.lastPage}`
+                          : lang === 'bn'
+                            ? 'পড়তে ছবিতে ক্লিক করুন'
+                            : 'Tap cover to read'}
+                      </span>
+                    </span>
+                  </div>
+                </button>
+              ) : (
+                <div className="relative aspect-[3/4] bg-sky-50/75 dark:bg-[#09152B] border-b border-sky-100 dark:border-sky-400/15 flex items-center justify-center p-2 sm:p-3 overflow-hidden">
+                  {coverSrc ? (
+                    <img
+                      src={coverSrc}
+                      alt={`${edition.titleEnglish} cover`}
+                      loading="lazy"
+                      className="h-full w-full object-contain rounded-xl shadow-md"
+                    />
+                  ) : (
+                    <div className="h-full w-full rounded-xl border-2 border-dashed border-sky-300/70 dark:border-sky-400/25 bg-gradient-to-b from-amber-50 to-orange-50/70 dark:from-[#112445] dark:to-[#0C1933] p-3 sm:p-4 flex flex-col items-center justify-center text-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                        {edition.scriptStyle}
+                      </span>
+                      <p
+                        dir="rtl"
+                        className="font-arabic-preview-nurani text-xl sm:text-2xl font-bold text-[#0C1E38] dark:text-white leading-relaxed"
+                      >
+                        {edition.titleArabic}
+                      </p>
+                      <p className="text-[11px] font-semibold text-[#2C4766] dark:text-[#B9CEE6] line-clamp-2">
+                        {edition.publisher}
+                      </p>
+                      <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                        Source Required / Coming Soon
+                      </span>
+                    </div>
                   )}
+
+                  {/* Top Corner Status Badge */}
+                  <div className="absolute top-1.5 left-1.5 right-1.5 sm:top-2 sm:left-2 sm:right-2 flex flex-wrap items-center justify-between gap-1 pointer-events-none">
+                    <span className="max-w-full rounded-md bg-[#0C1E38]/75 backdrop-blur-sm px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10px] font-semibold text-white truncate">
+                      {edition.scriptStyle}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Card Body */}
               <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-2.5 sm:gap-3">
@@ -422,32 +480,22 @@ export function PrintedQuranGallery() {
                   {/* Card Actions */}
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     {isCompleted ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setActiveReaderEditionId(edition.id)}
-                          className="flex-1 min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-[11px] sm:text-xs font-semibold leading-tight text-center inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-                        >
-                          <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                          <span>
-                            {rec.lastPage > 1
-                              ? `Read (p.${rec.lastPage})`
-                              : lang === 'bn'
-                                ? 'পড়ুন'
-                                : 'Open / Read'}
-                          </span>
-                        </button>
+                      <div className="w-full flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+                          {lang === 'bn' ? 'পড়তে ছবিতে ট্যাপ করুন' : 'Tap cover to open'}
+                        </span>
                         <button
                           type="button"
                           disabled={deletingId === edition.id}
                           onClick={() => void handleDelete(edition.id)}
                           aria-label={`Delete offline PDF for ${edition.titleEnglish}`}
                           title="Delete offline PDF from device"
-                          className="min-h-[40px] min-w-[40px] rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-300 flex items-center justify-center hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                          className="min-h-[38px] min-w-[38px] px-2.5 rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-300 inline-flex items-center justify-center gap-1 text-[11px] font-semibold hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer shrink-0"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Delete</span>
                         </button>
-                      </>
+                      </div>
                     ) : edition.availability === 'downloadable' ? (
                       isDownloading ? (
                         <>

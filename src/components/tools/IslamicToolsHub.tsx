@@ -102,11 +102,11 @@ export function IslamicToolsHub() {
 
   if (activeTool !== 'overview') {
     return (
-      <div className="space-y-6">
+      <div className="space-y-3.5 sm:space-y-5">
         <button
           type="button"
           onClick={() => openTool('overview')}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white/95 dark:bg-[#0D1E3A] px-3.5 py-2 text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-500 dark:hover:border-sky-400 shadow-sm cursor-pointer transition-colors"
+          className="inline-flex min-h-[40px] sm:min-h-[44px] items-center gap-2 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white/95 dark:bg-[#0D1E3A] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-500 dark:hover:border-sky-400 shadow-sm cursor-pointer transition-colors"
         >
           <ArrowLeft className="h-4 w-4 rtl:rotate-180 text-sky-600 dark:text-sky-300" />
           <span>All Islamic Tools</span>

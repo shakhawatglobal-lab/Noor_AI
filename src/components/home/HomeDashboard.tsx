@@ -350,9 +350,10 @@ export function HomeDashboard() {
     refreshPrayerTimes,
     readingProgress,
     openSurah,
+    openNobleQuran,
+    openPrintedQuran,
     openTool,
     setActiveTab,
-    setQuranSubView,
     askAiWithPrompt,
     prayerLogs,
     togglePrayerLogged,
@@ -588,17 +589,14 @@ export function HomeDashboard() {
       label: t.nav.quran,
       gradient: 'from-emerald-400 to-green-600',
       icon: QuranIconSvg,
-      onClick: () => openSurah(readingProgress.surahNumber),
+      onClick: () => openNobleQuran(),
     },
     {
       id: 'printed-pdf',
       label: 'Mushaf PDF',
       gradient: 'from-teal-400 to-cyan-600',
       icon: MushafPdfIconSvg,
-      onClick: () => {
-        setQuranSubView('printed');
-        setActiveTab('quran');
-      },
+      onClick: () => openPrintedQuran(),
     },
     {
       id: 'tasbih',

@@ -16,9 +16,10 @@ import { TASBIH_PRESET_MAP } from '../../data/tasbihPresets';
 import { getTranslations } from '../../i18n/translations';
 import { offlineDb } from '../../services/offlineDb';
 import type { TasbihItem, TasbihSessionRecord } from '../../types/noor';
-import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
+import { SurfaceCard } from '../ui/CommonUI';
 
 const TASBIH_PREFS_KEY = 'noor_tasbih_feedback_prefs_v1';
+const TARGET_PRESETS = [33, 99, 100, 1000] as const;
 
 interface FeedbackSettings {
   soundEnabled: boolean;
@@ -91,9 +92,12 @@ export function TasbihTool() {
     return Math.min(1, activeItem.count / activeItem.target);
   }, [activeItem]);
 
-  const ringRadius = 118;
+  const ringRadius = 122;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const strokeDashoffset = ringCircumference * (1 - progressRatio);
+  const tipAngleRad = (progressRatio * 360 * Math.PI) / 180;
+  const tipX = 140 + ringRadius * Math.cos(tipAngleRad);
+  const tipY = 140 + ringRadius * Math.sin(tipAngleRad);
 
   const playClickTone = (isTargetHit: boolean) => {
     if (!feedbackPrefs.soundEnabled || typeof window === 'undefined') return;
@@ -138,7 +142,7 @@ export function TasbihTool() {
     const hitTarget = nextCount === activeItem.target;
 
     setPulseActive(true);
-    window.setTimeout(() => setPulseActive(false), 180);
+    window.setTimeout(() => setPulseActive(false), 160);
 
     if (hitTarget) {
       setCycleJustCompleted(true);
@@ -281,80 +285,108 @@ export function TasbihTool() {
   };
 
   return (
-    <div className="space-y-6">
-      <FeatureHeroBanner
-        accent="violet"
-        arabicTitle="التسبيح والذكر"
-        title={t.tasbih.title}
-        subtitle={t.tasbih.subtitle}
-        icon={<RotateCw className="h-6 w-6 text-white" />}
-        action={
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
-              }
-              aria-label={feedbackPrefs.soundEnabled ? t.tasbih.soundOn : t.tasbih.soundOff}
-              className={`min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl border backdrop-blur-md transition-colors cursor-pointer ${
-                feedbackPrefs.soundEnabled
-                  ? 'bg-white/25 border-white/40 text-white'
-                  : 'bg-black/15 border-white/20 text-white/60'
-              }`}
-            >
-              {feedbackPrefs.soundEnabled ? (
-                <Volume2 className="h-4 w-4" />
-              ) : (
-                <VolumeX className="h-4 w-4" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setFeedbackPrefs((p) => ({
-                  ...p,
-                  vibrationEnabled: !p.vibrationEnabled,
-                }))
-              }
-              aria-label="Toggle Haptics"
-              className={`min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl border backdrop-blur-md transition-colors cursor-pointer ${
-                feedbackPrefs.vibrationEnabled
-                  ? 'bg-white/25 border-white/40 text-white'
-                  : 'bg-black/15 border-white/20 text-white/60'
-              }`}
-            >
-              <Vibrate className="h-4 w-4" />
-            </button>
+    <div className="space-y-4 sm:space-y-5">
+      {/* Compact Sanctuary Header Bar */}
+      <div className="flex items-center justify-between gap-3 rounded-[22px] bg-gradient-to-r from-[#0F264A] via-[#2B2A7A] to-[#0D6E76] px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-[0_16px_36px_-18px_rgba(67,56,202,0.58)] border border-white/15">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-gradient-to-br from-emerald-400/30 via-cyan-400/25 to-violet-400/30 border border-white/25 shadow-inner flex items-center justify-center shrink-0">
+            <RotateCw className="h-5 w-5 text-amber-300" />
           </div>
-        }
-      />
+          <div className="min-w-0">
+            <p dir="rtl" className="font-arabic text-sm sm:text-base leading-tight text-amber-200/95">
+              التسبيح والذكر
+            </p>
+            <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-white truncate">
+              {t.tasbih.title}
+            </h2>
+          </div>
+        </div>
 
-      {/* Dhikr Selector Strip */}
-      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() =>
+              setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
+            }
+            aria-label={feedbackPrefs.soundEnabled ? t.tasbih.soundOn : t.tasbih.soundOff}
+            title={feedbackPrefs.soundEnabled ? t.tasbih.soundOn : t.tasbih.soundOff}
+            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-b-[3px] transition-all cursor-pointer active:translate-y-[1px] ${
+              feedbackPrefs.soundEnabled
+                ? 'bg-white/20 border-white/35 border-b-white/45 text-white shadow-sm'
+                : 'bg-black/20 border-white/15 border-b-black/40 text-white/55'
+            }`}
+          >
+            {feedbackPrefs.soundEnabled ? (
+              <Volume2 className="h-4 w-4" />
+            ) : (
+              <VolumeX className="h-4 w-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setFeedbackPrefs((p) => ({
+                ...p,
+                vibrationEnabled: !p.vibrationEnabled,
+              }))
+            }
+            aria-label="Toggle Haptics"
+            title="Toggle Haptics"
+            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-b-[3px] transition-all cursor-pointer active:translate-y-[1px] ${
+              feedbackPrefs.vibrationEnabled
+                ? 'bg-white/20 border-white/35 border-b-white/45 text-white shadow-sm'
+                : 'bg-black/20 border-white/15 border-b-black/40 text-white/55'
+            }`}
+          >
+            <Vibrate className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Horizontal Touch-Friendly Dhikr Selection Rail */}
+      <div
+        role="tablist"
+        aria-label="Dhikr presets"
+        className="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1 lg:flex-wrap lg:overflow-visible"
+      >
         {tasbihItems.map((item) => {
           const isSelected = item.id === activeItem?.id;
           const isCustom = item.isPreset === false && !TASBIH_PRESET_MAP.has(item.id);
           return (
-            <div key={item.id} className="inline-flex items-center">
+            <div key={item.id} className="inline-flex items-stretch shrink-0">
               <button
                 type="button"
+                role="tab"
+                aria-selected={isSelected}
                 onClick={() => setSelectedId(item.id)}
-                className={`min-h-[40px] px-4 py-2 text-xs sm:text-sm font-medium transition-all cursor-pointer ${
-                  isCustom ? 'rounded-l-xl' : 'rounded-xl'
+                className={`min-h-[48px] px-3.5 py-1.5 flex flex-col items-start justify-center text-left transition-all cursor-pointer select-none border border-b-[3px] active:translate-y-[1px] ${
+                  isCustom ? 'rounded-l-2xl' : 'rounded-2xl'
                 } ${
                   isSelected
-                    ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-semibold shadow-md shadow-violet-500/25'
-                    : 'border border-sky-200/80 dark:border-sky-400/20 bg-white/95 dark:bg-[#0D1E3A] text-[#0C1E38] dark:text-[#F0F7FF] hover:border-violet-400'
+                    ? 'bg-gradient-to-br from-[#0F2B52] via-[#2B2B7B] to-[#0E7478] border-sky-300/60 border-b-[#071328] text-white shadow-[0_10px_20px_-10px_rgba(37,99,235,0.65)]'
+                    : 'bg-white/95 dark:bg-[#0D1E3A] border-sky-200/85 dark:border-sky-400/20 border-b-sky-300/80 dark:border-b-[#040B1A] text-[#0C1E38] dark:text-[#F0F7FF] hover:border-teal-400'
                 }`}
               >
-                {item.label}
+                <span
+                  dir="rtl"
+                  className={`font-arabic text-sm leading-snug max-w-[148px] truncate ${
+                    isSelected ? 'text-amber-200' : 'text-teal-700 dark:text-cyan-300'
+                  }`}
+                >
+                  {item.arabic}
+                </span>
+                <span className="text-[11px] font-semibold leading-tight whitespace-nowrap max-w-[155px] truncate">
+                  {item.label}
+                </span>
               </button>
+
               {isCustom && (
                 <button
                   type="button"
                   onClick={() => handleDeleteCustom(item.id)}
                   aria-label="Remove custom Dhikr"
-                  className="min-h-[40px] px-2.5 rounded-r-xl border border-l-0 border-sky-200/80 dark:border-sky-400/20 bg-rose-500/10 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                  className="min-h-[48px] min-w-[40px] px-2.5 flex items-center justify-center rounded-r-2xl border border-l-0 border-b-[3px] border-sky-200/85 dark:border-sky-400/20 border-b-sky-300/80 dark:border-b-[#040B1A] bg-rose-500/10 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -366,37 +398,40 @@ export function TasbihTool() {
         <button
           type="button"
           onClick={() => setShowCustomForm((v) => !v)}
-          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-dashed border-violet-400/60 bg-violet-500/10 px-3.5 py-2 text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-500/20 cursor-pointer"
+          className="min-h-[48px] shrink-0 inline-flex items-center gap-1.5 rounded-2xl border border-dashed border-violet-400/70 bg-violet-500/10 px-3.5 py-2 text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-500/20 cursor-pointer whitespace-nowrap"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           <span>{t.tasbih.newCustom}</span>
         </button>
       </div>
 
       {showCustomForm && (
-        <SurfaceCard accent="violet" className="p-5">
-          <form onSubmit={handleAddCustomDhikr} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <SurfaceCard accent="violet" className="p-4 sm:p-5">
+          <form
+            onSubmit={handleAddCustomDhikr}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+          >
             <input
               type="text"
               required
               value={customLabel}
               onChange={(e) => setCustomLabel(e.target.value)}
               placeholder="Dhikr title (e.g. Ya Hayyu Ya Qayyum)"
-              className="min-h-[42px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3.5 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+              className="min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3.5 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
             />
             <input
               type="text"
               value={customArabic}
               onChange={(e) => setCustomArabic(e.target.value)}
               placeholder="Arabic text (optional)"
-              className="min-h-[42px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3.5 text-sm font-arabic text-right text-[#0C1E38] dark:text-[#F0F7FF]"
+              className="min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3.5 text-sm font-arabic text-right text-[#0C1E38] dark:text-[#F0F7FF]"
             />
             <input
               type="text"
               value={customBengali}
               onChange={(e) => setCustomBengali(e.target.value)}
               placeholder="Meaning / Bengali (optional)"
-              className="min-h-[42px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3.5 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+              className="min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3.5 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
             />
             <div className="flex gap-2">
               <input
@@ -405,11 +440,12 @@ export function TasbihTool() {
                 max={10000}
                 value={customTarget}
                 onChange={(e) => setCustomTarget(Number(e.target.value))}
-                className="w-24 min-h-[42px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3 text-sm font-mono-num text-[#0C1E38] dark:text-[#F0F7FF]"
+                aria-label="Custom target count"
+                className="w-24 min-h-[44px] rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-3 text-sm font-mono-num text-[#0C1E38] dark:text-[#F0F7FF]"
               />
               <button
                 type="submit"
-                className="noor-btn-3d flex-1 min-h-[42px] rounded-xl px-4 text-sm font-semibold text-white cursor-pointer"
+                className="noor-btn-3d flex-1 min-h-[44px] rounded-xl px-4 text-sm font-semibold text-white cursor-pointer"
               >
                 Add
               </button>
@@ -418,144 +454,226 @@ export function TasbihTool() {
         </SurfaceCard>
       )}
 
-      {/* MAIN ORBITAL COUNTER STAGE */}
+      {/* MAIN 3D DIGITAL TASBIH DEVICE STAGE */}
       {activeItem && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <SurfaceCard accent="violet" className="lg:col-span-8 p-4 sm:p-8 flex flex-col items-center relative overflow-hidden">
-            <div className="pointer-events-none absolute inset-0 islamic-lattice opacity-35" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Sculpted Physical 3D Digital Tasbih Chassis */}
+          <div className="lg:col-span-7 flex justify-center">
+            <div
+              className="relative w-full max-w-[430px] rounded-[40px] border border-sky-200/95 dark:border-sky-400/25 border-b-[6px] border-b-[#B9D1EA] dark:border-b-[#030916] bg-gradient-to-b from-[#FFFFFF] via-[#F1F7FE] to-[#DCEAF9] dark:from-[#162C55] dark:via-[#0E1E3F] dark:to-[#081228] px-4 pt-4 pb-5 sm:px-7 sm:pt-5 sm:pb-6 shadow-[inset_0_2px_0_rgba(255,255,255,0.95),0_26px_54px_-22px_rgba(15,23,42,0.4)] dark:shadow-[inset_0_1.5px_0_rgba(186,230,253,0.18),0_28px_60px_-20px_rgba(0,0,0,0.9)] overflow-hidden"
+            >
+              {/* Subtle metallic top accent bar */}
+              <div className="mx-auto mb-3 h-1 w-14 rounded-full bg-gradient-to-r from-emerald-400 via-amber-300 to-cyan-400 opacity-85" />
 
-            {/* Active Dhikr Text */}
-            <div className="relative z-10 text-center max-w-lg space-y-1.5">
-              <p className="font-arabic text-3xl sm:text-4xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                {activeItem.arabic}
-              </p>
-              <p className="text-sm font-semibold text-violet-700 dark:text-violet-300">
-                {activeItem.label}
-              </p>
-              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                {lang === 'bn' && activeItem.bengali ? activeItem.bengali : activeItem.meaning}
-              </p>
-            </div>
-
-            {/* Huge 3D Concentric Glowing Touch Button */}
-            <div className="relative z-10 my-7 flex items-center justify-center">
-              <div
-                className={`pointer-events-none absolute -inset-4 rounded-full transition-all duration-200 ${
-                  cycleJustCompleted
-                    ? 'bg-emerald-400/25 scale-105 shadow-[0_0_65px_rgba(16,185,129,0.55)]'
-                    : pulseActive
-                      ? 'bg-violet-400/25 scale-[1.03] shadow-[0_0_50px_rgba(139,92,246,0.45)]'
-                      : 'bg-sky-500/5'
-                }`}
-              />
-
-              <button
-                type="button"
-                onClick={handleTap}
-                aria-label={`${t.tasbih.tapToCount}: ${activeItem.count}`}
-                className={`relative w-full max-w-[248px] sm:max-w-[288px] aspect-square rounded-full flex items-center justify-center select-none cursor-pointer transition-transform duration-150 ${
-                  pulseActive ? 'scale-[0.96]' : 'hover:scale-[1.015] active:scale-[0.96]'
-                }`}
-              >
-                <svg viewBox="0 0 280 280" className="absolute inset-0 w-full h-full -rotate-90">
-                  <defs>
-                    <linearGradient id="tasbihRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#8B5CF6" />
-                      <stop offset="50%" stopColor="#38BDF8" />
-                      <stop offset="100%" stopColor="#10B981" />
-                    </linearGradient>
-                  </defs>
-                  <circle
-                    cx="140"
-                    cy="140"
-                    r={ringRadius}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="12"
-                    className="text-sky-900/10 dark:text-sky-400/15"
-                  />
-                  <circle
-                    cx="140"
-                    cy="140"
-                    r={ringRadius}
-                    fill="none"
-                    stroke="url(#tasbihRingGrad)"
-                    strokeWidth="12"
-                    strokeLinecap="round"
-                    strokeDasharray={ringCircumference}
-                    strokeDashoffset={strokeDashoffset}
-                    className="transition-[stroke-dashoffset] duration-200 ease-out"
-                  />
-                </svg>
-
-                {/* Inner Tactile Sphere */}
-                <div className="w-[78%] h-[78%] rounded-full bg-gradient-to-br from-[#FFFFFF] via-[#F2F7FF] to-[#DFECFF] dark:from-[#12274F] dark:via-[#0A1834] dark:to-[#060F24] border border-violet-400/40 dark:border-sky-400/35 shadow-[0_18px_40px_-14px_rgba(99,102,241,0.45),inset_0_2px_6px_rgba(255,255,255,0.65)] dark:shadow-[0_22px_45px_-12px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(186,230,253,0.22)] flex flex-col items-center justify-center px-3">
-                  <span className="font-mono-num text-5xl sm:text-7xl font-bold tracking-tight text-[#0C1E38] dark:text-[#F0F7FF]">
-                    {activeItem.count}
+              {/* Recessed Digital Display Window (Active Dhikr + Translation) */}
+              <div className="relative rounded-[24px] border border-sky-200/80 dark:border-sky-400/20 bg-gradient-to-b from-[#F8FBFF] to-[#EAF3FD] dark:from-[#071226] dark:to-[#0B1A34] px-4 py-3 text-center shadow-[inset_0_2px_6px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_3px_10px_rgba(0,0,0,0.6)]">
+                <p
+                  dir="rtl"
+                  className="font-arabic text-2xl sm:text-[32px] font-bold leading-[1.75] text-[#0C1E38] dark:text-[#F0F7FF]"
+                >
+                  {activeItem.arabic}
+                </p>
+                <div className="mt-0.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs">
+                  <span className="font-bold text-teal-700 dark:text-cyan-300">
+                    {activeItem.label}
                   </span>
-                  <span className="font-mono-num mt-1.5 text-sm font-semibold text-violet-700 dark:text-sky-300">
-                    / {activeItem.target}
+                  <span aria-hidden="true" className="text-amber-500 font-bold">
+                    ·
                   </span>
-                  <span className="mt-2 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-[#496584] dark:text-[#98B4D4]">
-                    {cycleJustCompleted ? t.tasbih.cycleComplete : t.tasbih.tapToCount}
+                  <span className="text-[#496584] dark:text-[#98B4D4]">
+                    {lang === 'bn' && activeItem.bengali ? activeItem.bengali : activeItem.meaning}
                   </span>
                 </div>
-              </button>
-            </div>
-
-            {cycleJustCompleted && (
-              <div className="relative z-10 mb-4 inline-flex items-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>{t.tasbih.cycleComplete}</span>
               </div>
-            )}
 
-            {/* Tactile Action Controls */}
-            <div className="relative z-10 w-full max-w-md grid grid-cols-3 gap-2 sm:gap-2.5">
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={activeItem.count <= 0}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/75 dark:bg-[#09152B] px-2 sm:px-3 py-2 text-xs sm:text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-violet-400 disabled:opacity-40 cursor-pointer min-w-0"
-              >
-                <Undo2 className="h-4 w-4 shrink-0" />
-                <span className="truncate">{t.tasbih.undo}</span>
-              </button>
+              {/* Central Large 3D Circular Counting Dial */}
+              <div className="relative my-4 sm:my-5 flex items-center justify-center">
+                {/* Ambient Resonance Aura on Tap / Cycle Completion */}
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute h-[252px] w-[252px] sm:h-[296px] sm:w-[296px] rounded-full transition-all duration-200 ${
+                    cycleJustCompleted
+                      ? 'bg-emerald-400/25 scale-105 shadow-[0_0_64px_rgba(16,185,129,0.52)]'
+                      : pulseActive
+                        ? 'bg-cyan-400/22 scale-[1.03] shadow-[0_0_50px_rgba(56,189,248,0.42)]'
+                        : 'bg-sky-500/5'
+                  }`}
+                />
 
-              <button
-                type="button"
-                onClick={handleReset}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/75 dark:bg-[#09152B] px-2 sm:px-3 py-2 text-xs sm:text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-rose-400/60 cursor-pointer min-w-0"
-              >
-                <RotateCcw className="h-4 w-4 shrink-0" />
-                <span className="truncate">{t.tasbih.reset}</span>
-              </button>
+                {/* Outer Recessed Ring Bezel */}
+                <div className="relative h-[236px] w-[236px] sm:h-[276px] sm:w-[276px] rounded-full p-2 bg-gradient-to-b from-[#D2E3F7] via-[#E8F1FC] to-[#FFFFFF] dark:from-[#050D1E] dark:via-[#0B1933] dark:to-[#18315F] border border-sky-300/70 dark:border-sky-400/25 shadow-[inset_0_4px_12px_rgba(15,23,42,0.16),0_12px_28px_-14px_rgba(2,132,199,0.35)] dark:shadow-[inset_0_6px_16px_rgba(0,0,0,0.8),0_18px_36px_-14px_rgba(0,0,0,0.85)] flex items-center justify-center">
+                  <svg
+                    viewBox="0 0 280 280"
+                    className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <linearGradient id="tasbih3dRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#10B981" />
+                        <stop offset="38%" stopColor="#06B6D4" />
+                        <stop offset="72%" stopColor="#6366F1" />
+                        <stop offset="100%" stopColor="#F59E0B" />
+                      </linearGradient>
+                    </defs>
 
-              <button
-                type="button"
-                onClick={handleLogAndNewSession}
-                className="noor-btn-3d min-h-[44px] inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl px-2 sm:px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer min-w-0"
-              >
-                <Save className="h-4 w-4 shrink-0" />
-                <span className="truncate">{saveConfirm ? '✓' : t.tasbih.saveSession}</span>
-              </button>
+                    {/* Subtle 33-bead notch track */}
+                    <circle
+                      cx="140"
+                      cy="140"
+                      r={ringRadius}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="12"
+                      className="text-sky-900/10 dark:text-sky-300/12"
+                    />
+                    <circle
+                      cx="140"
+                      cy="140"
+                      r={ringRadius}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeDasharray="2 21.2"
+                      className="text-sky-700/20 dark:text-sky-300/20"
+                    />
+
+                    {/* Animated Progress Arc */}
+                    <circle
+                      cx="140"
+                      cy="140"
+                      r={ringRadius}
+                      fill="none"
+                      stroke="url(#tasbih3dRingGrad)"
+                      strokeWidth="12"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={strokeDashoffset}
+                      className="transition-[stroke-dashoffset] duration-200 ease-out"
+                    />
+
+                    {progressRatio > 0.01 && (
+                      <circle
+                        cx={tipX}
+                        cy={tipY}
+                        r="5.5"
+                        fill="#FDE68A"
+                        stroke="#FFFFFF"
+                        strokeWidth="1.5"
+                      />
+                    )}
+                  </svg>
+
+                  {/* Physical Raised 3D Counting Dome Button */}
+                  <button
+                    type="button"
+                    onClick={handleTap}
+                    aria-label={`${t.tasbih.tapToCount}: ${activeItem.count}`}
+                    className={`relative z-10 w-[81%] h-[81%] rounded-full flex flex-col items-center justify-center px-3 select-none cursor-pointer transition-all duration-150 border border-sky-200/90 dark:border-sky-300/30 border-b-[6px] border-b-[#B5CCE7] dark:border-b-[#030A18] bg-[radial-gradient(circle_at_35%_26%,#FFFFFF_0%,#F1F7FF_56%,#D6E6FA_100%)] dark:bg-[radial-gradient(circle_at_35%_24%,#274A88_0%,#122852_58%,#08142C_100%)] shadow-[inset_0_3px_6px_rgba(255,255,255,0.95),0_18px_32px_-12px_rgba(37,99,235,0.4)] dark:shadow-[inset_0_2px_4px_rgba(186,230,253,0.28),0_20px_38px_-12px_rgba(0,0,0,0.88)] active:translate-y-[3px] active:scale-[0.965] active:border-b-[2px] ${
+                      pulseActive ? 'translate-y-[3px] scale-[0.965] border-b-[2px]' : 'hover:scale-[1.012]'
+                    }`}
+                  >
+                    {/* Gloss top arc inside dome */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-2.5 inset-x-8 h-6 rounded-full bg-white/55 dark:bg-sky-200/10 blur-[1px]"
+                    />
+
+                    <span className="font-mono-num text-[58px] sm:text-[68px] font-extrabold leading-none tracking-tight text-[#0C1E38] dark:text-[#F0F7FF] drop-shadow-[0_2px_4px_rgba(15,23,42,0.08)]">
+                      {activeItem.count}
+                    </span>
+
+                    <span className="font-mono-num mt-1.5 text-sm sm:text-base font-bold text-teal-700 dark:text-amber-300">
+                      / {activeItem.target}
+                    </span>
+
+                    <span
+                      className={`mt-2 inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider ${
+                        cycleJustCompleted
+                          ? 'text-emerald-600 dark:text-emerald-300'
+                          : 'text-[#496584] dark:text-[#98B4D4]'
+                      }`}
+                    >
+                      {cycleJustCompleted && <CheckCircle2 className="h-3.5 w-3.5" />}
+                      <span>{cycleJustCompleted ? t.tasbih.cycleComplete : t.tasbih.tapToCount}</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Compact Target Switcher Bar Directly Under Counter Dial */}
+              <div className="mb-3.5 flex items-center justify-between gap-2 rounded-2xl border border-sky-200/75 dark:border-sky-400/20 bg-white/75 dark:bg-[#09162D]/85 p-1.5">
+                <span className="pl-2 text-[11px] font-semibold text-[#496584] dark:text-[#98B4D4] whitespace-nowrap">
+                  {t.tasbih.targetLabel}
+                </span>
+                <div className="grid grid-cols-4 gap-1 flex-1 max-w-[260px]">
+                  {TARGET_PRESETS.map((targetVal) => {
+                    const isActiveTarget = activeItem.target === targetVal;
+                    return (
+                      <button
+                        key={targetVal}
+                        type="button"
+                        onClick={() => handleTargetChange(targetVal)}
+                        className={`min-h-[34px] rounded-xl font-mono-num text-xs font-bold transition-all cursor-pointer ${
+                          isActiveTarget
+                            ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-600 text-white shadow-sm'
+                            : 'text-[#0C1E38] dark:text-sky-100 hover:bg-sky-100/70 dark:hover:bg-sky-500/15'
+                        }`}
+                      >
+                        {targetVal}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Integrated Hardware-Style Action Controls */}
+              <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={activeItem.count <= 0}
+                  className="min-h-[46px] inline-flex items-center justify-center gap-1.5 rounded-2xl border border-sky-200/90 dark:border-sky-400/20 border-b-[3.5px] border-b-sky-300/90 dark:border-b-[#040B1A] bg-gradient-to-b from-white to-sky-50 dark:from-[#12264B] dark:to-[#0B1933] px-2.5 py-2 text-xs sm:text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400 disabled:opacity-40 cursor-pointer active:translate-y-[1.5px] active:border-b-[1.5px] transition-all min-w-0"
+                >
+                  <Undo2 className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-300" />
+                  <span className="truncate">{t.tasbih.undo}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="min-h-[46px] inline-flex items-center justify-center gap-1.5 rounded-2xl border border-sky-200/90 dark:border-sky-400/20 border-b-[3.5px] border-b-sky-300/90 dark:border-b-[#040B1A] bg-gradient-to-b from-white to-sky-50 dark:from-[#12264B] dark:to-[#0B1933] px-2.5 py-2 text-xs sm:text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-rose-400/60 cursor-pointer active:translate-y-[1.5px] active:border-b-[1.5px] transition-all min-w-0"
+                >
+                  <RotateCcw className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+                  <span className="truncate">{t.tasbih.reset}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleLogAndNewSession}
+                  className="min-h-[46px] inline-flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-400/70 border-b-[3.5px] border-b-teal-800 bg-gradient-to-b from-emerald-500 via-teal-600 to-cyan-700 px-2.5 py-2 text-xs sm:text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_20px_-10px_rgba(13,148,136,0.7)] hover:brightness-105 cursor-pointer active:translate-y-[1.5px] active:border-b-[1.5px] transition-all min-w-0"
+                >
+                  <Save className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{saveConfirm ? 'Saved ✓' : t.tasbih.saveSession}</span>
+                </button>
+              </div>
             </div>
-          </SurfaceCard>
+          </div>
 
-          {/* Target, Lifetime Stats & Session History */}
-          <div className="lg:col-span-4 space-y-4">
-            <SurfaceCard accent="violet" className="p-5 space-y-4">
+          {/* Secondary Compact Statistics & Recent Offline History */}
+          <div className="lg:col-span-5 space-y-4">
+            <SurfaceCard accent="emerald" className="p-4 sm:p-5 space-y-3.5">
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-sky-200/75 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#09152B] p-3.5">
-                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-400/20 bg-gradient-to-br from-emerald-50/80 to-teal-50/50 dark:from-emerald-950/30 dark:to-[#09152B] p-3.5">
+                  <p className="text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
                     {t.tasbih.lifetimeLabel}
                   </p>
                   <p className="font-mono-num text-2xl font-bold text-[#0C1E38] dark:text-[#F0F7FF] mt-1">
                     {activeItem.totalLifetime.toLocaleString()}
                   </p>
                 </div>
-                <div className="rounded-xl border border-violet-200/80 dark:border-violet-400/20 bg-violet-50/70 dark:bg-violet-950/25 p-3.5">
-                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+
+                <div className="rounded-2xl border border-violet-200/80 dark:border-violet-400/20 bg-gradient-to-br from-violet-50/80 to-indigo-50/50 dark:from-violet-950/30 dark:to-[#09152B] p-3.5">
+                  <p className="text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
                     {t.tasbih.sessionsLabel}
                   </p>
                   <p className="font-mono-num text-2xl font-bold text-violet-700 dark:text-violet-300 mt-1">
@@ -564,39 +682,24 @@ export function TasbihTool() {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
-                  {t.tasbih.targetLabel}
+              {activePresetMeta?.recommendedCountNote && (
+                <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4] pt-2 border-t border-sky-200/70 dark:border-sky-400/15">
+                  {activePresetMeta.recommendedCountNote}
+                  {activePresetMeta.reference ? ` · ${activePresetMeta.reference}` : ''}
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  {[33, 99, 100, 1000].map((targetVal) => (
-                    <button
-                      key={targetVal}
-                      type="button"
-                      onClick={() => handleTargetChange(targetVal)}
-                      className={`min-h-[38px] px-3.5 rounded-xl font-mono-num text-xs font-semibold transition-all cursor-pointer ${
-                        activeItem.target === targetVal
-                          ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-sm'
-                          : 'border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/60 dark:bg-[#09152B] text-[#0C1E38] dark:text-[#F0F7FF]'
-                      }`}
-                    >
-                      {targetVal}
-                    </button>
-                  ))}
-                </div>
-                {activePresetMeta?.recommendedCountNote && (
-                  <p className="text-xs text-[#496584] dark:text-[#98B4D4] pt-1">
-                    {activePresetMeta.recommendedCountNote}
-                    {activePresetMeta.reference ? ` (${activePresetMeta.reference})` : ''}
-                  </p>
-                )}
-              </div>
+              )}
             </SurfaceCard>
 
-            <SurfaceCard accent="violet" className="p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                {t.tasbih.recentSessions}
-              </h3>
+            <SurfaceCard accent="violet" className="p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+                  {t.tasbih.recentSessions}
+                </h3>
+                <span className="font-mono-num text-xs font-medium text-[#5C7896] dark:text-[#86A4C4]">
+                  {sessions.length} saved
+                </span>
+              </div>
+
               {sessions.length === 0 ? (
                 <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                   Complete a cycle or tap {t.tasbih.saveSession} to record your Dhikr sessions offline.
@@ -606,7 +709,7 @@ export function TasbihTool() {
                   {sessions.slice(0, 8).map((s) => (
                     <div
                       key={s.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-sky-200/75 dark:border-sky-400/15 bg-sky-50/70 dark:bg-[#09152B] px-3 py-2.5 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-sky-200/75 dark:border-sky-400/15 bg-sky-50/70 dark:bg-[#09152B] px-3 py-2 text-xs"
                     >
                       <div className="min-w-0">
                         <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
@@ -616,7 +719,7 @@ export function TasbihTool() {
                           {new Date(s.completedAt).toLocaleDateString()}
                         </p>
                       </div>
-                      <span className="font-mono-num font-bold text-violet-700 dark:text-violet-300 shrink-0">
+                      <span className="font-mono-num font-bold text-teal-700 dark:text-cyan-300 shrink-0">
                         {s.count} / {s.target}
                       </span>
                     </div>

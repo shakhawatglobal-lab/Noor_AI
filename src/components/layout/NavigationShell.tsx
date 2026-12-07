@@ -64,6 +64,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     activeTab,
     setActiveTab,
     openTool,
+    openNobleQuran,
     preferences,
     toggleTheme,
     isOnline,
@@ -87,6 +88,8 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
   const handleNavClick = (id: MainTab) => {
     if (id === 'tools') {
       openTool('overview');
+    } else if (id === 'quran') {
+      openNobleQuran();
     } else {
       setActiveTab(id);
     }

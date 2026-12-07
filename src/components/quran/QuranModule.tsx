@@ -48,6 +48,8 @@ export function QuranModule() {
     selectedSurahToOpen,
     quranSubView,
     setQuranSubView,
+    openNobleQuran,
+    openPrintedQuran,
     readingProgress,
     updateReadingProgress,
     preferences,
@@ -149,6 +151,8 @@ export function QuranModule() {
     if (selectedSurahToOpen) {
       setQuranSubView('digital');
       setActiveSurahNumber(selectedSurahToOpen);
+    } else {
+      setActiveSurahNumber(null);
     }
   }, [selectedSurahToOpen, setQuranSubView]);
 
@@ -642,7 +646,10 @@ export function QuranModule() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setActiveSurahNumber(null)}
+            onClick={() => {
+              setActiveSurahNumber(null);
+              openNobleQuran();
+            }}
             className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white/95 dark:bg-[#0E1E3A] px-3.5 py-2 text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400 cursor-pointer transition-colors"
           >
             <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
@@ -1223,7 +1230,7 @@ export function QuranModule() {
             type="button"
             role="tab"
             aria-selected={quranSubView === 'digital'}
-            onClick={() => setQuranSubView('digital')}
+            onClick={() => openNobleQuran()}
             className={`min-h-[40px] px-2 sm:px-4 py-1.5 rounded-xl text-[11px] sm:text-sm font-semibold leading-tight text-center cursor-pointer transition-all ${
               quranSubView === 'digital'
                 ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
@@ -1238,7 +1245,7 @@ export function QuranModule() {
             type="button"
             role="tab"
             aria-selected={quranSubView === 'printed'}
-            onClick={() => setQuranSubView('printed')}
+            onClick={() => openPrintedQuran()}
             className={`min-h-[40px] px-2 sm:px-4 py-1.5 rounded-xl text-[11px] sm:text-sm font-semibold leading-tight text-center cursor-pointer transition-all ${
               quranSubView === 'printed'
                 ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm'
