@@ -10,6 +10,12 @@ import {
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
 import { formatLocationLabel } from '../../services/locationService';
+import {
+  getCachedCompassPermissionState,
+  getCompassPermissionNeedsGesture,
+  getInFlightCompassPermission,
+  primeQiblaCompassPermissionFromGesture,
+} from '../../services/qiblaCompass';
 import { SurfaceCard } from '../ui/CommonUI';
 
 const KAABA_LAT = 21.4225241;
@@ -28,6 +34,18 @@ function smoothAngle(prev: number | null, next: number): number {
   if (prev === null) return normalizeDegrees(next);
   const delta = ((next - prev + 540) % 360) - 180;
   return normalizeDegrees(prev + delta * 0.28);
+}
+
+function getScreenOrientationAngle(): number {
+  if (typeof window === 'undefined') return 0;
+  const screenAngle = window.screen?.orientation?.angle;
+  if (typeof screenAngle === 'number' && Number.isFinite(screenAngle)) {
+    return screenAngle;
+  }
+  const legacyOrientation = (window as Window & { orientation?: number }).orientation;
+  return typeof legacyOrientation === 'number' && Number.isFinite(legacyOrientation)
+    ? legacyOrientation
+    : 0;
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -50,13 +68,21 @@ function bearingToCardinal(deg: number): string {
 }
 
 export function QiblaTool() {
-  const { preferences, openTool } = useNoor();
+  const {
+    preferences,
+    prayerTimes,
+    locationStatus,
+    refreshAutoLocation,
+    openTool,
+  } = useNoor();
   const lang = preferences.language ?? 'en';
   const t = getTranslations(lang);
 
+  const activeLocation = prayerTimes?.location ?? preferences.location;
+
   const { qiblaBearing, distanceKm, isValidLocation } = useMemo(() => {
-    const lat = preferences.location.latitude;
-    const lng = preferences.location.longitude;
+    const lat = activeLocation.latitude;
+    const lng = activeLocation.longitude;
     const valid =
       Number.isFinite(lat) &&
       Number.isFinite(lng) &&
@@ -75,20 +101,43 @@ export function QiblaTool() {
       distanceKm: dist,
       isValidLocation: true,
     };
-  }, [preferences.location.latitude, preferences.location.longitude]);
+  }, [activeLocation.latitude, activeLocation.longitude]);
 
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
 
   const smoothRef = useRef<number | null>(null);
   const cleanupSensorRef = useRef<(() => void) | null>(null);
-  const hasReceivedEventRef = useRef(false);
-  const permissionRequestedRef = useRef(false);
+  const hasAbsoluteEventRef = useRef(false);
+  const hasAnySensorReadingRef = useRef(false);
+  const hasTriggeredAutoLocationRef = useRef(false);
+
+  // Automatically detect / refresh current GPS location when Qibla opens (when auto-location is enabled)
+  useEffect(() => {
+    if (hasTriggeredAutoLocationRef.current) return;
+    hasTriggeredAutoLocationRef.current = true;
+    if (
+      preferences.locationAutoMode !== false &&
+      locationStatus !== 'detecting' &&
+      locationStatus !== 'geocoding' &&
+      locationStatus !== 'permission_denied'
+    ) {
+      void refreshAutoLocation({ userInitiated: false });
+    }
+  }, [preferences.locationAutoMode, locationStatus, refreshAutoLocation]);
 
   const attachSensorListeners = useCallback(() => {
     if (cleanupSensorRef.current) {
       cleanupSensorRef.current();
     }
-    hasReceivedEventRef.current = false;
+    hasAbsoluteEventRef.current = false;
+    hasAnySensorReadingRef.current = false;
+
+    const pushHeading = (rawHeading: number) => {
+      hasAnySensorReadingRef.current = true;
+      const smoothed = smoothAngle(smoothRef.current, rawHeading);
+      smoothRef.current = smoothed;
+      setCompassHeading(Math.round(smoothed));
+    };
 
     const handler = (event: DeviceOrientationEvent) => {
       const webkitHeading = (
@@ -97,76 +146,144 @@ export function QiblaTool() {
         }
       ).webkitCompassHeading;
 
-      let heading: number | null = null;
       if (typeof webkitHeading === 'number' && !Number.isNaN(webkitHeading)) {
-        heading = webkitHeading;
-      } else if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
-        const isAbsolute =
-          event.absolute === true || event.type === 'deviceorientationabsolute';
-        if (isAbsolute || !hasReceivedEventRef.current) {
-          heading = normalizeDegrees(360 - event.alpha);
-        }
+        hasAbsoluteEventRef.current = true;
+        pushHeading(webkitHeading);
+        return;
       }
 
-      if (heading !== null) {
-        hasReceivedEventRef.current = true;
-        const smoothed = smoothAngle(smoothRef.current, heading);
-        smoothRef.current = smoothed;
-        setCompassHeading(Math.round(smoothed));
+      if (typeof event.alpha === 'number' && !Number.isNaN(event.alpha)) {
+        const isAbsolute =
+          event.absolute === true || event.type === 'deviceorientationabsolute';
+
+        if (isAbsolute) {
+          hasAbsoluteEventRef.current = true;
+          pushHeading(normalizeDegrees(360 - event.alpha + getScreenOrientationAngle()));
+        } else if (!hasAbsoluteEventRef.current) {
+          // Continuously track relative orientation on browsers/devices without absolute magnetometer
+          pushHeading(normalizeDegrees(360 - event.alpha + getScreenOrientationAngle()));
+        }
       }
     };
 
     window.addEventListener('deviceorientationabsolute', handler as EventListener, true);
     window.addEventListener('deviceorientation', handler, true);
 
+    // Generic Sensor API fallback (AbsoluteOrientationSensor) for Android Chrome / WebViews
+    let orientationSensor: {
+      quaternion?: [number, number, number, number];
+      addEventListener: (type: string, cb: () => void) => void;
+      start: () => void;
+      stop: () => void;
+    } | null = null;
+
+    const sensorFallbackTimer = window.setTimeout(() => {
+      if (hasAbsoluteEventRef.current) return;
+      const SensorCtor = (
+        window as unknown as {
+          AbsoluteOrientationSensor?: new (opts?: {
+            frequency?: number;
+            referenceFrame?: string;
+          }) => {
+            quaternion?: [number, number, number, number];
+            addEventListener: (type: string, cb: () => void) => void;
+            start: () => void;
+            stop: () => void;
+          };
+        }
+      ).AbsoluteOrientationSensor;
+
+      if (!SensorCtor) return;
+      try {
+        orientationSensor = new SensorCtor({ frequency: 20, referenceFrame: 'device' });
+        orientationSensor.addEventListener('reading', () => {
+          const q = orientationSensor?.quaternion;
+          if (!q || q.length < 4) return;
+          const [x, y, z, w] = q;
+          const yawRad = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
+          const heading = normalizeDegrees(
+            -(yawRad * 180) / Math.PI + getScreenOrientationAngle()
+          );
+          hasAbsoluteEventRef.current = true;
+          pushHeading(heading);
+        });
+        orientationSensor.start();
+      } catch {
+        orientationSensor = null;
+      }
+    }, 900);
+
     cleanupSensorRef.current = () => {
+      window.clearTimeout(sensorFallbackTimer);
       window.removeEventListener(
         'deviceorientationabsolute',
         handler as EventListener,
         true
       );
       window.removeEventListener('deviceorientation', handler, true);
+      try {
+        orientationSensor?.stop();
+      } catch {
+        // ignore
+      }
     };
   }, []);
 
-  // Automatically start orientation sensors based on location/device support.
-  // On iOS Safari where requestPermission requires a user gesture, trigger it silently on first tap.
+  // Automatically start orientation sensors immediately (or await primed iOS permission from navigation click)
   useEffect(() => {
     if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) {
       return;
     }
 
-    const DeviceOrientation = DeviceOrientationEvent as unknown as {
-      requestPermission?: () => Promise<string>;
-    };
+    let cancelled = false;
+    const needsGesture = getCompassPermissionNeedsGesture();
 
-    if (typeof DeviceOrientation.requestPermission !== 'function') {
+    if (!needsGesture) {
       attachSensorListeners();
       return () => {
+        cancelled = true;
         cleanupSensorRef.current?.();
       };
     }
 
-    const onFirstGesture = () => {
-      if (permissionRequestedRef.current) return;
-      permissionRequestedRef.current = true;
-      void DeviceOrientation.requestPermission?.()
-        .then((res) => {
-          if (res === 'granted') {
-            attachSensorListeners();
-          }
-        })
-        .catch(() => {
-          // Keep North-aligned location bearing when permission is unavailable
-        });
+    const cached = getCachedCompassPermissionState();
+    if (cached === 'granted' || cached === 'not_needed') {
+      attachSensorListeners();
+      return () => {
+        cancelled = true;
+        cleanupSensorRef.current?.();
+      };
+    }
+
+    const inFlight = getInFlightCompassPermission();
+    if (inFlight) {
+      void inFlight.then((state) => {
+        if (!cancelled && (state === 'granted' || state === 'not_needed')) {
+          attachSensorListeners();
+        }
+      });
+    }
+
+    // Fallback for direct URL loads without prior nav tap: silently activate on first tap/click
+    const onUserTap = () => {
+      if (hasAnySensorReadingRef.current) return;
+      void primeQiblaCompassPermissionFromGesture().then((state) => {
+        if (!cancelled && (state === 'granted' || state === 'not_needed')) {
+          attachSensorListeners();
+        }
+      });
     };
 
-    window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
+    window.addEventListener('click', onUserTap, true);
+    window.addEventListener('touchend', onUserTap, { capture: true, passive: true });
+
     return () => {
-      window.removeEventListener('pointerdown', onFirstGesture);
+      cancelled = true;
+      window.removeEventListener('click', onUserTap, true);
+      window.removeEventListener('touchend', onUserTap, true);
       cleanupSensorRef.current?.();
     };
-  }, [attachSensorListeners, preferences.location.latitude, preferences.location.longitude]);
+  }, [attachSensorListeners]);
 
   const activeHeading = compassHeading ?? 0;
   const relativeAngle = normalizeDegrees(qiblaBearing - activeHeading);
@@ -191,7 +308,7 @@ export function QiblaTool() {
       ? `${t.qibla.turnRight} ${absDelta}°`
       : `${t.qibla.turnLeft} ${absDelta}°`;
 
-  const locationInfo = formatLocationLabel(preferences.location);
+  const locationInfo = formatLocationLabel(activeLocation);
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -226,8 +343,8 @@ export function QiblaTool() {
           <div className="flex items-center gap-2.5 text-sm text-rose-700 dark:text-rose-200">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
-              Invalid coordinates ({preferences.location.latitude},{' '}
-              {preferences.location.longitude}). Update location in Prayer Times.
+              Invalid coordinates ({activeLocation.latitude},{' '}
+              {activeLocation.longitude}). Update location in Prayer Times.
             </span>
           </div>
         </SurfaceCard>

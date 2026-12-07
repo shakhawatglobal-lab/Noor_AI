@@ -42,6 +42,7 @@ import {
   type PushSubscriptionStatusView,
 } from '../services/pushNotifications';
 import { useOnlineStatus, verifyOnlineConnectivity } from '../services/pwa';
+import { primeQiblaCompassPermissionFromGesture } from '../services/qiblaCompass';
 import type {
   AIChatMessage,
   AIConversation,
@@ -2085,6 +2086,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   }, [isOnline, syncAccountToCloudIfSignedIn, persistSnapshotLocally]);
 
   const openTool = useCallback((tool: ToolId) => {
+    if (tool === 'qibla') {
+      void primeQiblaCompassPermissionFromGesture();
+    }
     setActiveTool(tool);
     setActiveTab('tools');
   }, []);
