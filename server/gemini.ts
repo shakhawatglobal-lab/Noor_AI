@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import type {
   AIChatMessage,
   AppLanguage,
@@ -8,8 +8,17 @@ import type {
   QuizQuestion,
 } from '../src/types/noor.ts';
 import {
+  ASSISTANT_RESPONSE_SCHEMA,
+  buildAssistantPromptPayload,
+  CHAT_MODEL_CHAIN,
+  JsonStreamFieldExtractor,
+  parseAssistantJsonSafely,
+  QUIZ_MODEL_CHAIN,
+  QUIZ_RESPONSE_SCHEMA,
+  withResilientGeminiCall,
+} from './aiShared.ts';
+import {
   validateAndGroundCitations,
-  type RawGeminiAssistantOutput,
   type ValidatedAssistantOutput,
 } from './citationValidator.ts';
 import { logAiUsage } from './db.ts';
@@ -36,37 +45,12 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-async function withTimeoutAndRetry<T>(
-  operation: () => Promise<T>,
-  timeoutMs = 45000,
-  maxRetries = 2
-): Promise<T> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await Promise.race([
-        operation(),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('AI request timed out. Please retry.')), timeoutMs)
-        ),
-      ]);
-    } catch (err) {
-      lastErr = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      const isTransient = /429|503|RESOURCE_EXHAUSTED|UNAVAILABLE|timed out/i.test(msg);
-      if (!isTransient || attempt === maxRetries) {
-        throw err;
-      }
-      await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
-    }
-  }
-  throw lastErr;
-}
-
 export interface AssistantPipelineResponse {
   validated: ValidatedAssistantOutput;
   retrieval: RetrievalResult;
   latencyMs: number;
+  ttftMs?: number;
+  model?: string;
   usage: { promptTokens: number; responseTokens: number };
 }
 
@@ -75,11 +59,11 @@ export async function askIslamicAssistant(params: {
   language: AppLanguage | 'auto';
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
   preferredMadhab?: MadhabId;
+  signal?: AbortSignal;
 }): Promise<AssistantPipelineResponse> {
   const start = Date.now();
   const ai = getGeminiClient();
 
-  // Stage 1-6: Language, Intent, Sensitivity, Retrieval & Context Assembly
   const retrieval = await retrieveIslamicSources({
     question: params.question,
     requestedLanguage: params.language,
@@ -87,147 +71,35 @@ export async function askIslamicAssistant(params: {
   });
 
   const ragContext = assembleRagContext(retrieval);
+  const { systemInstruction, prompt } = buildAssistantPromptPayload({
+    question: params.question,
+    detectedLanguage: retrieval.detectedLanguage,
+    preferredMadhab: params.preferredMadhab,
+    ragContext,
+    history: params.history,
+  });
 
-  const languageDirective =
-    retrieval.detectedLanguage === 'bn'
-      ? 'Respond in clear, respectful Bengali (বাংলা), keeping Arabic Quran/Hadith terms accurate. Explain retrieved sources in Bengali without fabricating translations.'
-      : retrieval.detectedLanguage === 'ar'
-        ? 'Respond in clear, respectful Classical/Modern Standard Arabic (العربية الفصحى).'
-        : 'Respond in clear, respectful English.';
-
-  const madhabGuidance = params.preferredMadhab
-    ? `User profile preference notes ${params.preferredMadhab} school for prayer timings; however, when juristic differences exist, present recognized Sunni Madhab views (Hanafi, Maliki, Shafi'i, Hanbali) respectfully when reliably sourced without forcing a single view.`
-    : `When juristic differences exist among Hanafi, Maliki, Shafi'i, and Hanbali schools, explain respectfully and attribute views accurately without inventing evidence or claiming false consensus.`;
-
-  const systemInstruction = `You are Noor AI, a source-grounded Islamic knowledge companion.
-
-NON-NEGOTIABLE PRINCIPLES:
-1. Religious Accuracy:
-   - Treat Quranic text with absolute reverence. Never rewrite or invent Quran verses.
-   - Never invent Hadith, Hadith numbers, collections, narrators, authenticity gradings, book titles, page numbers, or scholar quotations.
-   - Never claim scholarly consensus (Ijma) when legitimate scholarly difference exists.
-2. Grounding in Retrieved Context:
-   - Prioritize the [RETRIEVED_*] context provided below.
-   - If [INVALID_REFERENCE_ALERTS] or [UNVERIFIED_HADITH_ALERTS] appear in context, explicitly inform the user that the requested reference is invalid or could not be verified—NEVER confirm a fabricated reference.
-   - If no relevant verified source is retrieved, be honest that primary verification is unavailable from the retrieved sources.
-   - Only include quranReferences or hadithReferences when genuinely relevant and grounded; do NOT force citations onto general conversational greetings or simple non-scriptural questions.
-3. Humility & Safety:
-   - You are an educational assistant, NOT a Mufti. Never issue binding personal fatwas.
-   - For marriage/divorce (Talaq/Khula), inheritance (Faraid), medical, mental health, abuse, legal, or complex financial matters, provide cautious educational framing and clearly recommend qualified local scholars and/or licensed professionals.
-4. Respect & Clarity:
-   - Maintain dignified Islamic etiquette, zero sectarian hostility, and direct, clear answers tailored to the question's complexity.
-5. Language:
-   - ${languageDirective}
-6. Madhab Awareness:
-   - ${madhabGuidance}`;
-
-  // Compact conversation window (last 6 messages, capped per message to save tokens)
-  const historyContext = params.history
-    .slice(-6)
-    .map((m) => `${m.role === 'user' ? 'User' : 'Noor AI'}: ${m.content.slice(0, 320)}`)
-    .join('\n');
-
-  const prompt = `${ragContext}
-
-${historyContext ? `[RECENT_CONVERSATION_CONTEXT]\n${historyContext}\n\n` : ''}[USER_QUESTION]
-${params.question}`;
-
-  const response = await withTimeoutAndRetry(() =>
-    ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            answer: {
-              type: Type.STRING,
-              description:
-                'Direct, clear, respectful answer to the user question in the target language.',
-            },
-            explanation: {
-              type: Type.STRING,
-              description:
-                'Optional concise contextual explanation when helpful (empty string if answer already covers everything simply).',
-            },
-            quranReferences: {
-              type: Type.ARRAY,
-              description:
-                'Relevant Quran citations grounded in retrieved context or confirmed Surah:Ayah (empty array if not needed).',
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  surahAndAyah: {
-                    type: Type.STRING,
-                    description: 'Exact format e.g. Al-Baqarah (2:255)',
-                  },
-                  summary: {
-                    type: Type.STRING,
-                    description: 'Accurate meaning or context of the verse.',
-                  },
-                },
-                required: ['surahAndAyah', 'summary'],
-              },
-            },
-            hadithReferences: {
-              type: Type.ARRAY,
-              description:
-                'Relevant Hadith citations ONLY from retrieved context or reliably established collections (empty array if not applicable or uncertain).',
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  collectionAndNumber: {
-                    type: Type.STRING,
-                    description: 'e.g. Sahih al-Bukhari #1',
-                  },
-                  gradingOrStatus: {
-                    type: Type.STRING,
-                    description: 'e.g. Sahih (Authentic) or Needs primary verification',
-                  },
-                  summary: {
-                    type: Type.STRING,
-                    description: 'Accurate summary of the narration.',
-                  },
-                },
-                required: ['collectionAndNumber', 'gradingOrStatus', 'summary'],
-              },
-            },
-            madhabNotes: {
-              type: Type.STRING,
-              description:
-                'Differences across Hanafi, Shafi’i, Maliki, Hanbali or scholarly positions ONLY when relevant and grounded; otherwise empty string.',
-            },
-            scholarlyDisclaimer: {
-              type: Type.STRING,
-              description:
-                'Brief reminder that Noor AI provides educational guidance, not a formal fatwa.',
-            },
-            suggestedFollowUps: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '2 to 3 concise follow-up questions in the same language.',
-            },
-          },
-          required: [
-            'answer',
-            'explanation',
-            'quranReferences',
-            'hadithReferences',
-            'madhabNotes',
-            'scholarlyDisclaimer',
-            'suggestedFollowUps',
-          ],
+  const { result: response, profile } = await withResilientGeminiCall({
+    profiles: CHAT_MODEL_CHAIN,
+    timeoutMs: 16000,
+    maxTotalAttemptMs: 28000,
+    maxRetriesPerProfile: 1,
+    signal: params.signal,
+    execute: (p, attemptSignal) =>
+      ai.models.generateContent({
+        model: p.model,
+        contents: prompt,
+        config: {
+          abortSignal: attemptSignal,
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: p.thinkingLevel },
+          responseMimeType: 'application/json',
+          responseSchema: ASSISTANT_RESPONSE_SCHEMA,
         },
-      },
-    })
-  );
+      }),
+  });
 
-  const text = (response.text ?? '{}').trim();
-  const rawParsed = JSON.parse(text) as RawGeminiAssistantOutput;
-
-  // Stage 8: Backend Citation Validation & Hallucination Control
+  const rawParsed = parseAssistantJsonSafely(response.text ?? '{}');
   const validated = validateAndGroundCitations(rawParsed, retrieval);
 
   const latencyMs = Date.now() - start;
@@ -256,7 +128,139 @@ ${params.question}`;
     validated,
     retrieval,
     latencyMs,
+    model: profile.model,
     usage: { promptTokens, responseTokens },
+  };
+}
+
+export async function askIslamicAssistantStream(params: {
+  question: string;
+  language: AppLanguage | 'auto';
+  history: Array<{ role: 'user' | 'assistant'; content: string }>;
+  preferredMadhab?: MadhabId;
+  signal?: AbortSignal;
+  onMeta?: (meta: {
+    detectedLanguage: AppLanguage;
+    intent: string;
+    sourcesCount: number;
+  }) => void;
+  onDelta?: (delta: { answerDelta: string; explanationDelta: string }) => void;
+}): Promise<AssistantPipelineResponse> {
+  const start = Date.now();
+  const ai = getGeminiClient();
+
+  const retrieval = await retrieveIslamicSources({
+    question: params.question,
+    requestedLanguage: params.language,
+    history: params.history,
+  });
+
+  const retrievedCount =
+    retrieval.ayahs.length +
+    retrieval.hadiths.length +
+    retrieval.duas.length +
+    retrieval.fiqhEntries.length;
+
+  params.onMeta?.({
+    detectedLanguage: retrieval.detectedLanguage,
+    intent: retrieval.intent,
+    sourcesCount: retrievedCount,
+  });
+
+  const ragContext = assembleRagContext(retrieval);
+  const { systemInstruction, prompt } = buildAssistantPromptPayload({
+    question: params.question,
+    detectedLanguage: retrieval.detectedLanguage,
+    preferredMadhab: params.preferredMadhab,
+    ragContext,
+    history: params.history,
+  });
+
+  let emittedVisibleDelta = false;
+  let ttftMs: number | undefined;
+
+  const { result: streamResult, profile } = await withResilientGeminiCall({
+    profiles: CHAT_MODEL_CHAIN,
+    timeoutMs: 16000,
+    maxTotalAttemptMs: 42000,
+    maxRetriesPerProfile: 1,
+    signal: params.signal,
+    canRetry: () => !emittedVisibleDelta,
+    execute: async (p, attemptSignal, resetActivityTimeout) => {
+      const extractor = new JsonStreamFieldExtractor();
+      let fullText = '';
+      let promptTokens = 0;
+      let responseTokens = 0;
+
+      const stream = await ai.models.generateContentStream({
+        model: p.model,
+        contents: prompt,
+        config: {
+          abortSignal: attemptSignal,
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: p.thinkingLevel },
+          responseMimeType: 'application/json',
+          responseSchema: ASSISTANT_RESPONSE_SCHEMA,
+        },
+      });
+
+      for await (const chunk of stream) {
+        if (attemptSignal.aborted) {
+          const abortErr = new Error('REQUEST_ABORTED');
+          abortErr.name = 'AbortError';
+          throw abortErr;
+        }
+        const chunkText = chunk.text ?? '';
+        if (chunkText) {
+          resetActivityTimeout();
+          fullText += chunkText;
+          const delta = extractor.feed(chunkText);
+          if (delta.answerDelta || delta.explanationDelta) {
+            if (!emittedVisibleDelta) {
+              emittedVisibleDelta = true;
+              ttftMs = Date.now() - start;
+            }
+            params.onDelta?.(delta);
+          }
+        }
+        if (chunk.usageMetadata) {
+          promptTokens = chunk.usageMetadata.promptTokenCount ?? promptTokens;
+          responseTokens = chunk.usageMetadata.candidatesTokenCount ?? responseTokens;
+        }
+      }
+
+      return { fullText, promptTokens, responseTokens };
+    },
+  });
+
+  const rawParsed = parseAssistantJsonSafely(streamResult.fullText);
+  const validated = validateAndGroundCitations(rawParsed, retrieval);
+  const latencyMs = Date.now() - start;
+
+  try {
+    logAiUsage({
+      endpoint: '/api/ai/ask/stream',
+      intent: retrieval.intent,
+      language: retrieval.detectedLanguage,
+      promptTokens: streamResult.promptTokens,
+      responseTokens: streamResult.responseTokens,
+      latencyMs,
+      retrievedCount,
+    });
+  } catch {
+    // non-fatal telemetry failure
+  }
+
+  return {
+    validated,
+    retrieval,
+    latencyMs,
+    ttftMs: ttftMs ?? latencyMs,
+    model: profile.model,
+    usage: {
+      promptTokens: streamResult.promptTokens,
+      responseTokens: streamResult.responseTokens,
+    },
   };
 }
 
@@ -274,10 +278,15 @@ export async function generateIslamicQuiz(params: {
         ? 'Arabic (العربية)'
         : 'English';
 
-  const response = await withTimeoutAndRetry(() =>
-    ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Generate 5 accurate multiple-choice Islamic knowledge questions.
+  const { result: response } = await withResilientGeminiCall({
+    profiles: QUIZ_MODEL_CHAIN,
+    timeoutMs: 18000,
+    maxTotalAttemptMs: 28000,
+    maxRetriesPerProfile: 1,
+    execute: (p, attemptSignal) =>
+      ai.models.generateContent({
+        model: p.model,
+        contents: `Generate 5 accurate multiple-choice Islamic knowledge questions.
 Category: ${params.category}
 Difficulty: ${params.difficulty}
 Language: ${langLabel}
@@ -287,30 +296,16 @@ Strict requirements:
 - Provide 4 plausible answer options and exact 0-based correctIndex.
 - Include a concise explanation and a verifiable primary source reference (e.g., Quran Surah:Ayah, Sahih al-Bukhari #, Sahih Muslim #, or Seerah Ibn Hisham / Ar-Raheeq Al-Makhtum).
 - Never invent Quran verses or Hadith numbers.`,
-      config: {
-        systemInstruction:
-          'You are an Islamic curriculum designer producing accurate, source-verified educational quiz questions.',
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              question: { type: Type.STRING },
-              options: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              correctIndex: { type: Type.INTEGER },
-              explanation: { type: Type.STRING },
-              sourceReference: { type: Type.STRING },
-            },
-            required: ['question', 'options', 'correctIndex', 'explanation', 'sourceReference'],
-          },
+        config: {
+          abortSignal: attemptSignal,
+          systemInstruction:
+            'You are an Islamic curriculum designer producing accurate, source-verified educational quiz questions.',
+          thinkingConfig: { thinkingLevel: p.thinkingLevel },
+          responseMimeType: 'application/json',
+          responseSchema: QUIZ_RESPONSE_SCHEMA,
         },
-      },
-    })
-  );
+      }),
+  });
 
   const raw = JSON.parse((response.text ?? '[]').trim()) as Array<{
     question: string;

@@ -609,10 +609,11 @@ export function deleteConversation(conversationId: string): AIConversation[] {
 export function getChatMessages(conversationId = 'conv-default'): AIChatMessage[] {
   const rows = db
     .prepare(
-      'SELECT payload FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 80'
+      'SELECT payload FROM chat_messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 100'
     )
     .all(conversationId) as { payload: string }[];
   return rows
+    .reverse()
     .map((r) => {
       try {
         return JSON.parse(r.payload) as AIChatMessage;

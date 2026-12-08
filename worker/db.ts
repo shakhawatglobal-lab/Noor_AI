@@ -509,24 +509,26 @@ export async function getChatMessages(
   conversationId = 'conv-default'
 ): Promise<AIChatMessage[]> {
   const internalId = toInternalConvId(scopeId, conversationId);
-  const ownerRow = await db
-    .prepare('SELECT guest_id FROM chat_conversations WHERE id = ?')
-    .bind(internalId)
-    .first<{ guest_id: string }>();
+  const [ownerRow, messagesRes] = await Promise.all([
+    db
+      .prepare('SELECT guest_id FROM chat_conversations WHERE id = ?')
+      .bind(internalId)
+      .first<{ guest_id: string }>(),
+    db
+      .prepare(
+        'SELECT payload FROM chat_messages WHERE conversation_id = ? AND guest_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 100'
+      )
+      .bind(internalId, scopeId)
+      .all<{ payload: string }>(),
+  ]);
 
   if (ownerRow && ownerRow.guest_id !== scopeId) {
     throw new Error('FORBIDDEN_CONVERSATION_ACCESS');
   }
 
-  const { results } = await db
-    .prepare(
-      'SELECT payload FROM chat_messages WHERE conversation_id = ? AND guest_id = ? ORDER BY created_at ASC LIMIT 80'
-    )
-    .bind(internalId, scopeId)
-    .all<{ payload: string }>();
-
   const out: AIChatMessage[] = [];
-  for (const r of results ?? []) {
+  const reversed = [...(messagesRes.results ?? [])].reverse();
+  for (const r of reversed) {
     try {
       const parsed = JSON.parse(r.payload) as AIChatMessage;
       out.push({

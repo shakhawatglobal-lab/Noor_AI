@@ -30,6 +30,7 @@ import type {
   UserPreferences,
 } from '../types/noor';
 
+import { getEffectiveApiBase } from './apiBase';
 import { offlineDb } from './offlineDb';
 import { reportNetworkOffline, reportNetworkReachable } from './pwa';
 
@@ -59,23 +60,19 @@ export interface HydratedState {
   learningProgress: LearningProgressState;
 }
 
-const RAW_API_BASE =
-  typeof import.meta !== 'undefined' &&
-  typeof import.meta.env?.VITE_API_BASE_URL === 'string'
-    ? import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, '')
-    : '';
-
 export function resolveApiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  return RAW_API_BASE ? `${RAW_API_BASE}${normalizedPath}` : normalizedPath;
+  const apiBase = getEffectiveApiBase();
+  return apiBase ? `${apiBase}${normalizedPath}` : normalizedPath;
 }
 
 export function getApiOrigin(): string {
-  if (RAW_API_BASE) {
+  const apiBase = getEffectiveApiBase();
+  if (apiBase) {
     try {
       const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
-      return new URL(RAW_API_BASE, base).origin;
+      return new URL(apiBase, base).origin;
     } catch {
       // fall back to window origin
     }
@@ -107,6 +104,33 @@ async function ensureGuestTokenLoaded(): Promise<string | null> {
     // ignore storage errors
   }
   return guestTokenMemory;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  retryable: boolean;
+  retryAfterSec?: number;
+
+  constructor(
+    message: string,
+    opts?: { status?: number; code?: string; retryable?: boolean; retryAfterSec?: number }
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = opts?.status ?? 500;
+    this.code = opts?.code;
+    this.retryable = Boolean(opts?.retryable);
+    this.retryAfterSec = opts?.retryAfterSec;
+  }
+}
+
+function parseRetryAfterHeader(res: Response): number | undefined {
+  const raw = res.headers.get('retry-after');
+  if (!raw) return undefined;
+  const num = Number(raw);
+  if (Number.isFinite(num) && num > 0) return Math.ceil(num);
+  return undefined;
 }
 
 async function requestJson<T>(
@@ -153,24 +177,44 @@ async function requestJson<T>(
     const data = isJson ? await res.json().catch(() => ({})) : {};
 
     if (!res.ok) {
-      const serverErr =
-        typeof (data as { error?: unknown })?.error === 'string'
-          ? (data as { error: string }).error
-          : '';
+      const payload = data as {
+        error?: unknown;
+        code?: unknown;
+        retryable?: unknown;
+        retryAfterSec?: unknown;
+      };
+      const serverErr = typeof payload?.error === 'string' ? payload.error : '';
+      const code = typeof payload?.code === 'string' ? payload.code : undefined;
+      const retryAfterSec =
+        typeof payload?.retryAfterSec === 'number'
+          ? payload.retryAfterSec
+          : parseRetryAfterHeader(res);
+      const retryable =
+        typeof payload?.retryable === 'boolean'
+          ? payload.retryable
+          : res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504;
+
       if (serverErr) {
-        throw new Error(serverErr);
+        throw new ApiError(serverErr, { status: res.status, code, retryable, retryAfterSec });
       }
       if (res.status === 402) {
-        throw new Error(
-          'Service billing or quota limit reached (HTTP 402). Please check the API or hosting billing plan.'
+        throw new ApiError(
+          'Service billing or quota limit reached (HTTP 402). Please check the API or hosting billing plan.',
+          { status: 402, code, retryable: false }
         );
       }
       if (res.status === 405) {
-        throw new Error(
-          'Backend API endpoint is unavailable on this host (HTTP 405). Check VITE_API_BASE_URL deployment configuration.'
+        throw new ApiError(
+          'Backend API endpoint is unavailable on this host (HTTP 405). Check VITE_API_BASE_URL deployment configuration.',
+          { status: 405, code, retryable: false }
         );
       }
-      throw new Error(`Request failed (${res.status})`);
+      throw new ApiError(`Request failed (${res.status})`, {
+        status: res.status,
+        code,
+        retryable,
+        retryAfterSec,
+      });
     }
     return data as T;
   } catch (err) {
@@ -178,7 +222,11 @@ async function requestJson<T>(
       reportNetworkOffline();
     }
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Network request timed out. Please check your connection and retry.');
+      throw new ApiError('Network request timed out. Please check your connection and retry.', {
+        status: 504,
+        code: 'UPSTREAM_TIMEOUT',
+        retryable: true,
+      });
     }
     throw err;
   } finally {
@@ -322,6 +370,8 @@ export const api = {
     question: string;
     language: AppLanguage | 'auto';
     conversationId: string;
+    requestId?: string;
+    signal?: AbortSignal;
   }) =>
     requestJson<{
       userMsg: AIChatMessage;
@@ -329,11 +379,288 @@ export const api = {
       messages: AIChatMessage[];
       conversations: AIConversation[];
       activeConversationId: string;
+      metrics?: { ttftMs?: number; totalMs?: number; model?: string };
     }>('/api/ai/ask', {
       method: 'POST',
-      body: JSON.stringify(params),
-      timeoutMs: 90_000,
+      body: JSON.stringify({
+        question: params.question,
+        language: params.language,
+        conversationId: params.conversationId,
+        requestId: params.requestId,
+      }),
+      signal: params.signal,
+      timeoutMs: 65_000,
     }),
+
+  askAIStream: async (
+    params: {
+      question: string;
+      language: AppLanguage | 'auto';
+      conversationId: string;
+      requestId?: string;
+      signal?: AbortSignal;
+    },
+    callbacks: {
+      onMeta?: (meta: {
+        requestId?: string;
+        conversationId?: string;
+        detectedLanguage: AppLanguage;
+        intent: string;
+        sourcesCount: number;
+      }) => void;
+      onDelta?: (delta: {
+        requestId?: string;
+        conversationId?: string;
+        answerDelta: string;
+        explanationDelta: string;
+      }) => void;
+    }
+  ): Promise<{
+    userMsg: AIChatMessage;
+    assistantMsg: AIChatMessage;
+    messages: AIChatMessage[];
+    conversations: AIConversation[];
+    activeConversationId: string;
+    metrics?: { ttftMs?: number; totalMs?: number; model?: string };
+  }> => {
+    const guestToken = await ensureGuestTokenLoaded();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    };
+    if (authTokenMemory) {
+      headers.Authorization = `Bearer ${authTokenMemory}`;
+    }
+    if (guestToken) {
+      headers['X-Noor-Guest-Token'] = guestToken;
+    }
+
+    const STREAM_IDLE_TIMEOUT_MS = 28_000;
+    const streamController = new AbortController();
+    let idleTimedOut = false;
+    let idleTimer: number | null = null;
+
+    const clearIdleTimer = () => {
+      if (idleTimer !== null) {
+        window.clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
+    const armIdleTimer = () => {
+      clearIdleTimer();
+      idleTimer = window.setTimeout(() => {
+        idleTimedOut = true;
+        streamController.abort();
+      }, STREAM_IDLE_TIMEOUT_MS);
+    };
+
+    const onCallerAbort = () => {
+      streamController.abort();
+    };
+    if (params.signal?.aborted) {
+      streamController.abort();
+    } else {
+      params.signal?.addEventListener('abort', onCallerAbort, { once: true });
+    }
+
+    try {
+      armIdleTimer();
+      let res: Response;
+      try {
+        res = await fetch(resolveApiUrl('/api/ai/ask/stream'), {
+          method: 'POST',
+          headers,
+          credentials: 'include',
+          signal: streamController.signal,
+          body: JSON.stringify({
+            question: params.question,
+            language: params.language,
+            conversationId: params.conversationId,
+            requestId: params.requestId,
+            stream: true,
+          }),
+        });
+      } catch (err) {
+        if (err instanceof TypeError) {
+          reportNetworkOffline();
+        }
+        if (idleTimedOut && !params.signal?.aborted) {
+          throw new ApiError('Response stream timed out waiting for server. Please retry.', {
+            status: 504,
+            code: 'UPSTREAM_TIMEOUT',
+            retryable: true,
+          });
+        }
+        throw err;
+      }
+
+      reportNetworkReachable();
+
+      const nextGuestToken = res.headers.get('x-noor-guest-token');
+      if (nextGuestToken && nextGuestToken.startsWith('g_') && nextGuestToken !== guestTokenMemory) {
+        guestTokenMemory = nextGuestToken;
+        void offlineDb.saveGuestToken(nextGuestToken);
+      }
+
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+      if (!res.ok) {
+        const errData = contentType.includes('application/json')
+          ? ((await res.json().catch(() => ({}))) as {
+              error?: string;
+              code?: string;
+              retryable?: boolean;
+              retryAfterSec?: number;
+            })
+          : {};
+        throw new ApiError(errData.error || `Request failed (${res.status})`, {
+          status: res.status,
+          code: errData.code,
+          retryable:
+            typeof errData.retryable === 'boolean'
+              ? errData.retryable
+              : res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504,
+          retryAfterSec: errData.retryAfterSec ?? parseRetryAfterHeader(res),
+        });
+      }
+
+      // Fallback cleanly if proxy/runtime returned full JSON instead of SSE
+      if (contentType.includes('application/json') || !res.body) {
+        return (await res.json()) as {
+          userMsg: AIChatMessage;
+          assistantMsg: AIChatMessage;
+          messages: AIChatMessage[];
+          conversations: AIConversation[];
+          activeConversationId: string;
+          metrics?: { ttftMs?: number; totalMs?: number; model?: string };
+        };
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let donePayload: {
+        userMsg: AIChatMessage;
+        assistantMsg: AIChatMessage;
+        messages: AIChatMessage[];
+        conversations: AIConversation[];
+        activeConversationId: string;
+        metrics?: { ttftMs?: number; totalMs?: number; model?: string };
+      } | null = null;
+
+      const processEventBlock = (block: string) => {
+        const lines = block.split(/\r?\n/);
+        let eventName = 'message';
+        const dataLines: string[] = [];
+        for (const line of lines) {
+          if (!line || line.startsWith(':')) continue;
+          if (line.startsWith('event:')) {
+            eventName = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            dataLines.push(line.slice(5).trimStart());
+          }
+        }
+        if (dataLines.length === 0) return;
+        const rawJson = dataLines.join('\n');
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(rawJson) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+
+        if (eventName === 'meta') {
+          callbacks.onMeta?.(
+            parsed as {
+              requestId?: string;
+              conversationId?: string;
+              detectedLanguage: AppLanguage;
+              intent: string;
+              sourcesCount: number;
+            }
+          );
+        } else if (eventName === 'delta') {
+          callbacks.onDelta?.(
+            parsed as {
+              requestId?: string;
+              conversationId?: string;
+              answerDelta: string;
+              explanationDelta: string;
+            }
+          );
+        } else if (eventName === 'done') {
+          donePayload = parsed as {
+            userMsg: AIChatMessage;
+            assistantMsg: AIChatMessage;
+            messages: AIChatMessage[];
+            conversations: AIConversation[];
+            activeConversationId: string;
+            metrics?: { ttftMs?: number; totalMs?: number; model?: string };
+          };
+        } else if (eventName === 'error') {
+          throw new ApiError(
+            typeof parsed.error === 'string'
+              ? parsed.error
+              : 'Unable to reach Noor AI assistant right now.',
+            {
+              status: typeof parsed.status === 'number' ? parsed.status : 503,
+              code: typeof parsed.code === 'string' ? parsed.code : undefined,
+              retryable: typeof parsed.retryable === 'boolean' ? parsed.retryable : true,
+              retryAfterSec:
+                typeof parsed.retryAfterSec === 'number' ? parsed.retryAfterSec : undefined,
+            }
+          );
+        }
+      };
+
+      try {
+        while (true) {
+          armIdleTimer();
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let sepIndex = buffer.search(/\r?\n\r?\n/);
+          while (sepIndex !== -1) {
+            const match = /\r?\n\r?\n/.exec(buffer.slice(sepIndex));
+            const sepLen = match ? match[0].length : 2;
+            const block = buffer.slice(0, sepIndex);
+            buffer = buffer.slice(sepIndex + sepLen);
+            if (block.trim()) {
+              processEventBlock(block);
+            }
+            sepIndex = buffer.search(/\r?\n\r?\n/);
+          }
+        }
+        if (buffer.trim()) {
+          processEventBlock(buffer);
+        }
+      } catch (err) {
+        if (idleTimedOut && !params.signal?.aborted) {
+          throw new ApiError('Response stream stalled before completing. Please retry.', {
+            status: 504,
+            code: 'UPSTREAM_TIMEOUT',
+            retryable: true,
+          });
+        }
+        throw err;
+      } finally {
+        reader.releaseLock();
+      }
+
+      if (!donePayload) {
+        throw new ApiError('Response stream ended unexpectedly. Please retry.', {
+          status: 503,
+          code: 'STREAM_INCOMPLETE',
+          retryable: true,
+        });
+      }
+
+      return donePayload;
+    } finally {
+      clearIdleTimer();
+      params.signal?.removeEventListener('abort', onCallerAbort);
+    }
+  },
 
   clearAIHistory: (conversationId: string) =>
     requestJson<AIChatMessage[]>(

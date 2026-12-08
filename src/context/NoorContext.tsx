@@ -12,7 +12,7 @@ import {
   normalizeAdhanSettings,
 } from '../data/adhanCatalog';
 import { VERIFIED_TASBIH_PRESETS } from '../data/tasbihPresets';
-import { api, getApiOrigin, setApiAuthToken } from '../services/api';
+import { api, ApiError, getApiOrigin, setApiAuthToken } from '../services/api';
 import { adhanPlayer, type AdhanPlayerState } from '../services/adhanPlayer';
 import {
   checkLocationPermission,
@@ -47,6 +47,7 @@ import type {
   AIChatMessage,
   AIConversation,
   AdhanSettings,
+  AppLanguage,
   AuthConfigResponse,
   AuthMergeStrategy,
   AuthUser,
@@ -292,6 +293,36 @@ function summarizeGuestData(snapshot: UserAccountSnapshot): GuestMergeSummary {
   };
 }
 
+export interface AIQueuedJob {
+  id: string;
+  conversationId: string;
+  question: string;
+  language: AppLanguage | 'auto';
+  createdAt: string;
+}
+
+export interface AIActiveRequestState {
+  requestId: string;
+  conversationId: string;
+  question: string;
+  language: AppLanguage | 'auto';
+  streamContent: string;
+  streamExplanation: string;
+  statusText: string;
+  createdAt: string;
+}
+
+export interface AIFailedPrompt {
+  id: string;
+  conversationId: string;
+  question: string;
+  language: AppLanguage | 'auto';
+  error: string;
+  retryable: boolean;
+  retryAfterSec?: number;
+  createdAt: string;
+}
+
 interface NoorContextValue {
   activeTab: MainTab;
   setActiveTab: (tab: MainTab) => void;
@@ -377,7 +408,18 @@ interface NoorContextValue {
   setActiveConversationId: React.Dispatch<React.SetStateAction<string>>;
   chatMessages: AIChatMessage[];
   setChatMessages: React.Dispatch<React.SetStateAction<AIChatMessage[]>>;
-  startNewConversation: () => Promise<void>;
+  aiQueuesByConv: Record<string, AIQueuedJob[]>;
+  aiActiveByConv: Record<string, AIActiveRequestState>;
+  aiFailedByConv: Record<string, AIFailedPrompt[]>;
+  enqueueAiQuestion: (params: {
+    question: string;
+    language: AppLanguage | 'auto';
+    conversationId?: string;
+  }) => void;
+  retryFailedAiQuestion: (conversationId: string, failedId: string) => void;
+  dismissFailedAiQuestion: (conversationId: string, failedId: string) => void;
+  cancelAiRequest: (conversationId: string) => void;
+  startNewConversation: () => Promise<string>;
   selectConversation: (conversationId: string) => Promise<void>;
   removeConversation: (conversationId: string) => Promise<void>;
   clearChat: () => Promise<void>;
@@ -481,9 +523,25 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     },
   ]);
   const [activeConversationId, setActiveConversationId] = useState<string>('conv-default');
+  const activeConversationIdRef = useRef<string>('conv-default');
   const [chatMessages, setChatMessages] = useState<AIChatMessage[]>([
     OFFLINE_WELCOME_MESSAGE,
   ]);
+  const conversationCacheRef = useRef<Record<string, AIChatMessage[]>>({});
+  const selectNonceRef = useRef<number>(0);
+
+  const [aiQueuesByConv, setAiQueuesByConv] = useState<Record<string, AIQueuedJob[]>>({});
+  const [aiActiveByConv, setAiActiveByConv] = useState<Record<string, AIActiveRequestState>>({});
+  const [aiFailedByConv, setAiFailedByConv] = useState<Record<string, AIFailedPrompt[]>>({});
+  const queuesByConvRef = useRef<Record<string, AIQueuedJob[]>>({});
+  const failedByConvRef = useRef<Record<string, AIFailedPrompt[]>>({});
+  const runningConvSetRef = useRef<Set<string>>(new Set());
+  const abortControllersByConvRef = useRef<Record<string, AbortController>>({});
+  const lastSubmittedRef = useRef<Record<string, { text: string; at: number }>>({});
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversationId;
+  }, [activeConversationId]);
   const [quizAttempts, setQuizAttempts] = useState<QuizAttempt[]>([]);
   const [learningProgress, setLearningProgress] = useState<LearningProgressState>(() =>
     createDefaultLearningProgress()
@@ -889,13 +947,16 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           conversations: data.conversations ?? [],
         });
         applySnapshotToState(serverSnap);
-        setConversations(data.conversations ?? []);
-        setActiveConversationId(data.activeConversationId ?? 'conv-default');
-        setChatMessages(
+        const hydratedConvId = data.activeConversationId ?? 'conv-default';
+        const hydratedMessages =
           Array.isArray(data.chatMessages) && data.chatMessages.length > 0
             ? data.chatMessages
-            : [OFFLINE_WELCOME_MESSAGE]
-        );
+            : [OFFLINE_WELCOME_MESSAGE];
+        conversationCacheRef.current[hydratedConvId] = hydratedMessages;
+        setConversations(data.conversations ?? []);
+        activeConversationIdRef.current = hydratedConvId;
+        setActiveConversationId(hydratedConvId);
+        setChatMessages(hydratedMessages);
         await offlineDb.saveGuestSnapshot({
           snapshot: serverSnap,
           updatedAt: new Date().toISOString(),
@@ -1741,30 +1802,372 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     [persistSnapshotLocally, syncAccountToCloudIfSignedIn, isOnline]
   );
 
-  const startNewConversation = useCallback(async () => {
+  const syncConversationMessages = useCallback(
+    (conversationId: string, messages: AIChatMessage[]) => {
+      conversationCacheRef.current[conversationId] = messages;
+      if (activeConversationIdRef.current === conversationId) {
+        setChatMessages(messages);
+      }
+    },
+    []
+  );
+
+  const pumpConversationQueue = useCallback(
+    async (conversationId: string) => {
+      if (runningConvSetRef.current.has(conversationId)) return;
+      runningConvSetRef.current.add(conversationId);
+
+      try {
+        while (true) {
+          const queue = queuesByConvRef.current[conversationId] ?? [];
+          if (queue.length === 0) break;
+
+          const [job, ...rest] = queue;
+          queuesByConvRef.current = {
+            ...queuesByConvRef.current,
+            [conversationId]: rest,
+          };
+          setAiQueuesByConv((prev) => ({
+            ...prev,
+            [conversationId]: rest,
+          }));
+
+          const controller = new AbortController();
+          abortControllersByConvRef.current[conversationId] = controller;
+
+          setAiActiveByConv((prev) => ({
+            ...prev,
+            [conversationId]: {
+              requestId: job.id,
+              conversationId,
+              question: job.question,
+              language: job.language,
+              streamContent: '',
+              streamExplanation: '',
+              statusText: 'Retrieving verified Islamic sources...',
+              createdAt: job.createdAt,
+            },
+          }));
+
+          try {
+            if (typeof navigator !== 'undefined' && !navigator.onLine) {
+              const reachable = await verifyOnlineConnectivity();
+              if (!reachable) {
+                throw new ApiError(
+                  'You appear to be offline. Reconnect and tap Retry to send your saved question.',
+                  { status: 503, code: 'OFFLINE', retryable: true }
+                );
+              }
+            }
+
+            let receivedVisibleDelta = false;
+            let doneRes: Awaited<ReturnType<typeof api.askAIStream>>;
+
+            try {
+              doneRes = await api.askAIStream(
+                {
+                  question: job.question,
+                  language: job.language,
+                  conversationId,
+                  requestId: job.id,
+                  signal: controller.signal,
+                },
+                {
+                  onMeta: (meta) => {
+                    setAiActiveByConv((prev) => {
+                      const current = prev[conversationId];
+                      if (!current || current.requestId !== job.id) return prev;
+                      const statusText =
+                        meta.sourcesCount > 0
+                          ? `Grounded in ${meta.sourcesCount} verified source${meta.sourcesCount > 1 ? 's' : ''} · Streaming answer...`
+                          : 'Preparing educational response...';
+                      return {
+                        ...prev,
+                        [conversationId]: { ...current, statusText },
+                      };
+                    });
+                  },
+                  onDelta: (delta) => {
+                    if (delta.answerDelta || delta.explanationDelta) {
+                      receivedVisibleDelta = true;
+                    }
+                    setAiActiveByConv((prev) => {
+                      const current = prev[conversationId];
+                      if (!current || current.requestId !== job.id) return prev;
+                      return {
+                        ...prev,
+                        [conversationId]: {
+                          ...current,
+                          statusText: 'Streaming answer...',
+                          streamContent: current.streamContent + (delta.answerDelta || ''),
+                          streamExplanation:
+                            current.streamExplanation + (delta.explanationDelta || ''),
+                        },
+                      };
+                    });
+                  },
+                }
+              );
+            } catch (streamErr) {
+              const abortedByUser =
+                controller.signal.aborted ||
+                (streamErr instanceof DOMException && streamErr.name === 'AbortError') ||
+                (streamErr instanceof ApiError && streamErr.code === 'REQUEST_ABORTED');
+
+              const streamApiErr = streamErr instanceof ApiError ? streamErr : null;
+              const canFallbackToJsonAsk =
+                !abortedByUser &&
+                !receivedVisibleDelta &&
+                streamApiErr?.code !== 'OFFLINE' &&
+                streamApiErr?.code !== 'RATE_LIMITED' &&
+                streamApiErr?.status !== 429 &&
+                streamApiErr?.status !== 400 &&
+                streamApiErr?.status !== 402 &&
+                streamApiErr?.status !== 403 &&
+                streamApiErr?.status !== 405 &&
+                (streamApiErr?.code === 'STREAM_INCOMPLETE' ||
+                  streamApiErr?.retryable === true ||
+                  streamErr instanceof TypeError);
+
+              if (!canFallbackToJsonAsk) {
+                throw streamErr;
+              }
+
+              setAiActiveByConv((prev) => {
+                const current = prev[conversationId];
+                if (!current || current.requestId !== job.id) return prev;
+                return {
+                  ...prev,
+                  [conversationId]: {
+                    ...current,
+                    statusText: 'Switching to standard response mode...',
+                  },
+                };
+              });
+
+              doneRes = await api.askAI({
+                question: job.question,
+                language: job.language,
+                conversationId,
+                requestId: job.id,
+                signal: controller.signal,
+              });
+            }
+
+            const nextMessages = Array.isArray(doneRes?.messages) ? doneRes.messages : [];
+            syncConversationMessages(conversationId, nextMessages);
+            if (Array.isArray(doneRes?.conversations)) {
+              setConversations(doneRes.conversations);
+            }
+          } catch (err) {
+            const isUserAbort =
+              controller.signal.aborted ||
+              (err instanceof DOMException && err.name === 'AbortError') ||
+              (err instanceof ApiError && err.code === 'REQUEST_ABORTED');
+
+            if (!isUserAbort) {
+              const apiErr = err instanceof ApiError ? err : null;
+              const message =
+                err instanceof Error && err.message
+                  ? err.message
+                  : 'Unable to reach Noor AI assistant right now. Please try again.';
+              const failedItem: AIFailedPrompt = {
+                id: `fail-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                conversationId,
+                question: job.question,
+                language: job.language,
+                error: message,
+                retryable: apiErr ? apiErr.retryable : true,
+                retryAfterSec: apiErr?.retryAfterSec,
+                createdAt: new Date().toISOString(),
+              };
+              const nextFailedList = [...(failedByConvRef.current[conversationId] ?? []), failedItem];
+              failedByConvRef.current = {
+                ...failedByConvRef.current,
+                [conversationId]: nextFailedList,
+              };
+              setAiFailedByConv((prev) => ({
+                ...prev,
+                [conversationId]: nextFailedList,
+              }));
+            }
+          } finally {
+            if (abortControllersByConvRef.current[conversationId] === controller) {
+              delete abortControllersByConvRef.current[conversationId];
+            }
+            setAiActiveByConv((prev) => {
+              if (!prev[conversationId] || prev[conversationId].requestId !== job.id) {
+                return prev;
+              }
+              const next = { ...prev };
+              delete next[conversationId];
+              return next;
+            });
+          }
+        }
+      } finally {
+        runningConvSetRef.current.delete(conversationId);
+        // Check if another job slipped in right before deletion
+        if ((queuesByConvRef.current[conversationId] ?? []).length > 0) {
+          void pumpConversationQueue(conversationId);
+        }
+      }
+    },
+    [syncConversationMessages]
+  );
+
+  const enqueueAiQuestion = useCallback(
+    (params: { question: string; language: AppLanguage | 'auto'; conversationId?: string }) => {
+      const trimmed = params.question.trim();
+      if (!trimmed) return;
+      const convId = params.conversationId || activeConversationIdRef.current || 'conv-default';
+
+      // Guard rapid accidental double-taps (< 400ms identical prompt in same chat)
+      const now = Date.now();
+      const lastSub = lastSubmittedRef.current[convId];
+      if (lastSub && lastSub.text === trimmed && now - lastSub.at < 400) {
+        return;
+      }
+      lastSubmittedRef.current[convId] = { text: trimmed, at: now };
+
+      const job: AIQueuedJob = {
+        id: `req-${now}-${Math.random().toString(36).slice(2, 8)}`,
+        conversationId: convId,
+        question: trimmed,
+        language: params.language,
+        createdAt: new Date(now).toISOString(),
+      };
+
+      const nextQueue = [...(queuesByConvRef.current[convId] ?? []), job];
+      queuesByConvRef.current = {
+        ...queuesByConvRef.current,
+        [convId]: nextQueue,
+      };
+      setAiQueuesByConv((prev) => ({
+        ...prev,
+        [convId]: nextQueue,
+      }));
+
+      void pumpConversationQueue(convId);
+    },
+    [pumpConversationQueue]
+  );
+
+  const retryFailedAiQuestion = useCallback(
+    (conversationId: string, failedId: string) => {
+      const list = failedByConvRef.current[conversationId] ?? [];
+      const target = list.find((f) => f.id === failedId);
+      if (!target) return;
+      const nextList = list.filter((f) => f.id !== failedId);
+      failedByConvRef.current = {
+        ...failedByConvRef.current,
+        [conversationId]: nextList,
+      };
+      setAiFailedByConv((prev) => ({
+        ...prev,
+        [conversationId]: nextList,
+      }));
+      enqueueAiQuestion({
+        question: target.question,
+        language: target.language,
+        conversationId,
+      });
+    },
+    [enqueueAiQuestion]
+  );
+
+  const dismissFailedAiQuestion = useCallback((conversationId: string, failedId: string) => {
+    const list = failedByConvRef.current[conversationId] ?? [];
+    const nextList = list.filter((f) => f.id !== failedId);
+    failedByConvRef.current = {
+      ...failedByConvRef.current,
+      [conversationId]: nextList,
+    };
+    setAiFailedByConv((prev) => ({
+      ...prev,
+      [conversationId]: nextList,
+    }));
+  }, []);
+
+  const cancelAiRequest = useCallback((conversationId: string) => {
+    queuesByConvRef.current = {
+      ...queuesByConvRef.current,
+      [conversationId]: [],
+    };
+    setAiQueuesByConv((prev) => ({
+      ...prev,
+      [conversationId]: [],
+    }));
+    const controller = abortControllersByConvRef.current[conversationId];
+    if (controller) {
+      controller.abort();
+    }
+  }, []);
+
+  const startNewConversation = useCallback(async (): Promise<string> => {
     const res = await api.createConversation();
+    conversationCacheRef.current[res.conversation.id] = res.messages;
     setConversations(res.conversations);
+    activeConversationIdRef.current = res.conversation.id;
     setActiveConversationId(res.conversation.id);
     setChatMessages(res.messages);
+    return res.conversation.id;
   }, []);
 
   const selectConversation = useCallback(async (conversationId: string) => {
+    const nonce = ++selectNonceRef.current;
+    activeConversationIdRef.current = conversationId;
     setActiveConversationId(conversationId);
+
+    const cached = conversationCacheRef.current[conversationId];
+    if (cached && cached.length > 0) {
+      setChatMessages(cached);
+    }
+
     const msgs = await api.getConversationMessages(conversationId);
-    setChatMessages(msgs);
+    conversationCacheRef.current[conversationId] = msgs;
+    if (selectNonceRef.current === nonce && activeConversationIdRef.current === conversationId) {
+      setChatMessages(msgs);
+    }
   }, []);
 
-  const removeConversation = useCallback(async (conversationId: string) => {
-    const res = await api.deleteConversation(conversationId);
-    setConversations(res.conversations);
-    setActiveConversationId(res.activeConversationId);
-    setChatMessages(res.messages);
-  }, []);
+  const removeConversation = useCallback(
+    async (conversationId: string) => {
+      cancelAiRequest(conversationId);
+      const nextFailed = { ...failedByConvRef.current };
+      delete nextFailed[conversationId];
+      failedByConvRef.current = nextFailed;
+      setAiFailedByConv((prev) => {
+        const next = { ...prev };
+        delete next[conversationId];
+        return next;
+      });
+      delete conversationCacheRef.current[conversationId];
+
+      const res = await api.deleteConversation(conversationId);
+      conversationCacheRef.current[res.activeConversationId] = res.messages;
+      setConversations(res.conversations);
+      activeConversationIdRef.current = res.activeConversationId;
+      setActiveConversationId(res.activeConversationId);
+      setChatMessages(res.messages);
+    },
+    [cancelAiRequest]
+  );
 
   const clearChat = useCallback(async () => {
-    const fresh = await api.clearAIHistory(activeConversationId);
-    setChatMessages(fresh);
-  }, [activeConversationId]);
+    const convId = activeConversationIdRef.current;
+    cancelAiRequest(convId);
+    const nextFailed = { ...failedByConvRef.current };
+    delete nextFailed[convId];
+    failedByConvRef.current = nextFailed;
+    setAiFailedByConv((prev) => {
+      const next = { ...prev };
+      delete next[convId];
+      return next;
+    });
+    const fresh = await api.clearAIHistory(convId);
+    syncConversationMessages(convId, fresh);
+  }, [cancelAiRequest, syncConversationMessages]);
 
   const recordQuizAttempt = useCallback(
     async (attempt: QuizAttempt) => {
@@ -2202,6 +2605,13 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       setActiveConversationId,
       chatMessages,
       setChatMessages,
+      aiQueuesByConv,
+      aiActiveByConv,
+      aiFailedByConv,
+      enqueueAiQuestion,
+      retryFailedAiQuestion,
+      dismissFailedAiQuestion,
+      cancelAiRequest,
       startNewConversation,
       selectConversation,
       removeConversation,
@@ -2288,6 +2698,13 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       conversations,
       activeConversationId,
       chatMessages,
+      aiQueuesByConv,
+      aiActiveByConv,
+      aiFailedByConv,
+      enqueueAiQuestion,
+      retryFailedAiQuestion,
+      dismissFailedAiQuestion,
+      cancelAiRequest,
       startNewConversation,
       selectConversation,
       removeConversation,

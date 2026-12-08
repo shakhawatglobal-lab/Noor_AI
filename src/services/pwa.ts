@@ -10,15 +10,12 @@ interface BeforeInstallPromptEvent extends Event {
 let deferredPromptGlobal: BeforeInstallPromptEvent | null = null;
 const installListeners = new Set<() => void>();
 
-const RAW_PROBE_API_BASE =
-  typeof import.meta !== 'undefined' &&
-  typeof import.meta.env?.VITE_API_BASE_URL === 'string'
-    ? import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, '')
-    : '';
+import { getEffectiveApiBase } from './apiBase';
 
 function getHealthProbeUrl(): string {
-  if (RAW_PROBE_API_BASE) {
-    return `${RAW_PROBE_API_BASE}/api/health`;
+  const apiBase = getEffectiveApiBase();
+  if (apiBase) {
+    return `${apiBase}/api/health`;
   }
   if (typeof window !== 'undefined') {
     return `${window.location.origin}/api/health`;

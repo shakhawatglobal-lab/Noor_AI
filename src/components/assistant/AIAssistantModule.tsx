@@ -12,13 +12,13 @@ import {
   Send,
   Share2,
   Sparkles,
+  Square,
   Trash2,
   WifiOff,
   X,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
-import { api } from '../../services/api';
 import { verifyOnlineConnectivity } from '../../services/pwa';
 import type { AppLanguage, CitationVerificationStatus } from '../../types/noor';
 import { copyToClipboard, shareIslamicText } from '../../utils/shareUtils';
@@ -67,11 +67,15 @@ export function AIAssistantModule() {
     setActiveTab,
     openTool,
     conversations,
-    setConversations,
     activeConversationId,
-    setActiveConversationId,
     chatMessages,
-    setChatMessages,
+    aiQueuesByConv,
+    aiActiveByConv,
+    aiFailedByConv,
+    enqueueAiQuestion,
+    retryFailedAiQuestion,
+    dismissFailedAiQuestion,
+    cancelAiRequest,
     startNewConversation,
     selectConversation,
     removeConversation,
@@ -85,9 +89,7 @@ export function AIAssistantModule() {
 
   const [input, setInput] = useState('');
   const [aiLanguage, setAiLanguage] = useState<AppLanguage | 'auto'>('auto');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
@@ -98,6 +100,9 @@ export function AIAssistantModule() {
   const voiceBaseInputRef = useRef<string>('');
   const safeConversations = Array.isArray(conversations) ? conversations : [];
   const safeMessages = Array.isArray(chatMessages) ? chatMessages : [];
+  const activeReq = aiActiveByConv[activeConversationId];
+  const queuedJobs = aiQueuesByConv[activeConversationId] ?? [];
+  const failedPrompts = aiFailedByConv[activeConversationId] ?? [];
 
   const speechCtor =
     typeof window !== 'undefined'
@@ -213,83 +218,48 @@ export function AIAssistantModule() {
   };
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [safeMessages.length, loading]);
+    bottomRef.current?.scrollIntoView({
+      behavior: activeReq?.streamContent ? 'auto' : 'smooth',
+    });
+  }, [
+    safeMessages.length,
+    activeReq?.requestId,
+    activeReq?.streamContent?.length,
+    queuedJobs.length,
+    failedPrompts.length,
+  ]);
 
-  const sendQuestion = async (questionText: string) => {
+  const sendQuestion = (questionText: string) => {
     const trimmed = questionText.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed) return;
 
     stopVoiceDictation();
-
-    if (!isOnline) {
-      const reachable = await verifyOnlineConnectivity();
-      if (!reachable) {
-        setError(t.assistant.offlineBannerTitle);
-        setLastFailedQuestion(trimmed);
-        return;
-      }
-    }
-
-    setError(null);
+    setLocalError(null);
     setVoiceNote(null);
-    setLastFailedQuestion(null);
-    setLoading(true);
     setInput('');
 
-    const optimisticUserId = `temp-u-${Date.now()}`;
-    setChatMessages((prev) => [
-      ...(Array.isArray(prev) ? prev : []),
-      {
-        id: optimisticUserId,
-        conversationId: activeConversationId,
-        role: 'user',
-        content: trimmed,
-        language: aiLanguage,
-        createdAt: new Date().toISOString(),
-      },
-    ]);
-
-    try {
-      const res = await api.askAI({
-        question: trimmed,
-        language: aiLanguage,
-        conversationId: activeConversationId,
-      });
-      setChatMessages(Array.isArray(res?.messages) ? res.messages : []);
-      if (Array.isArray(res?.conversations)) setConversations(res.conversations);
-      if (res?.activeConversationId) setActiveConversationId(res.activeConversationId);
-    } catch (err) {
-      setChatMessages((prev) =>
-        (Array.isArray(prev) ? prev : []).filter((m) => m.id !== optimisticUserId)
-      );
-      setLastFailedQuestion(trimmed);
-      const rawMessage = err instanceof Error ? err.message : '';
-      if (rawMessage.includes('503') || rawMessage.toLowerCase().includes('unavailable')) {
-        setError(
-          'Noor AI model service is temporarily busy (503). Your question is saved — tap Retry in a moment.'
-        );
-      } else {
-        setError(
-          rawMessage || 'Unable to reach Noor AI assistant right now. Please try again.'
-        );
-      }
-    } finally {
-      setLoading(false);
-    }
+    enqueueAiQuestion({
+      question: trimmed,
+      language: aiLanguage,
+      conversationId: activeConversationId,
+    });
   };
 
   useEffect(() => {
     if (prefilledAiPrompt) {
       const q = prefilledAiPrompt;
       clearPrefilledAiPrompt();
-      void sendQuestion(q);
+      enqueueAiQuestion({
+        question: q,
+        language: aiLanguage,
+        conversationId: activeConversationId,
+      });
     }
-  }, [prefilledAiPrompt]);
+  }, [prefilledAiPrompt, activeConversationId, aiLanguage, clearPrefilledAiPrompt, enqueueAiQuestion]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void sendQuestion(input);
+    sendQuestion(input);
   };
 
   const handleCopy = async (id: string, text: string) => {
@@ -298,7 +268,7 @@ export function AIAssistantModule() {
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
     } else if (res.error) {
-      setError(res.error);
+      setLocalError(res.error);
     }
   };
 
@@ -309,7 +279,7 @@ export function AIAssistantModule() {
       setShareNote('Answer copied to clipboard for sharing.');
       setTimeout(() => setShareNote(null), 2500);
     } else if (!res.ok && res.method === 'failed' && res.error) {
-      setError(res.error);
+      setLocalError(res.error);
     }
   };
 
@@ -317,16 +287,15 @@ export function AIAssistantModule() {
     if (!isOnline) {
       const reachable = await verifyOnlineConnectivity();
       if (!reachable) {
-        setError(t.assistant.offlineBannerTitle);
+        setLocalError(t.assistant.offlineBannerTitle);
         return;
       }
     }
-    setError(null);
-    setLastFailedQuestion(null);
+    setLocalError(null);
     try {
       await startNewConversation();
     } catch (err) {
-      setError(
+      setLocalError(
         err instanceof Error ? err.message : 'Unable to start a new conversation right now.'
       );
     }
@@ -336,35 +305,33 @@ export function AIAssistantModule() {
     if (!isOnline) {
       const reachable = await verifyOnlineConnectivity();
       if (!reachable) {
-        setError(t.assistant.offlineBannerTitle);
+        setLocalError(t.assistant.offlineBannerTitle);
         return;
       }
     }
-    setError(null);
-    setLastFailedQuestion(null);
+    setLocalError(null);
     try {
       await clearChat();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to clear conversation history.');
+      setLocalError(err instanceof Error ? err.message : 'Unable to clear conversation history.');
     }
   };
 
   const handleSelectConversation = async (id: string) => {
-    setError(null);
-    setLastFailedQuestion(null);
+    setLocalError(null);
     try {
       await selectConversation(id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load conversation.');
+      setLocalError(err instanceof Error ? err.message : 'Unable to load conversation.');
     }
   };
 
   const handleRemoveConversation = async (id: string) => {
-    setError(null);
+    setLocalError(null);
     try {
       await removeConversation(id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete conversation.');
+      setLocalError(err instanceof Error ? err.message : 'Unable to delete conversation.');
     }
   };
 
@@ -381,8 +348,7 @@ export function AIAssistantModule() {
             <button
               type="button"
               onClick={() => void handleStartNewConversation()}
-              disabled={loading}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
             >
               <MessageSquarePlus className="h-4 w-4" />
               <span>{t.assistant.newChat}</span>
@@ -390,9 +356,8 @@ export function AIAssistantModule() {
             <button
               type="button"
               onClick={() => void handleClearChat()}
-              disabled={loading}
               aria-label="Clear chat"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/15 hover:bg-rose-500/80 backdrop-blur-md border border-white/25 px-3 py-1.5 text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/15 hover:bg-rose-500/80 backdrop-blur-md border border-white/25 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
             >
               <Trash2 className="h-4 w-4" />
               <span className="hidden sm:inline">Clear chat</span>
@@ -447,6 +412,8 @@ export function AIAssistantModule() {
           {safeConversations.map((conv) => {
             if (!conv?.id) return null;
             const isActive = conv.id === activeConversationId;
+            const convActive = Boolean(aiActiveByConv[conv.id]);
+            const convQueuedCount = aiQueuesByConv[conv.id]?.length ?? 0;
             return (
               <div
                 key={conv.id}
@@ -459,14 +426,25 @@ export function AIAssistantModule() {
                 <button
                   type="button"
                   onClick={() => void handleSelectConversation(conv.id)}
-                  className={`min-h-[44px] px-3.5 text-xs font-semibold max-w-[190px] truncate cursor-pointer ${
+                  className={`min-h-[44px] px-3.5 text-xs font-semibold max-w-[210px] inline-flex items-center gap-1.5 cursor-pointer ${
                     isActive
                       ? 'text-indigo-700 dark:text-sky-300'
                       : 'text-[#496584] dark:text-[#98B4D4]'
                   }`}
                   title={conv.title || 'Conversation'}
                 >
-                  {conv.title || 'Conversation'}
+                  {convActive && (
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 rounded-full bg-sky-500 animate-pulse shrink-0"
+                    />
+                  )}
+                  <span className="truncate">{conv.title || 'Conversation'}</span>
+                  {convQueuedCount > 0 && (
+                    <span className="text-[10px] font-bold text-indigo-600 dark:text-sky-300 shrink-0">
+                      +{convQueuedCount}
+                    </span>
+                  )}
                 </button>
                 {safeConversations.length > 1 && (
                   <button
@@ -523,9 +501,8 @@ export function AIAssistantModule() {
           <button
             key={q}
             type="button"
-            disabled={loading}
-            onClick={() => void sendQuestion(q)}
-            className="text-left min-h-[44px] rounded-2xl border border-indigo-400/25 dark:border-sky-400/20 bg-white/95 dark:bg-[#0D1E3A] px-4 py-2.5 text-xs font-medium text-[#0C1E38] dark:text-[#E2EEFF] hover:border-indigo-500/55 dark:hover:border-sky-400/50 hover:shadow-sm disabled:opacity-55 transition-all cursor-pointer"
+            onClick={() => sendQuestion(q)}
+            className="text-left min-h-[44px] rounded-2xl border border-indigo-400/25 dark:border-sky-400/20 bg-white/95 dark:bg-[#0D1E3A] px-4 py-2.5 text-xs font-medium text-[#0C1E38] dark:text-[#E2EEFF] hover:border-indigo-500/55 dark:hover:border-sky-400/50 hover:shadow-sm transition-all cursor-pointer"
           >
             {q}
           </button>
@@ -783,9 +760,8 @@ export function AIAssistantModule() {
                       <button
                         key={idx}
                         type="button"
-                        disabled={loading}
-                        onClick={() => void sendQuestion(f)}
-                        className="min-h-[40px] text-left text-xs font-semibold text-indigo-800 dark:text-sky-200 bg-indigo-500/10 dark:bg-sky-500/15 hover:bg-indigo-500/18 dark:hover:bg-sky-500/25 px-3.5 py-1.5 rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
+                        onClick={() => sendQuestion(f)}
+                        className="min-h-[40px] text-left text-xs font-semibold text-indigo-800 dark:text-sky-200 bg-indigo-500/10 dark:bg-sky-500/15 hover:bg-indigo-500/18 dark:hover:bg-sky-500/25 px-3.5 py-1.5 rounded-xl transition-colors cursor-pointer"
                       >
                         {f}
                       </button>
@@ -797,35 +773,143 @@ export function AIAssistantModule() {
           );
         })}
 
-        {loading && (
-          <SurfaceCard accent="sky" className="p-5 flex items-center gap-3">
-            <div className="h-5 w-5 rounded-full border-2 border-sky-500/20 border-t-sky-500 animate-spin" />
-            <span className="text-sm font-medium text-[#496584] dark:text-[#98B4D4]">
-              Retrieving verified Islamic sources and validating citations...
-            </span>
-          </SurfaceCard>
+        {/* Active Streaming Request */}
+        {activeReq && (
+          <div className="space-y-4">
+            <div className="flex justify-end">
+              <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-600 px-4 py-3 text-sm text-white shadow-lg shadow-blue-900/20 break-words">
+                <p className="whitespace-pre-wrap leading-relaxed">{activeReq.question}</p>
+              </div>
+            </div>
+
+            <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
+                <span className="inline-flex items-center gap-2 font-semibold text-indigo-700 dark:text-sky-300">
+                  <span className="h-6 w-6 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white inline-flex items-center justify-center shadow-sm">
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </span>
+                  <span>
+                    {activeReq.streamContent ? 'Noor AI · Streaming Response' : activeReq.statusText}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => cancelAiRequest(activeConversationId)}
+                  aria-label="Stop generating response"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 hover:bg-rose-500/20 px-3 text-xs font-semibold text-rose-700 dark:text-rose-300 transition-colors cursor-pointer"
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                  <span>Stop</span>
+                </button>
+              </div>
+
+              {activeReq.streamContent ? (
+                <div
+                  dir="auto"
+                  className="text-[15px] leading-relaxed text-[#0C1E38] dark:text-[#F0F7FF] whitespace-pre-wrap"
+                >
+                  {activeReq.streamContent}
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-1.5 h-4 ml-1 align-middle rounded-sm bg-sky-500 animate-pulse"
+                  />
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 py-1">
+                  <div className="h-5 w-5 rounded-full border-2 border-sky-500/20 border-t-sky-500 animate-spin shrink-0" />
+                  <span className="text-sm font-medium text-[#496584] dark:text-[#98B4D4]">
+                    {activeReq.statusText}
+                  </span>
+                </div>
+              )}
+
+              {activeReq.streamExplanation &&
+                activeReq.streamExplanation.trim() !== activeReq.streamContent.trim() && (
+                  <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 space-y-1">
+                    <p className="text-xs font-semibold text-indigo-700 dark:text-sky-300">
+                      Context &amp; Explanation
+                    </p>
+                    <p
+                      dir="auto"
+                      className="text-xs sm:text-[13px] leading-relaxed text-[#35506E] dark:text-[#B4CCE6] whitespace-pre-wrap"
+                    >
+                      {activeReq.streamExplanation}
+                    </p>
+                  </div>
+                )}
+            </SurfaceCard>
+          </div>
         )}
 
-        {error && (
-          <SurfaceCard className="p-4 border-rose-400/50 dark:border-rose-500/40 bg-rose-50/85 dark:bg-rose-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-800 dark:text-rose-200">
-            <span>{error}</span>
-            {lastFailedQuestion && (
-              <button
-                type="button"
-                onClick={() => void sendQuestion(lastFailedQuestion)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-1.5 text-xs font-semibold self-start sm:self-auto shrink-0 cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>{t.assistant.retryLast}</span>
-              </button>
-            )}
+        {/* Queued Follow-Up Questions */}
+        {queuedJobs.map((job) => (
+          <div key={job.id} className="flex flex-col items-end gap-1">
+            <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-sky-500/85 via-blue-600/85 to-indigo-600/85 px-4 py-3 text-sm text-white shadow-md shadow-blue-900/15 break-words">
+              <p className="whitespace-pre-wrap leading-relaxed">{job.question}</p>
+            </div>
+            <span className="text-[11px] font-medium text-[#496584] dark:text-[#98B4D4] px-1">
+              Queued · waiting turn
+            </span>
+          </div>
+        ))}
+
+        {/* Failed Prompts Preserved Inline with Retry */}
+        {failedPrompts.map((fail) => (
+          <div key={fail.id} className="space-y-2.5">
+            <div className="flex justify-end">
+              <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-sky-500/75 via-blue-600/75 to-indigo-600/75 px-4 py-3 text-sm text-white shadow-sm break-words">
+                <p className="whitespace-pre-wrap leading-relaxed">{fail.question}</p>
+              </div>
+            </div>
+            <SurfaceCard className="p-4 border-rose-400/50 dark:border-rose-500/40 bg-rose-50/85 dark:bg-rose-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-800 dark:text-rose-200">
+              <div className="space-y-0.5 min-w-0">
+                <p>{fail.error}</p>
+                {fail.retryAfterSec ? (
+                  <p className="text-xs text-rose-700/85 dark:text-rose-300/85">
+                    Suggested wait: ~{fail.retryAfterSec}s before retrying.
+                  </p>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => retryFailedAiQuestion(activeConversationId, fail.id)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>{t.assistant.retryLast}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => dismissFailedAiQuestion(activeConversationId, fail.id)}
+                  aria-label="Dismiss failed prompt"
+                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-rose-400/40 hover:bg-rose-500/15 text-rose-700 dark:text-rose-200 cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </SurfaceCard>
+          </div>
+        ))}
+
+        {localError && (
+          <SurfaceCard className="p-4 border-rose-400/50 dark:border-rose-500/40 bg-rose-50/85 dark:bg-rose-950/30 flex items-center justify-between gap-3 text-sm text-rose-800 dark:text-rose-200">
+            <span>{localError}</span>
+            <button
+              type="button"
+              onClick={() => setLocalError(null)}
+              aria-label="Dismiss message"
+              className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:bg-rose-500/15 cursor-pointer shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </SurfaceCard>
         )}
 
         <div ref={bottomRef} />
       </div>
 
-      {/* Question Composer with Voice Dictation */}
+      {/* Question Composer with Voice Dictation (Always Unlocked for Multi-Question Queueing) */}
       <SurfaceCard
         accent="royal"
         className="p-3 sm:p-4 sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 shadow-xl shadow-sky-950/15 space-y-2"
@@ -858,7 +942,6 @@ export function AIAssistantModule() {
           <button
             type="button"
             onClick={toggleVoiceDictation}
-            disabled={loading}
             aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
             title={
               isListening
@@ -881,16 +964,17 @@ export function AIAssistantModule() {
             placeholder={
               isListening
                 ? 'Listening… spoken words appear here'
-                : t.assistant.sendPlaceholder
+                : activeReq
+                  ? 'Ask a follow-up question (queues automatically)...'
+                  : t.assistant.sendPlaceholder
             }
-            disabled={loading}
             aria-label="Ask Noor AI"
-            className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3.5 sm:px-4 text-sm text-[#0C1E38] dark:text-[#F0F7FF] placeholder:text-[#6B87A6] focus:outline-none focus:ring-2 focus:ring-sky-500/50 disabled:opacity-60"
+            className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3.5 sm:px-4 text-sm text-[#0C1E38] dark:text-[#F0F7FF] placeholder:text-[#6B87A6] focus:outline-none focus:ring-2 focus:ring-sky-500/50"
           />
 
           <button
             type="submit"
-            disabled={loading || !input.trim()}
+            disabled={!input.trim()}
             className="noor-btn-3d min-h-[44px] px-3.5 sm:px-4 rounded-xl text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-45 cursor-pointer shrink-0"
           >
             <Send className="h-4 w-4 rtl:rotate-180" />

@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
 import http from 'http';
@@ -74,8 +75,10 @@ import {
   releaseNodePushDeliveryLog,
   pruneOldNodePushDeliveryLogs,
 } from './server/db.ts';
+import { classifyGeminiError } from './server/aiShared.ts';
 import {
   askIslamicAssistant,
+  askIslamicAssistantStream,
   buildWelcomeAssistantMessage,
   generateIslamicQuiz,
 } from './server/gemini.ts';
@@ -176,22 +179,54 @@ const isProduction = process.env.NODE_ENV === 'production';
 const aiRateBuckets = new Map<string, number[]>();
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQUESTS = 24;
+const RATE_SHARED_IP_AUTH_MAX = 120;
+const RATE_SHARED_IP_GUEST_MAX = 72;
 
-function checkAiRateLimit(req: express.Request, res: express.Response): boolean {
-  const key = req.ip || 'local';
-  const now = Date.now();
-  const timestamps = (aiRateBuckets.get(key) ?? []).filter(
-    (t) => now - t < RATE_WINDOW_MS
-  );
-  if (timestamps.length >= RATE_MAX_REQUESTS) {
-    res.setHeader('Retry-After', '60');
-    res.status(429).json({
-      error: 'Too many AI requests in a short period. Please wait a moment and try again.',
-    });
-    return false;
+function hitMemoryBucket(key: string, maxRequests: number, now: number): { allowed: boolean; retryAfterSec: number } {
+  const timestamps = (aiRateBuckets.get(key) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (timestamps.length >= maxRequests) {
+    const oldest = timestamps[0] ?? now;
+    const retryAfterSec = Math.max(1, Math.ceil((RATE_WINDOW_MS - (now - oldest)) / 1000));
+    aiRateBuckets.set(key, timestamps);
+    return { allowed: false, retryAfterSec };
   }
   timestamps.push(now);
   aiRateBuckets.set(key, timestamps);
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function checkAiRateLimit(req: express.Request, res: express.Response): boolean {
+  const ip = req.ip || 'local';
+  const now = Date.now();
+  const authUser = resolveAuthUser(req);
+  const rawGuest = String(req.header('x-noor-guest-token') || '').trim();
+  const hasGuestToken = /^g_[A-Za-z0-9_.-]{8,}$/.test(rawGuest);
+
+  const primary = authUser
+    ? hitMemoryBucket(`ai:user:${authUser.id}`, RATE_MAX_REQUESTS, now)
+    : hasGuestToken
+      ? hitMemoryBucket(`ai:guest:${rawGuest}`, RATE_MAX_REQUESTS, now)
+      : hitMemoryBucket(`ai:ip-new:${ip}`, RATE_MAX_REQUESTS, now);
+
+  const secondary = primary.allowed
+    ? hitMemoryBucket(
+        authUser ? `ai:ip-auth:${ip}` : `ai:ip-guest:${ip}`,
+        authUser ? RATE_SHARED_IP_AUTH_MAX : RATE_SHARED_IP_GUEST_MAX,
+        now
+      )
+    : primary;
+
+  if (!primary.allowed || !secondary.allowed) {
+    const retryAfterSec = !primary.allowed ? primary.retryAfterSec : secondary.retryAfterSec;
+    res.setHeader('Retry-After', String(retryAfterSec));
+    res.status(429).json({
+      error: 'Too many AI requests in a short period. Please wait a moment and try again.',
+      code: 'RATE_LIMITED',
+      retryable: true,
+      retryAfterSec,
+    });
+    return false;
+  }
   return true;
 }
 
@@ -232,75 +267,21 @@ function escapeHtml(text: string): string {
 function mapAiUpstreamError(
   err: unknown,
   context: 'chat' | 'quiz'
-): { status: number; message: string } {
-  const rawMessage =
-    err instanceof Error ? err.message : String(err ?? '');
-  const numericStatus =
-    err && typeof err === 'object' && 'status' in err && typeof (err as { status?: unknown }).status === 'number'
-      ? (err as { status: number }).status
-      : undefined;
-
-  if (
-    numericStatus === 402 ||
-    /\b402\b|PAYMENT_REQUIRED|billing required/i.test(rawMessage)
-  ) {
+): { status: number; code: string; message: string; retryable: boolean; retryAfterSec?: number } {
+  const classified = classifyGeminiError(err);
+  if (classified.code === 'AI_PROCESSING_ERROR') {
     return {
-      status: 402,
-      message:
-        'Gemini AI service billing or quota payment is required (HTTP 402). Please verify your AI Studio or Google Cloud billing status.',
-    };
-  }
-
-  if (rawMessage.includes('GEMINI_API_KEY')) {
-    return {
-      status: 503,
+      status: classified.status,
+      code: classified.code,
+      retryable: classified.retryable,
+      retryAfterSec: classified.retryAfterSec,
       message:
         context === 'chat'
-          ? 'Islamic AI service is not configured on the server.'
-          : 'AI quiz generator is not configured on the server.',
+          ? 'Islamic AI assistant encountered an unexpected error. Please try again.'
+          : 'Unable to generate AI quiz questions right now. Please try again.',
     };
   }
-
-  if (
-    numericStatus === 401 ||
-    numericStatus === 403 ||
-    /API_KEY_INVALID|PERMISSION_DENIED|\b401\b|\b403\b/i.test(rawMessage)
-  ) {
-    return {
-      status: 503,
-      message: 'Gemini AI service credentials are restricted or invalid on the server.',
-    };
-  }
-
-  if (
-    numericStatus === 429 ||
-    /\b429\b|TOO_MANY_REQUESTS|quota exceeded/i.test(rawMessage)
-  ) {
-    return {
-      status: 429,
-      message:
-        'Gemini AI rate or quota limit reached (HTTP 429). Please wait a moment and try again.',
-    };
-  }
-
-  if (
-    numericStatus === 503 ||
-    /503|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|timed out/i.test(rawMessage)
-  ) {
-    return {
-      status: 503,
-      message:
-        'Noor AI language service is experiencing temporary high demand. Please retry in a moment.',
-    };
-  }
-
-  return {
-    status: 500,
-    message:
-      context === 'chat'
-        ? 'Islamic AI assistant encountered an unexpected error. Please try again.'
-        : 'Unable to generate AI quiz questions right now. Please try again.',
-  };
+  return classified;
 }
 
 async function startServer() {
@@ -1576,7 +1557,7 @@ async function startServer() {
 
   app.post('/api/ai/conversations', (req, res) => {
     try {
-      const id = `conv-${Date.now()}`;
+      const id = `conv-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`;
       const rawTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
       const title = rawTitle ? rawTitle.slice(0, 80) : 'New Islamic Inquiry';
       const conv = ensureConversation(id, title);
@@ -1635,52 +1616,182 @@ async function startServer() {
     }
   });
 
-  // Islamic AI Knowledge Engine (RAG + Gemini + Citation Validation)
-  app.post('/api/ai/ask', async (req, res) => {
+  // Islamic AI Knowledge Engine (RAG + Gemini + Streaming SSE + Citation Validation)
+  const handleAiAsk = async (req: express.Request, res: express.Response, forceStream = false) => {
     if (!checkAiRateLimit(req, res)) return;
 
+    const wantsStream =
+      forceStream ||
+      req.body?.stream === true ||
+      (req.headers.accept || '').toLowerCase().includes('text/event-stream');
+
+    const rawQuestion = req.body?.question;
+    if (typeof rawQuestion !== 'string') {
+      res.status(400).json({ error: 'Question must be a text string.', retryable: false });
+      return;
+    }
+    const question = rawQuestion.trim();
+    if (!question) {
+      res.status(400).json({ error: 'Please enter a question.', retryable: false });
+      return;
+    }
+    if (question.length > 1500) {
+      res.status(400).json({
+        error: 'Question is too long (maximum 1,500 characters).',
+        retryable: false,
+      });
+      return;
+    }
+
+    const language = (['en', 'bn', 'ar', 'auto'].includes(req.body?.language)
+      ? req.body.language
+      : 'auto') as 'en' | 'bn' | 'ar' | 'auto';
+    const conversationId =
+      typeof req.body?.conversationId === 'string' && req.body.conversationId.trim()
+        ? req.body.conversationId.trim().slice(0, 100)
+        : 'conv-default';
+    const requestId =
+      typeof req.body?.requestId === 'string' && req.body.requestId.trim()
+        ? req.body.requestId.trim().slice(0, 80)
+        : `req-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+
+    const abortController = new AbortController();
+    const onClientClose = () => {
+      if (!res.writableEnded && !res.writableFinished) {
+        abortController.abort();
+      }
+    };
+    res.on('close', onClientClose);
+
     try {
-      const rawQuestion = req.body?.question;
-      if (typeof rawQuestion !== 'string') {
-        res.status(400).json({ error: 'Question must be a text string.' });
-        return;
-      }
-      const question = rawQuestion.trim();
-      if (!question) {
-        res.status(400).json({ error: 'Please enter a question.' });
-        return;
-      }
-      if (question.length > 1500) {
-        res.status(400).json({ error: 'Question is too long (maximum 1,500 characters).' });
-        return;
-      }
-
-      const language = (['en', 'bn', 'ar', 'auto'].includes(req.body?.language)
-        ? req.body.language
-        : 'auto') as 'en' | 'bn' | 'ar' | 'auto';
-      const conversationId =
-        typeof req.body?.conversationId === 'string' && req.body.conversationId.trim()
-          ? req.body.conversationId.trim()
-          : 'conv-default';
-
       ensureConversation(conversationId);
       const serverHistory = getChatMessages(conversationId)
         .slice(-6)
         .map((m) => ({ role: m.role, content: m.content }));
-
       const prefs = getPreferences();
+
+      if (wantsStream) {
+        res.status(200);
+        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.flushHeaders?.();
+
+        const sendEvent = (event: string, data: unknown) => {
+          if (res.writableEnded || abortController.signal.aborted) return;
+          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        };
+
+        try {
+          const pipeline = await askIslamicAssistantStream({
+            question,
+            language,
+            history: serverHistory,
+            preferredMadhab: prefs.madhab,
+            signal: abortController.signal,
+            onMeta: (meta) => {
+              sendEvent('meta', {
+                requestId,
+                conversationId,
+                ...meta,
+              });
+            },
+            onDelta: (delta) => {
+              sendEvent('delta', {
+                requestId,
+                conversationId,
+                answerDelta: delta.answerDelta,
+                explanationDelta: delta.explanationDelta,
+              });
+            },
+          });
+
+          if (abortController.signal.aborted || res.writableEnded) {
+            return;
+          }
+
+          updateConversationTitleIfDefault(conversationId, question);
+          const now = Date.now();
+          const userMsg: AIChatMessage = {
+            id: `u-${now}-${crypto.randomUUID().slice(0, 8)}`,
+            conversationId,
+            role: 'user',
+            content: question,
+            language: pipeline.retrieval.detectedLanguage,
+            createdAt: new Date(now).toISOString(),
+          };
+          const assistantMsg: AIChatMessage = {
+            id: `a-${now + 1}-${crypto.randomUUID().slice(0, 8)}`,
+            conversationId,
+            role: 'assistant',
+            content: pipeline.validated.answer,
+            explanation: pipeline.validated.explanation,
+            language: pipeline.retrieval.detectedLanguage,
+            intent: pipeline.retrieval.intent,
+            quranReferences: pipeline.validated.quranReferences,
+            hadithReferences: pipeline.validated.hadithReferences,
+            madhabNotes: pipeline.validated.madhabNotes,
+            sourcesUsed: pipeline.validated.sourcesUsed,
+            scholarlyDisclaimer: pipeline.validated.scholarlyDisclaimer,
+            suggestedFollowUps: pipeline.validated.suggestedFollowUps,
+            createdAt: new Date(now + 1).toISOString(),
+          };
+
+          const messages = appendChatMessages([userMsg, assistantMsg], conversationId);
+          const conversations = listConversations();
+
+          sendEvent('done', {
+            requestId,
+            userMsg,
+            assistantMsg,
+            messages,
+            conversations,
+            activeConversationId: conversationId,
+            metrics: {
+              ttftMs: pipeline.ttftMs ?? pipeline.latencyMs,
+              totalMs: pipeline.latencyMs,
+              model: pipeline.model,
+            },
+          });
+          res.end();
+        } catch (err) {
+          if (abortController.signal.aborted || res.writableEnded) {
+            if (!res.writableEnded) res.end();
+            return;
+          }
+          const mapped = mapAiUpstreamError(err, 'chat');
+          sendEvent('error', {
+            requestId,
+            conversationId,
+            error: mapped.message,
+            code: mapped.code,
+            status: mapped.status,
+            retryable: mapped.retryable,
+            retryAfterSec: mapped.retryAfterSec,
+          });
+          res.end();
+        }
+        return;
+      }
+
       const pipeline = await askIslamicAssistant({
         question,
         language,
         history: serverHistory,
         preferredMadhab: prefs.madhab,
+        signal: abortController.signal,
       });
+
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
 
       updateConversationTitleIfDefault(conversationId, question);
 
       const now = Date.now();
       const userMsg: AIChatMessage = {
-        id: `u-${now}`,
+        id: `u-${now}-${crypto.randomUUID().slice(0, 8)}`,
         conversationId,
         role: 'user',
         content: question,
@@ -1689,7 +1800,7 @@ async function startServer() {
       };
 
       const assistantMsg: AIChatMessage = {
-        id: `a-${now + 1}`,
+        id: `a-${now + 1}-${crypto.randomUUID().slice(0, 8)}`,
         conversationId,
         role: 'assistant',
         content: pipeline.validated.answer,
@@ -1714,11 +1825,39 @@ async function startServer() {
         messages,
         conversations,
         activeConversationId: conversationId,
+        metrics: {
+          totalMs: pipeline.latencyMs,
+          model: pipeline.model,
+        },
       });
     } catch (err) {
+      if (abortController.signal.aborted || res.writableEnded) {
+        if (!res.writableEnded) {
+          res.status(499).end();
+        }
+        return;
+      }
       const mapped = mapAiUpstreamError(err, 'chat');
-      res.status(mapped.status).json({ error: mapped.message });
+      if (mapped.retryAfterSec) {
+        res.setHeader('Retry-After', String(mapped.retryAfterSec));
+      }
+      res.status(mapped.status).json({
+        error: mapped.message,
+        code: mapped.code,
+        retryable: mapped.retryable,
+        retryAfterSec: mapped.retryAfterSec,
+      });
+    } finally {
+      res.off('close', onClientClose);
     }
+  };
+
+  app.post('/api/ai/ask', (req, res) => {
+    void handleAiAsk(req, res, false);
+  });
+
+  app.post('/api/ai/ask/stream', (req, res) => {
+    void handleAiAsk(req, res, true);
   });
 
   app.delete('/api/ai/history', (req, res) => {
@@ -1762,7 +1901,15 @@ async function startServer() {
       res.json({ questions });
     } catch (err) {
       const mapped = mapAiUpstreamError(err, 'quiz');
-      res.status(mapped.status).json({ error: mapped.message });
+      if (mapped.retryAfterSec) {
+        res.setHeader('Retry-After', String(mapped.retryAfterSec));
+      }
+      res.status(mapped.status).json({
+        error: mapped.message,
+        code: mapped.code,
+        retryable: mapped.retryable,
+        retryAfterSec: mapped.retryAfterSec,
+      });
     }
   });
 

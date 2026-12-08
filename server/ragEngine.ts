@@ -243,7 +243,11 @@ export async function retrieveIslamicSources(params: {
     }
   };
 
-  // 1. Validate & retrieve explicit Quran references
+  // 1. Validate & retrieve explicit Quran references in parallel
+  const validQuranRefs: Array<{
+    surahMeta: (typeof SURAHS_META)[number];
+    ayahNumber?: number;
+  }> = [];
   for (const ref of quranRefs.slice(0, 3)) {
     const surahMeta = SURAHS_META.find((s) => s.number === ref.surahNumber);
     if (!surahMeta) {
@@ -261,34 +265,59 @@ export async function retrieveIslamicSources(params: {
       );
       continue;
     }
+    validQuranRefs.push({ surahMeta, ayahNumber: ref.ayahNumber });
+  }
 
-    try {
-      const detail = await getSurahDetail(surahMeta.number);
+  const surahCache = new Map<number, Awaited<ReturnType<typeof getSurahDetail>>>();
+  const uniqueExplicitSurahs = Array.from(
+    new Set(validQuranRefs.map((r) => r.surahMeta.number))
+  );
+  if (uniqueExplicitSurahs.length > 0) {
+    const explicitResults = await Promise.allSettled(
+      uniqueExplicitSurahs.map(async (num) => ({ num, detail: await getSurahDetail(num) }))
+    );
+    for (const res of explicitResults) {
+      if (res.status === 'fulfilled') {
+        surahCache.set(res.value.num, res.value.detail);
+      }
+    }
+    for (const item of validQuranRefs) {
+      const detail = surahCache.get(item.surahMeta.number);
+      if (!detail) {
+        invalidReferenceNotices.push(
+          `Could not retrieve live verse text for ${item.surahMeta.nameEnglish} (${item.surahMeta.number}) right now.`
+        );
+        continue;
+      }
       const targetAyahs =
-        ref.ayahNumber !== undefined
-          ? detail.ayahs.filter((a) => a.numberInSurah === ref.ayahNumber)
-          : detail.ayahs.slice(0, 5);
+        item.ayahNumber !== undefined
+          ? detail.ayahs.filter((a) => a.numberInSurah === item.ayahNumber)
+          : detail.ayahs.slice(0, 3);
 
       for (const a of targetAyahs) {
-        ayahs.push({
-          surahNumber: surahMeta.number,
-          surahNameEnglish: surahMeta.nameEnglish,
-          surahNameArabic: surahMeta.nameArabic,
-          ayahNumber: a.numberInSurah,
-          arabic: a.arabic,
-          english: a.english,
-          bengali: a.bengali,
-          sourceId: 'src-quran-uthmani',
-          sourceTitle: 'The Noble Quran (Hafs Uthmani · AlQuran.cloud)',
-        });
+        if (
+          !ayahs.some(
+            (existing) =>
+              existing.surahNumber === item.surahMeta.number &&
+              existing.ayahNumber === a.numberInSurah
+          )
+        ) {
+          ayahs.push({
+            surahNumber: item.surahMeta.number,
+            surahNameEnglish: item.surahMeta.nameEnglish,
+            surahNameArabic: item.surahMeta.nameArabic,
+            ayahNumber: a.numberInSurah,
+            arabic: a.arabic,
+            english: a.english,
+            bengali: a.bengali,
+            sourceId: 'src-quran-uthmani',
+            sourceTitle: 'The Noble Quran (Hafs Uthmani · AlQuran.cloud)',
+          });
+        }
       }
       trackSource('src-quran-uthmani');
       trackSource(
         detectedLanguage === 'bn' ? 'src-quran-bn-muhiuddin' : 'src-quran-en-sahih'
-      );
-    } catch {
-      invalidReferenceNotices.push(
-        `Could not retrieve live verse text for ${surahMeta.nameEnglish} (${surahMeta.number}) right now.`
       );
     }
   }
@@ -312,42 +341,58 @@ export async function retrieveIslamicSources(params: {
       .sort((a, b) => b.score - a.score)
       .slice(0, 2);
 
+    const anchorsToHydrate: Array<{ surahNumber: number; ayahNumber: number }> = [];
     for (const { entry } of scoredFiqh) {
       fiqhEntries.push(entry);
       trackSource(entry.sourceId);
-
-      // Hydrate Quran anchors linked in Fiqh entry if not already retrieved
       for (const anchor of entry.quranAnchors.slice(0, 2)) {
         if (
           !ayahs.some(
             (a) =>
               a.surahNumber === anchor.surahNumber &&
               a.ayahNumber === anchor.ayahNumber
+          ) &&
+          !anchorsToHydrate.some(
+            (a) =>
+              a.surahNumber === anchor.surahNumber &&
+              a.ayahNumber === anchor.ayahNumber
           )
         ) {
-          try {
-            const detail = await getSurahDetail(anchor.surahNumber);
-            const found = detail.ayahs.find(
-              (a) => a.numberInSurah === anchor.ayahNumber
-            );
-            if (found) {
-              ayahs.push({
-                surahNumber: detail.meta.number,
-                surahNameEnglish: detail.meta.nameEnglish,
-                surahNameArabic: detail.meta.nameArabic,
-                ayahNumber: found.numberInSurah,
-                arabic: found.arabic,
-                english: found.english,
-                bengali: found.bengali,
-                sourceId: 'src-quran-uthmani',
-                sourceTitle: 'The Noble Quran (Hafs Uthmani · AlQuran.cloud)',
-              });
-              trackSource('src-quran-uthmani');
-            }
-          } catch {
-            // non-fatal
-          }
+          anchorsToHydrate.push(anchor);
         }
+      }
+    }
+
+    const missingAnchorSurahs = Array.from(
+      new Set(anchorsToHydrate.map((a) => a.surahNumber).filter((n) => !surahCache.has(n)))
+    );
+    if (missingAnchorSurahs.length > 0) {
+      const anchorResults = await Promise.allSettled(
+        missingAnchorSurahs.map(async (num) => ({ num, detail: await getSurahDetail(num) }))
+      );
+      for (const res of anchorResults) {
+        if (res.status === 'fulfilled') {
+          surahCache.set(res.value.num, res.value.detail);
+        }
+      }
+    }
+
+    for (const anchor of anchorsToHydrate) {
+      const detail = surahCache.get(anchor.surahNumber);
+      const found = detail?.ayahs.find((a) => a.numberInSurah === anchor.ayahNumber);
+      if (detail && found) {
+        ayahs.push({
+          surahNumber: detail.meta.number,
+          surahNameEnglish: detail.meta.nameEnglish,
+          surahNameArabic: detail.meta.nameArabic,
+          ayahNumber: found.numberInSurah,
+          arabic: found.arabic,
+          english: found.english,
+          bengali: found.bengali,
+          sourceId: 'src-quran-uthmani',
+          sourceTitle: 'The Noble Quran (Hafs Uthmani · AlQuran.cloud)',
+        });
+        trackSource('src-quran-uthmani');
       }
     }
   }
@@ -539,12 +584,14 @@ export function assembleRagContext(retrieval: RetrievalResult): string {
     );
   }
 
+  const useBn = retrieval.detectedLanguage === 'bn';
+
   if (retrieval.ayahs.length > 0) {
     parts.push(
       `[RETRIEVED_VERIFIED_QURAN]\n${retrieval.ayahs
         .map(
           (a) =>
-            `SOURCE_ID=${a.sourceId} | REF=${a.surahNameEnglish} (${a.surahNumber}:${a.ayahNumber})\nARABIC: ${a.arabic}\nEN: ${a.english}\nBN: ${a.bengali}`
+            `SOURCE_ID=${a.sourceId} | REF=${a.surahNameEnglish} (${a.surahNumber}:${a.ayahNumber})\nARABIC: ${a.arabic}\n${useBn ? `BN: ${a.bengali || a.english}` : `EN: ${a.english}`}`
         )
         .join('\n---\n')}`
     );
@@ -555,7 +602,7 @@ export function assembleRagContext(retrieval: RetrievalResult): string {
       `[RETRIEVED_VERIFIED_HADITH]\n${retrieval.hadiths
         .map(
           (h) =>
-            `SOURCE_ID=${h.sourceId} | COLLECTION=${h.hadith.collection} | NUMBER=${h.hadith.hadithNumber} | BOOK=${h.hadith.book} | GRADING=${h.hadith.authenticity} (${h.hadith.gradingScholarOrSource}) | VERIFICATION=${h.hadith.verificationStatus} | NARRATOR=${h.hadith.narrator}\nARABIC: ${h.hadith.arabic}\nEN: ${h.hadith.english}\nBN: ${h.hadith.bengali}`
+            `SOURCE_ID=${h.sourceId} | COLLECTION=${h.hadith.collection} | NUMBER=${h.hadith.hadithNumber} | BOOK=${h.hadith.book} | GRADING=${h.hadith.authenticity} (${h.hadith.gradingScholarOrSource}) | VERIFICATION=${h.hadith.verificationStatus} | NARRATOR=${h.hadith.narrator}\nARABIC: ${h.hadith.arabic}\n${useBn ? `BN: ${h.hadith.bengali || h.hadith.english}` : `EN: ${h.hadith.english}`}`
         )
         .join('\n---\n')}`
     );
@@ -566,7 +613,7 @@ export function assembleRagContext(retrieval: RetrievalResult): string {
       `[RETRIEVED_VERIFIED_DUAS]\n${retrieval.duas
         .map(
           (d) =>
-            `SOURCE_ID=${d.sourceId} | TITLE=${d.dua.title} | VERIFICATION=${d.dua.verificationStatus} | SOURCE=${d.dua.source} | REFERENCE=${d.dua.reference} | CONTEXT=${d.dua.contextOfUse}\nARABIC: ${d.dua.arabic}\nTRANSLIT: ${d.dua.transliteration}\nEN: ${d.dua.english}\nBN: ${d.dua.bengali}`
+            `SOURCE_ID=${d.sourceId} | TITLE=${d.dua.title} | VERIFICATION=${d.dua.verificationStatus} | SOURCE=${d.dua.source} | REFERENCE=${d.dua.reference} | CONTEXT=${d.dua.contextOfUse}\nARABIC: ${d.dua.arabic}\nTRANSLIT: ${d.dua.transliteration}\n${useBn ? `BN: ${d.dua.bengali || d.dua.english}` : `EN: ${d.dua.english}`}`
         )
         .join('\n---\n')}`
     );

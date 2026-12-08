@@ -108,8 +108,10 @@ import {
   syncPushSubscriptionsScheduleForOwner,
   upsertPushSubscription,
 } from './pushDb.ts';
+import { classifyGeminiError } from '../server/aiShared.ts';
 import {
   askIslamicAssistantWorker,
+  askIslamicAssistantWorkerStream,
   buildWelcomeAssistantMessage,
   generateIslamicQuizWorker,
 } from './gemini.ts';
@@ -168,8 +170,65 @@ const ALLOWED_MADHABS = new Set<UserPreferences['madhab']>(['Shafi', 'Hanafi']);
 
 const RATE_WINDOW_MS = 60_000;
 const AI_RATE_MAX_REQUESTS = 24;
+const AI_SHARED_IP_AUTH_MAX_REQUESTS = 120;
+const AI_SHARED_IP_GUEST_MAX_REQUESTS = 72;
 const AUTH_RATE_MAX_REQUESTS = 30;
 const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
+
+async function checkScopedAiRateLimit(
+  db: D1Database,
+  request: Request,
+  authUser: AuthUser | null,
+  guest: { guestId: string; isNew: boolean }
+): Promise<{ allowed: boolean; retryAfterSec: number }> {
+  const ip = getClientIpKey(request);
+
+  if (authUser) {
+    const userRl = await checkD1RateLimit(
+      db,
+      `ai:user:${authUser.id}`,
+      RATE_WINDOW_MS,
+      AI_RATE_MAX_REQUESTS
+    );
+    if (!userRl.allowed) return userRl;
+    return checkD1RateLimit(
+      db,
+      `ai:ip-auth:${ip}`,
+      RATE_WINDOW_MS,
+      AI_SHARED_IP_AUTH_MAX_REQUESTS
+    );
+  }
+
+  if (!guest.isNew) {
+    const guestRl = await checkD1RateLimit(
+      db,
+      `ai:guest:${guest.guestId}`,
+      RATE_WINDOW_MS,
+      AI_RATE_MAX_REQUESTS
+    );
+    if (!guestRl.allowed) return guestRl;
+    return checkD1RateLimit(
+      db,
+      `ai:ip-guest:${ip}`,
+      RATE_WINDOW_MS,
+      AI_SHARED_IP_GUEST_MAX_REQUESTS
+    );
+  }
+
+  const newGuestIpRl = await checkD1RateLimit(
+    db,
+    `ai:ip-new:${ip}`,
+    RATE_WINDOW_MS,
+    AI_RATE_MAX_REQUESTS
+  );
+  if (!newGuestIpRl.allowed) return newGuestIpRl;
+  return checkD1RateLimit(
+    db,
+    `ai:ip-guest:${ip}`,
+    RATE_WINDOW_MS,
+    AI_SHARED_IP_GUEST_MAX_REQUESTS
+  );
+}
 
 function jsonResponse(
   data: unknown,
@@ -234,75 +293,21 @@ class HttpRequestError extends Error {
 function mapWorkerAiUpstreamError(
   err: unknown,
   context: 'chat' | 'quiz'
-): { status: number; message: string } {
-  const rawMessage =
-    err instanceof Error ? err.message : String(err ?? '');
-  const numericStatus =
-    err && typeof err === 'object' && 'status' in err && typeof (err as { status?: unknown }).status === 'number'
-      ? (err as { status: number }).status
-      : undefined;
-
-  if (
-    numericStatus === 402 ||
-    /\b402\b|PAYMENT_REQUIRED|billing required/i.test(rawMessage)
-  ) {
+): { status: number; code: string; message: string; retryable: boolean; retryAfterSec?: number } {
+  const classified = classifyGeminiError(err);
+  if (classified.code === 'AI_PROCESSING_ERROR') {
     return {
-      status: 402,
-      message:
-        'Gemini AI service billing or quota payment is required (HTTP 402). Please verify your AI Studio or Google Cloud billing status.',
-    };
-  }
-
-  if (rawMessage.includes('GEMINI_API_KEY')) {
-    return {
-      status: 503,
+      status: classified.status,
+      code: classified.code,
+      retryable: classified.retryable,
+      retryAfterSec: classified.retryAfterSec,
       message:
         context === 'chat'
-          ? 'Islamic AI service is not configured on the server.'
-          : 'AI quiz generator is not configured on the server.',
+          ? 'Islamic AI assistant encountered an unexpected error. Please try again.'
+          : 'Unable to generate AI quiz questions right now. Please try again.',
     };
   }
-
-  if (
-    numericStatus === 401 ||
-    numericStatus === 403 ||
-    /API_KEY_INVALID|PERMISSION_DENIED|\b401\b|\b403\b/i.test(rawMessage)
-  ) {
-    return {
-      status: 503,
-      message: 'Gemini AI service credentials are restricted or invalid on the server.',
-    };
-  }
-
-  if (
-    numericStatus === 429 ||
-    /\b429\b|TOO_MANY_REQUESTS|quota exceeded/i.test(rawMessage)
-  ) {
-    return {
-      status: 429,
-      message:
-        'Gemini AI rate or quota limit reached (HTTP 429). Please wait a moment and try again.',
-    };
-  }
-
-  if (
-    numericStatus === 503 ||
-    /503|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|timed out/i.test(rawMessage)
-  ) {
-    return {
-      status: 503,
-      message:
-        'Noor AI language service is experiencing temporary high demand. Please retry in a moment.',
-    };
-  }
-
-  return {
-    status: 500,
-    message:
-      context === 'chat'
-        ? 'Islamic AI assistant encountered an unexpected error. Please try again.'
-        : 'Unable to generate AI quiz questions right now. Please try again.',
-  };
+  return classified;
 }
 
 async function parseJsonBody<T = Record<string, unknown>>(request: Request): Promise<T> {
@@ -360,12 +365,12 @@ function applyCorsHeaders(request: Request, env: Env, response: Response): Respo
         headers.set('Access-Control-Allow-Credentials', 'true');
         headers.set(
           'Access-Control-Allow-Headers',
-          'Content-Type, Authorization, X-Noor-Guest-Token, Range'
+          'Content-Type, Accept, Authorization, X-Noor-Guest-Token, Range'
         );
         headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, HEAD');
         headers.set(
           'Access-Control-Expose-Headers',
-          'X-Noor-Guest-Token, Content-Length, Content-Range, Accept-Ranges'
+          'X-Noor-Guest-Token, Retry-After, Content-Length, Content-Range, Accept-Ranges'
         );
       }
     } catch {
@@ -413,7 +418,10 @@ async function routeRequest(
     if (!isRequestOriginAllowed(request, env)) {
       return new Response(null, { status: 403 });
     }
-    return new Response(null, { status: 204 });
+    return new Response(null, {
+      status: 204,
+      headers: { 'Access-Control-Max-Age': '86400' },
+    });
   }
 
   // Strict origin allowlist enforcement on all state-changing HTTP methods
@@ -1729,8 +1737,10 @@ async function routeRequest(
 
   // 33. AI Conversations GET
   if (method === 'GET' && pathname === '/api/ai/conversations') {
-    const authUser = await resolveAuthUser(request, env);
-    const guest = await resolveOrCreateGuestIdentity(request, env);
+    const [authUser, guest] = await Promise.all([
+      resolveAuthUser(request, env),
+      resolveOrCreateGuestIdentity(request, env),
+    ]);
     const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
     const { headers, cookies } = guestHeadersAndCookies(guest);
     const convs = await listConversations(env.DB, scopeId);
@@ -1740,12 +1750,13 @@ async function routeRequest(
   // 34. AI Conversations POST
   if (method === 'POST' && pathname === '/api/ai/conversations') {
     try {
-      const authUser = await resolveAuthUser(request, env);
-      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const [[authUser, guest], body] = await Promise.all([
+        Promise.all([resolveAuthUser(request, env), resolveOrCreateGuestIdentity(request, env)]),
+        parseJsonBody<{ title?: unknown }>(request),
+      ]);
       const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
       const { headers, cookies } = guestHeadersAndCookies(guest);
 
-      const body = await parseJsonBody<{ title?: unknown }>(request);
       const id = `conv-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`;
       const rawTitle = typeof body?.title === 'string' ? body.title.trim() : '';
       const title = rawTitle ? rawTitle.slice(0, 80) : 'New Islamic Inquiry';
@@ -1770,8 +1781,10 @@ async function routeRequest(
   const convMsgsMatch = pathname.match(/^\/api\/ai\/conversations\/([^/]+)\/messages$/);
   if (method === 'GET' && convMsgsMatch) {
     try {
-      const authUser = await resolveAuthUser(request, env);
-      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const [authUser, guest] = await Promise.all([
+        resolveAuthUser(request, env),
+        resolveOrCreateGuestIdentity(request, env),
+      ]);
       const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
       const { headers, cookies } = guestHeadersAndCookies(guest);
 
@@ -1802,8 +1815,10 @@ async function routeRequest(
   const convDelMatch = pathname.match(/^\/api\/ai\/conversations\/([^/]+)$/);
   if (method === 'DELETE' && convDelMatch) {
     try {
-      const authUser = await resolveAuthUser(request, env);
-      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const [authUser, guest] = await Promise.all([
+        resolveAuthUser(request, env),
+        resolveOrCreateGuestIdentity(request, env),
+      ]);
       const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
       const { headers, cookies } = guestHeadersAndCookies(guest);
 
@@ -1841,142 +1856,344 @@ async function routeRequest(
     }
   }
 
-  // 37. AI Ask POST
-  if (method === 'POST' && pathname === '/api/ai/ask') {
-    const ip = getClientIpKey(request);
-    const rl = await checkD1RateLimit(env.DB, `ai:${ip}`, RATE_WINDOW_MS, AI_RATE_MAX_REQUESTS);
-    if (!rl.allowed) {
-      return jsonResponse(
-        {
-          error:
-            'Too many AI requests in a short period. Please wait a moment and try again.',
-        },
-        429,
-        { 'Retry-After': String(rl.retryAfterSec) }
-      );
-    }
-
+  // 37. AI Ask POST (JSON or SSE Streaming on /api/ai/ask & /api/ai/ask/stream)
+  if (method === 'POST' && (pathname === '/api/ai/ask' || pathname === '/api/ai/ask/stream')) {
     try {
-      const authUser = await resolveAuthUser(request, env);
-      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const [authUser, guest] = await Promise.all([
+        resolveAuthUser(request, env),
+        resolveOrCreateGuestIdentity(request, env),
+      ]);
       const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
       const { headers, cookies } = guestHeadersAndCookies(guest);
 
-      const body = await parseJsonBody<{
-        question?: unknown;
-        language?: unknown;
-        conversationId?: unknown;
-      }>(request);
+      try {
+        const rl = await checkScopedAiRateLimit(env.DB, request, authUser, guest);
+        if (!rl.allowed) {
+          return jsonResponse(
+            {
+              error:
+                'Too many AI requests in a short period. Please wait a moment and try again.',
+              code: 'RATE_LIMITED',
+              retryable: true,
+              retryAfterSec: rl.retryAfterSec,
+            },
+            429,
+            { ...headers, 'Retry-After': String(rl.retryAfterSec) },
+            cookies
+          );
+        }
 
-      const rawQuestion = body?.question;
-      if (typeof rawQuestion !== 'string') {
-        return jsonResponse({ error: 'Question must be a text string.' }, 400, headers, cookies);
-      }
-      const question = rawQuestion.trim();
-      if (!question) {
-        return jsonResponse({ error: 'Please enter a question.' }, 400, headers, cookies);
-      }
-      if (question.length > 1500) {
+        const body = await parseJsonBody<{
+          question?: unknown;
+          language?: unknown;
+          conversationId?: unknown;
+          stream?: unknown;
+          requestId?: unknown;
+        }>(request);
+
+        const rawQuestion = body?.question;
+        if (typeof rawQuestion !== 'string') {
+          return jsonResponse(
+            { error: 'Question must be a text string.', retryable: false },
+            400,
+            headers,
+            cookies
+          );
+        }
+        const question = rawQuestion.trim();
+        if (!question) {
+          return jsonResponse(
+            { error: 'Please enter a question.', retryable: false },
+            400,
+            headers,
+            cookies
+          );
+        }
+        if (question.length > 1500) {
+          return jsonResponse(
+            { error: 'Question is too long (maximum 1,500 characters).', retryable: false },
+            400,
+            headers,
+            cookies
+          );
+        }
+
+        const language = (['en', 'bn', 'ar', 'auto'].includes(String(body?.language))
+          ? body.language
+          : 'auto') as 'en' | 'bn' | 'ar' | 'auto';
+        const conversationId =
+          typeof body?.conversationId === 'string' && body.conversationId.trim()
+            ? body.conversationId.trim().slice(0, 100)
+            : 'conv-default';
+        const requestId =
+          typeof body?.requestId === 'string' && body.requestId.trim()
+            ? body.requestId.trim().slice(0, 80)
+            : `req-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+
+        const wantsStream =
+          pathname === '/api/ai/ask/stream' ||
+          body?.stream === true ||
+          (request.headers.get('accept') || '').toLowerCase().includes('text/event-stream');
+
+        // Run history ownership/load + preferences snapshot in parallel
+        const [storedMessages, prefs] = await Promise.all([
+          getChatMessages(env.DB, scopeId, conversationId),
+          authUser
+            ? getUserDataSnapshot(env.DB, authUser.id).then((s) => s?.snapshot.preferences)
+            : getGuestSnapshot(env.DB, guest.guestId).then((s) => s.preferences),
+        ]);
+        const serverHistory = storedMessages
+          .slice(-6)
+          .map((m) => ({ role: m.role, content: m.content }));
+
+        if (wantsStream) {
+          const abortController = new AbortController();
+          request.signal?.addEventListener('abort', () => abortController.abort(), { once: true });
+          const encoder = new TextEncoder();
+
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              const sendEvent = (event: string, data: unknown) => {
+                if (abortController.signal.aborted) return;
+                try {
+                  controller.enqueue(
+                    encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+                  );
+                } catch {
+                  // stream already closed
+                }
+              };
+
+              void (async () => {
+                try {
+                  const pipeline = await askIslamicAssistantWorkerStream({
+                    env,
+                    ctx,
+                    question,
+                    language,
+                    history: serverHistory,
+                    preferredMadhab: prefs?.madhab,
+                    signal: abortController.signal,
+                    onMeta: (meta) => {
+                      sendEvent('meta', { requestId, conversationId, ...meta });
+                    },
+                    onDelta: (delta) => {
+                      sendEvent('delta', {
+                        requestId,
+                        conversationId,
+                        answerDelta: delta.answerDelta,
+                        explanationDelta: delta.explanationDelta,
+                      });
+                    },
+                  });
+
+                  if (abortController.signal.aborted) {
+                    try {
+                      controller.close();
+                    } catch {
+                      // ignore
+                    }
+                    return;
+                  }
+
+                  const now = Date.now();
+                  const userMsg: AIChatMessage = {
+                    id: `u-${now}-${crypto.randomUUID().slice(0, 8)}`,
+                    conversationId,
+                    role: 'user',
+                    content: question,
+                    language: pipeline.retrieval.detectedLanguage,
+                    createdAt: new Date(now).toISOString(),
+                  };
+                  const assistantMsg: AIChatMessage = {
+                    id: `a-${now + 1}-${crypto.randomUUID().slice(0, 8)}`,
+                    conversationId,
+                    role: 'assistant',
+                    content: pipeline.validated.answer,
+                    explanation: pipeline.validated.explanation,
+                    language: pipeline.retrieval.detectedLanguage,
+                    intent: pipeline.retrieval.intent,
+                    quranReferences: pipeline.validated.quranReferences,
+                    hadithReferences: pipeline.validated.hadithReferences,
+                    madhabNotes: pipeline.validated.madhabNotes,
+                    sourcesUsed: pipeline.validated.sourcesUsed,
+                    scholarlyDisclaimer: pipeline.validated.scholarlyDisclaimer,
+                    suggestedFollowUps: pipeline.validated.suggestedFollowUps,
+                    createdAt: new Date(now + 1).toISOString(),
+                  };
+
+                  const messages = await appendChatMessages(
+                    env.DB,
+                    scopeId,
+                    [userMsg, assistantMsg],
+                    conversationId
+                  );
+                  await updateConversationTitleIfDefault(env.DB, scopeId, conversationId, question);
+                  const conversations = await listConversations(env.DB, scopeId);
+
+                  sendEvent('done', {
+                    requestId,
+                    userMsg,
+                    assistantMsg,
+                    messages,
+                    conversations,
+                    activeConversationId: conversationId,
+                    metrics: {
+                      ttftMs: pipeline.ttftMs ?? pipeline.latencyMs,
+                      totalMs: pipeline.latencyMs,
+                      model: pipeline.model,
+                    },
+                  });
+                  controller.close();
+                } catch (err) {
+                  if (!abortController.signal.aborted) {
+                    const mapped = mapWorkerAiUpstreamError(err, 'chat');
+                    sendEvent('error', {
+                      requestId,
+                      conversationId,
+                      error: mapped.message,
+                      code: mapped.code,
+                      status: mapped.status,
+                      retryable: mapped.retryable,
+                      retryAfterSec: mapped.retryAfterSec,
+                    });
+                  }
+                  try {
+                    controller.close();
+                  } catch {
+                    // ignore
+                  }
+                }
+              })();
+            },
+            cancel() {
+              abortController.abort();
+            },
+          });
+
+          const sseHeaders = new Headers({
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
+            'X-Accel-Buffering': 'no',
+            ...headers,
+          });
+          for (const c of cookies) {
+            if (c) sseHeaders.append('Set-Cookie', c);
+          }
+          return new Response(stream, { status: 200, headers: sseHeaders });
+        }
+
+        const pipeline = await askIslamicAssistantWorker({
+          env,
+          ctx,
+          question,
+          language,
+          history: serverHistory,
+          preferredMadhab: prefs?.madhab,
+          signal: request.signal,
+        });
+
+        const now = Date.now();
+        const userMsg: AIChatMessage = {
+          id: `u-${now}-${crypto.randomUUID().slice(0, 8)}`,
+          conversationId,
+          role: 'user',
+          content: question,
+          language: pipeline.retrieval.detectedLanguage,
+          createdAt: new Date(now).toISOString(),
+        };
+
+        const assistantMsg: AIChatMessage = {
+          id: `a-${now + 1}-${crypto.randomUUID().slice(0, 8)}`,
+          conversationId,
+          role: 'assistant',
+          content: pipeline.validated.answer,
+          explanation: pipeline.validated.explanation,
+          language: pipeline.retrieval.detectedLanguage,
+          intent: pipeline.retrieval.intent,
+          quranReferences: pipeline.validated.quranReferences,
+          hadithReferences: pipeline.validated.hadithReferences,
+          madhabNotes: pipeline.validated.madhabNotes,
+          sourcesUsed: pipeline.validated.sourcesUsed,
+          scholarlyDisclaimer: pipeline.validated.scholarlyDisclaimer,
+          suggestedFollowUps: pipeline.validated.suggestedFollowUps,
+          createdAt: new Date(now + 1).toISOString(),
+        };
+
+        const messages = await appendChatMessages(
+          env.DB,
+          scopeId,
+          [userMsg, assistantMsg],
+          conversationId
+        );
+        await updateConversationTitleIfDefault(env.DB, scopeId, conversationId, question);
+        const conversations = await listConversations(env.DB, scopeId);
+
         return jsonResponse(
-          { error: 'Question is too long (maximum 1,500 characters).' },
-          400,
+          {
+            userMsg,
+            assistantMsg,
+            messages,
+            conversations,
+            activeConversationId: conversationId,
+            metrics: {
+              totalMs: pipeline.latencyMs,
+              model: pipeline.model,
+            },
+          },
+          200,
           headers,
           cookies
         );
+      } catch (err) {
+        if (err instanceof HttpRequestError) {
+          return jsonResponse({ error: err.message, retryable: false }, err.status, headers, cookies);
+        }
+        if (err instanceof Error && err.message === 'FORBIDDEN_CONVERSATION_ACCESS') {
+          return jsonResponse(
+            { error: 'Conversation not found for this session.', retryable: false },
+            403,
+            headers,
+            cookies
+          );
+        }
+        const mapped = mapWorkerAiUpstreamError(err, 'chat');
+        const errHeaders = mapped.retryAfterSec
+          ? { ...headers, 'Retry-After': String(mapped.retryAfterSec) }
+          : headers;
+        return jsonResponse(
+          {
+            error: mapped.message,
+            code: mapped.code,
+            retryable: mapped.retryable,
+            retryAfterSec: mapped.retryAfterSec,
+          },
+          mapped.status,
+          errHeaders,
+          cookies
+        );
       }
-
-      const language = (['en', 'bn', 'ar', 'auto'].includes(String(body?.language))
-        ? body.language
-        : 'auto') as 'en' | 'bn' | 'ar' | 'auto';
-      const conversationId =
-        typeof body?.conversationId === 'string' && body.conversationId.trim()
-          ? body.conversationId.trim().slice(0, 100)
-          : 'conv-default';
-
-      await ensureConversation(env.DB, scopeId, conversationId);
-      const serverHistory = (await getChatMessages(env.DB, scopeId, conversationId))
-        .slice(-6)
-        .map((m) => ({ role: m.role, content: m.content }));
-
-      const prefs = authUser
-        ? (await getUserDataSnapshot(env.DB, authUser.id))?.snapshot.preferences
-        : (await getGuestSnapshot(env.DB, guest.guestId)).preferences;
-
-      const pipeline = await askIslamicAssistantWorker({
-        env,
-        ctx,
-        question,
-        language,
-        history: serverHistory,
-        preferredMadhab: prefs?.madhab,
-      });
-
-      await updateConversationTitleIfDefault(env.DB, scopeId, conversationId, question);
-
-      const now = Date.now();
-      const userMsg: AIChatMessage = {
-        id: `u-${now}-${crypto.randomUUID().slice(0, 8)}`,
-        conversationId,
-        role: 'user',
-        content: question,
-        language: pipeline.retrieval.detectedLanguage,
-        createdAt: new Date(now).toISOString(),
-      };
-
-      const assistantMsg: AIChatMessage = {
-        id: `a-${now + 1}-${crypto.randomUUID().slice(0, 8)}`,
-        conversationId,
-        role: 'assistant',
-        content: pipeline.validated.answer,
-        explanation: pipeline.validated.explanation,
-        language: pipeline.retrieval.detectedLanguage,
-        intent: pipeline.retrieval.intent,
-        quranReferences: pipeline.validated.quranReferences,
-        hadithReferences: pipeline.validated.hadithReferences,
-        madhabNotes: pipeline.validated.madhabNotes,
-        sourcesUsed: pipeline.validated.sourcesUsed,
-        scholarlyDisclaimer: pipeline.validated.scholarlyDisclaimer,
-        suggestedFollowUps: pipeline.validated.suggestedFollowUps,
-        createdAt: new Date(now + 1).toISOString(),
-      };
-
-      const messages = await appendChatMessages(
-        env.DB,
-        scopeId,
-        [userMsg, assistantMsg],
-        conversationId
-      );
-      const conversations = await listConversations(env.DB, scopeId);
-
+    } catch (err) {
+      const mapped = mapWorkerAiUpstreamError(err, 'chat');
       return jsonResponse(
         {
-          userMsg,
-          assistantMsg,
-          messages,
-          conversations,
-          activeConversationId: conversationId,
+          error: mapped.message,
+          code: mapped.code,
+          retryable: mapped.retryable,
+          retryAfterSec: mapped.retryAfterSec,
         },
-        200,
-        headers,
-        cookies
+        mapped.status
       );
-    } catch (err) {
-      if (err instanceof HttpRequestError) {
-        return jsonResponse({ error: err.message }, err.status);
-      }
-      if (err instanceof Error && err.message === 'FORBIDDEN_CONVERSATION_ACCESS') {
-        return jsonResponse({ error: 'Conversation not found for this session.' }, 403);
-      }
-      const mapped = mapWorkerAiUpstreamError(err, 'chat');
-      return jsonResponse({ error: mapped.message }, mapped.status);
     }
   }
 
   // 38. AI History DELETE
   if (method === 'DELETE' && pathname === '/api/ai/history') {
     try {
-      const authUser = await resolveAuthUser(request, env);
-      const guest = await resolveOrCreateGuestIdentity(request, env);
+      const [authUser, guest] = await Promise.all([
+        resolveAuthUser(request, env),
+        resolveOrCreateGuestIdentity(request, env),
+      ]);
       const scopeId = authUser ? `user:${authUser.id}` : `guest:${guest.guestId}`;
       const { headers, cookies } = guestHeadersAndCookies(guest);
 
@@ -1997,20 +2214,28 @@ async function routeRequest(
 
   // 39. AI Quiz POST
   if (method === 'POST' && pathname === '/api/ai/quiz') {
-    const ip = getClientIpKey(request);
-    const rl = await checkD1RateLimit(env.DB, `ai:${ip}`, RATE_WINDOW_MS, AI_RATE_MAX_REQUESTS);
-    if (!rl.allowed) {
-      return jsonResponse(
-        {
-          error:
-            'Too many AI requests in a short period. Please wait a moment and try again.',
-        },
-        429,
-        { 'Retry-After': String(rl.retryAfterSec) }
-      );
-    }
-
     try {
+      const [authUser, guest] = await Promise.all([
+        resolveAuthUser(request, env),
+        resolveOrCreateGuestIdentity(request, env),
+      ]);
+      const { headers, cookies } = guestHeadersAndCookies(guest);
+      const rl = await checkScopedAiRateLimit(env.DB, request, authUser, guest);
+      if (!rl.allowed) {
+        return jsonResponse(
+          {
+            error:
+              'Too many AI requests in a short period. Please wait a moment and try again.',
+            code: 'RATE_LIMITED',
+            retryable: true,
+            retryAfterSec: rl.retryAfterSec,
+          },
+          429,
+          { ...headers, 'Retry-After': String(rl.retryAfterSec) },
+          cookies
+        );
+      }
+
       const body = await parseJsonBody<{
         category?: unknown;
         difficulty?: unknown;
@@ -2025,19 +2250,19 @@ async function routeRequest(
         typeof rawCategory !== 'string' ||
         !ALLOWED_QUIZ_CATEGORIES.has(rawCategory as QuizCategory)
       ) {
-        return jsonResponse({ error: 'Invalid quiz category.' }, 400);
+        return jsonResponse({ error: 'Invalid quiz category.' }, 400, headers, cookies);
       }
       if (
         typeof rawDifficulty !== 'string' ||
         !ALLOWED_QUIZ_DIFFICULTIES.has(rawDifficulty as QuizDifficulty)
       ) {
-        return jsonResponse({ error: 'Invalid quiz difficulty.' }, 400);
+        return jsonResponse({ error: 'Invalid quiz difficulty.' }, 400, headers, cookies);
       }
       if (
         typeof rawLanguage !== 'string' ||
         !ALLOWED_QUIZ_LANGUAGES.has(rawLanguage as 'en' | 'bn' | 'ar')
       ) {
-        return jsonResponse({ error: 'Invalid quiz language.' }, 400);
+        return jsonResponse({ error: 'Invalid quiz language.' }, 400, headers, cookies);
       }
 
       const questions = await generateIslamicQuizWorker({
@@ -2046,13 +2271,25 @@ async function routeRequest(
         difficulty: rawDifficulty as QuizDifficulty,
         language: rawLanguage as 'en' | 'bn' | 'ar',
       });
-      return jsonResponse({ questions });
+      return jsonResponse({ questions }, 200, headers, cookies);
     } catch (err) {
       if (err instanceof HttpRequestError) {
         return jsonResponse({ error: err.message }, err.status);
       }
       const mapped = mapWorkerAiUpstreamError(err, 'quiz');
-      return jsonResponse({ error: mapped.message }, mapped.status);
+      const errHeaders = mapped.retryAfterSec
+        ? { 'Retry-After': String(mapped.retryAfterSec) }
+        : undefined;
+      return jsonResponse(
+        {
+          error: mapped.message,
+          code: mapped.code,
+          retryable: mapped.retryable,
+          retryAfterSec: mapped.retryAfterSec,
+        },
+        mapped.status,
+        errHeaders
+      );
     }
   }
 

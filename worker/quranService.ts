@@ -216,7 +216,7 @@ export async function getSurahDetail(
   try {
     const url = `https://api.alquran.cloud/v1/surah/${surahNumber}/editions/quran-uthmani,en.sahih,bn.bengali,en.transliteration`;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 9000);
+    const timeout = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(url, { signal: controller.signal });
     clearTimeout(timeout);
 
@@ -351,7 +351,7 @@ export async function searchQuranVerses(query: string): Promise<{
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 7000);
+    const timeout = setTimeout(() => controller.abort(), 3500);
     const res = await fetch(
       `https://api.alquran.cloud/v1/search/${encodeURIComponent(query.trim())}/all/en.sahih`,
       { signal: controller.signal }
