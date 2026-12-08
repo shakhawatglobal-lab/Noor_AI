@@ -281,50 +281,58 @@ export async function enableWebPushNotifications(preferences: UserPreferences): 
     };
   }
 
-  const applicationServerKey = urlBase64ToUint8Array(config.publicKey);
-  let subscription = await reg.pushManager.getSubscription();
-  if (!subscription) {
-    subscription = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey,
-    });
-  }
+  try {
+    const applicationServerKey = urlBase64ToUint8Array(config.publicKey);
+    let subscription = await reg.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      });
+    }
 
-  const p256dh = uint8ArrayToBase64Url(subscription.getKey('p256dh'));
-  const auth = uint8ArrayToBase64Url(subscription.getKey('auth'));
-  if (!subscription.endpoint || !p256dh || !auth) {
+    const p256dh = uint8ArrayToBase64Url(subscription.getKey('p256dh'));
+    const auth = uint8ArrayToBase64Url(subscription.getKey('auth'));
+    if (!subscription.endpoint || !p256dh || !auth) {
+      return {
+        permission,
+        subscribedToServer: false,
+        reason: 'missing_subscription_keys',
+      };
+    }
+
+    const scheduleSettings = buildPushScheduleSettingsPayload({
+      ...preferences,
+      notifications: {
+        ...preferences.notifications,
+        browserEnabled: true,
+      },
+    });
+
+    await api.push.subscribe({
+      subscription: {
+        endpoint: subscription.endpoint,
+        keys: { p256dh, auth },
+      },
+      location: preferences.location,
+      calculationMethod: preferences.calculationMethod,
+      madhab: preferences.madhab,
+      settings: scheduleSettings,
+    });
+
+    const status = await fetchPushNotificationStatus();
+    return {
+      permission,
+      subscribedToServer: true,
+      status,
+    };
+  } catch {
     return {
       permission,
       subscribedToServer: false,
-      reason: 'missing_subscription_keys',
+      reason: 'push_subscribe_failed',
     };
   }
-
-  const scheduleSettings = buildPushScheduleSettingsPayload({
-    ...preferences,
-    notifications: {
-      ...preferences.notifications,
-      browserEnabled: true,
-    },
-  });
-
-  await api.push.subscribe({
-    subscription: {
-      endpoint: subscription.endpoint,
-      keys: { p256dh, auth },
-    },
-    location: preferences.location,
-    calculationMethod: preferences.calculationMethod,
-    madhab: preferences.madhab,
-    settings: scheduleSettings,
-  });
-
-  const status = await fetchPushNotificationStatus();
-  return {
-    permission,
-    subscribedToServer: true,
-    status,
-  };
 }
 
 export async function disableWebPushNotifications(): Promise<void> {

@@ -39,7 +39,6 @@ export default defineConfig(({ mode }) => {
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'push-sw.js',
-          'audio/adhan/*.mp3',
         ],
         manifest: {
           id: basePath,
@@ -100,7 +99,7 @@ export default defineConfig(({ mode }) => {
           skipWaiting: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2,jpg,webp,mp3,wasm}'],
-          globIgnores: ['assets/aistudio/**', '**/*.pdf'],
+          globIgnores: ['assets/aistudio/**', 'audio/adhan/**', '**/*.pdf'],
           navigateFallback: `${basePath}index.html`,
           navigateFallbackDenylist: [
             /^\/api\//,
@@ -144,6 +143,11 @@ export default defineConfig(({ mode }) => {
               // explicit offline recitation caching is managed safely in CacheStorage via offlineQuran.ts.
               urlPattern:
                 /^https:\/\/(?:verses\.quran\.foundation|everyayah\.com|cdn\.islamic\.network)\/.*/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              // Only user-downloaded Adhan recordings cached via CacheStorage ('noor-adhan-offline-v1') are stored offline
+              urlPattern: /\/audio\/adhan\/.*\.mp3$/i,
               handler: 'NetworkOnly',
             },
           ],

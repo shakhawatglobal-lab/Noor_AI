@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Bookmark,
@@ -91,10 +92,13 @@ export function PrintedQuranReader({
   } | null>(null);
   const swipeToastTimerRef = useRef<number | null>(null);
   const savedCoverOnceRef = useRef<boolean>(Boolean(record.customCoverDataUrl));
+  const isScrubbingRef = useRef<boolean>(false);
+  const latestScrubPageRef = useRef<number | null>(null);
 
   const [numPages, setNumPages] = useState<number>(record.totalPages ?? 0);
   const [pageNumber, setPageNumber] = useState<number>(Math.max(1, record.lastPage || 1));
   const [pageInput, setPageInput] = useState<string>(String(Math.max(1, record.lastPage || 1)));
+  const [scrubPage, setScrubPage] = useState<number | null>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [darkChrome, setDarkChrome] = useState<boolean>(initialDarkChrome);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -408,7 +412,7 @@ export function PrintedQuranReader({
     }
 
     const targetEl = e.target as HTMLElement | null;
-    if (targetEl?.closest('button, input, select, textarea, a, form, [role="button"]')) {
+    if (targetEl?.closest('button, input, select, textarea, a, form, [role="button"], [data-no-swipe="true"]')) {
       swipeStartRef.current = null;
       return;
     }
@@ -515,8 +519,23 @@ export function PrintedQuranReader({
 
   const isCurrentBookmarked = bookmarks.includes(pageNumber);
   const displayTitle = language === 'bn' ? edition.titleBengali : edition.titleEnglish;
+  const activeDisplayPage = scrubPage ?? pageNumber;
+  const sliderMax = Math.max(1, numPages);
+  const sliderPercent =
+    sliderMax > 1 ? Math.min(100, Math.max(0, ((activeDisplayPage - 1) / (sliderMax - 1)) * 100)) : 0;
 
-  return (
+  const commitSliderScrub = useCallback(() => {
+    const target = latestScrubPageRef.current;
+    isScrubbingRef.current = false;
+    latestScrubPageRef.current = null;
+    setScrubPage(null);
+    if (target !== null && Number.isFinite(target)) {
+      goToPage(target);
+      showBriefPageToast(Math.max(1, Math.min(numPages || 1, Math.round(target))));
+    }
+  }, [goToPage, numPages, showBriefPageToast]);
+
+  const readerUi = (
     <div
       ref={containerRef}
       className={`fixed inset-0 z-50 h-[100dvh] flex flex-col overflow-hidden ${
@@ -538,6 +557,7 @@ export function PrintedQuranReader({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Back to Printed Quran Library"
             className={`min-h-[40px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer border ${
               darkChrome
                 ? 'border-sky-400/25 bg-[#102246] text-sky-200 hover:bg-sky-500/15'
@@ -701,9 +721,10 @@ export function PrintedQuranReader({
         </div>
       </header>
 
-      {/* Main Scrollable Mushaf Canvas Stage */}
+      {/* Main Scrollable Mushaf Canvas Stage (Strictly LTR for 1 → N page progression & swipes) */}
       <div
         ref={stageRef}
+        dir="ltr"
         data-allow-pinch-zoom="true"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
@@ -755,15 +776,81 @@ export function PrintedQuranReader({
         )}
       </div>
 
-      {/* Bottom Page Navigation Bar (Always visible on mobile + desktop above safe-area bottom) */}
+      {/* Bottom Page Navigation Bar + LTR Horizontal Page Slider (Strictly Left-to-Right 1 → Total) */}
       <footer
+        dir="ltr"
+        data-no-swipe="true"
         className={`pb-safe px-safe border-t shrink-0 ${
           darkChrome
             ? 'bg-[#0B172F] border-sky-400/20'
             : 'bg-white border-sky-200/80'
         }`}
       >
-        <div className="px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2">
+        {/* Interactive Left-to-Right Page Scrub Slider */}
+        <div className="px-3 sm:px-6 pt-2.5 pb-1">
+          <div className="relative flex items-center gap-3">
+            <span className="text-[11px] font-mono-num font-semibold opacity-70 w-7 text-left shrink-0">
+              1
+            </span>
+
+            <div className="relative flex-1 flex items-center">
+              {scrubPage !== null && numPages > 0 && (
+                <div
+                  className="pointer-events-none absolute -top-9 -translate-x-1/2 z-20 rounded-xl bg-[#09152B] border border-sky-400/40 px-2.5 py-1 text-[11px] font-mono-num font-bold text-white shadow-lg whitespace-nowrap"
+                  style={{
+                    left: `clamp(40px, ${sliderPercent}%, calc(100% - 40px))`,
+                  }}
+                >
+                  Page {activeDisplayPage} of {numPages}
+                </div>
+              )}
+
+              <input
+                type="range"
+                dir="ltr"
+                min={1}
+                max={sliderMax}
+                step={1}
+                disabled={loadingDoc || Boolean(docError) || numPages <= 1}
+                value={Math.min(sliderMax, Math.max(1, activeDisplayPage))}
+                aria-label="PDF page slider"
+                onPointerDown={() => {
+                  isScrubbingRef.current = true;
+                }}
+                onTouchStart={() => {
+                  isScrubbingRef.current = true;
+                }}
+                onChange={(e) => {
+                  const nextVal = Math.max(1, Math.min(sliderMax, Math.round(Number(e.target.value) || 1)));
+                  latestScrubPageRef.current = nextVal;
+                  setScrubPage(nextVal);
+                  setPageInput(String(nextVal));
+                  if (!isScrubbingRef.current) {
+                    latestScrubPageRef.current = null;
+                    setScrubPage(null);
+                    goToPage(nextVal);
+                  }
+                }}
+                onPointerUp={commitSliderScrub}
+                onMouseUp={commitSliderScrub}
+                onTouchEnd={commitSliderScrub}
+                onTouchCancel={commitSliderScrub}
+                className="w-full h-2.5 rounded-full appearance-none cursor-pointer accent-sky-500 disabled:opacity-45"
+                style={{
+                  background: darkChrome
+                    ? `linear-gradient(to right, #38bdf8 0%, #2dd4bf ${sliderPercent}%, rgba(148, 163, 184, 0.22) ${sliderPercent}%, rgba(148, 163, 184, 0.22) 100%)`
+                    : `linear-gradient(to right, #0284c7 0%, #0d9488 ${sliderPercent}%, rgba(14, 116, 144, 0.16) ${sliderPercent}%, rgba(14, 116, 144, 0.16) 100%)`,
+                }}
+              />
+            </div>
+
+            <span className="text-[11px] font-mono-num font-semibold opacity-70 min-w-[2rem] text-right shrink-0">
+              {numPages || '--'}
+            </span>
+          </div>
+        </div>
+
+        <div className="px-3 sm:px-6 pb-2.5 pt-1 flex items-center justify-between gap-2">
           <button
             type="button"
             disabled={pageNumber <= 1 || loadingDoc}
@@ -806,7 +893,7 @@ export function PrintedQuranReader({
               }`}
             />
             <span className="text-xs font-mono-num opacity-80 whitespace-nowrap">
-              / {numPages || '--'}
+              of {numPages || '--'}
             </span>
             <button
               type="submit"
@@ -850,4 +937,9 @@ export function PrintedQuranReader({
       </footer>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(readerUi, document.body);
+  }
+  return readerUi;
 }

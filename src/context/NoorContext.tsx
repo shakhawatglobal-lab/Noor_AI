@@ -58,6 +58,7 @@ import type {
   LocationDetectionStatus,
   LocationPermissionState,
   MainTab,
+  ObligatoryPrayerKey,
   PrayerLogDay,
   PrayerTimesResponse,
   QuizAttempt,
@@ -323,6 +324,13 @@ export interface AIFailedPrompt {
   createdAt: string;
 }
 
+export interface OnboardingNotificationOutcome {
+  permission: BrowserNotificationSupport;
+  subscribedToServer: boolean;
+  reason?: string;
+  status?: PushSubscriptionStatusView;
+}
+
 interface NoorContextValue {
   activeTab: MainTab;
   setActiveTab: (tab: MainTab) => void;
@@ -364,6 +372,8 @@ interface NoorContextValue {
   scheduledNotificationCount: number;
   scheduledAdhanCount: number;
   enableBrowserNotifications: () => Promise<BrowserNotificationSupport>;
+  enableNotificationsFromOnboarding: () => Promise<OnboardingNotificationOutcome>;
+  openNotificationSettings: () => void;
   pushPlatform: PushPlatformDiagnostics;
   pushStatus: PushSubscriptionStatusView | null;
   pushLoading: boolean;
@@ -1426,9 +1436,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
   const updateAdhanSettings = useCallback(
     async (patch: Partial<AdhanSettings>) => {
+      const currentPrefs = stateSnapshotRef.current.preferences;
       const current = normalizeAdhanSettings(
-        preferences.adhanSettings,
-        preferences.notifications
+        currentPrefs.adhanSettings,
+        currentPrefs.notifications
       );
       const nextAdhan: AdhanSettings = {
         ...current,
@@ -1438,7 +1449,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           : current.perPrayer,
       };
       const syncedNotifs = {
-        ...preferences.notifications,
+        ...currentPrefs.notifications,
         fajr: nextAdhan.perPrayer.fajr.notificationEnabled,
         dhuhr: nextAdhan.perPrayer.dhuhr.notificationEnabled,
         asr: nextAdhan.perPrayer.asr.notificationEnabled,
@@ -1454,7 +1465,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         adhanSettings: nextAdhan,
       });
     },
-    [preferences.adhanSettings, preferences.notifications, updatePreferences]
+    [updatePreferences]
   );
 
   const refreshPushStatus = useCallback(async () => {
@@ -1613,10 +1624,11 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       const result = await enableWebPushNotifications(stateSnapshotRef.current.preferences);
       setNotificationPermission(result.permission);
       setPushPlatform(getPushPlatformDiagnostics());
+      const latestNotifs = stateSnapshotRef.current.preferences.notifications;
       if (result.permission === 'granted') {
         await updatePreferences({
           notifications: {
-            ...preferences.notifications,
+            ...latestNotifs,
             browserEnabled: true,
           },
         });
@@ -1624,7 +1636,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       } else if (result.permission === 'denied') {
         await updatePreferences({
           notifications: {
-            ...preferences.notifications,
+            ...latestNotifs,
             browserEnabled: false,
           },
         });
@@ -1633,7 +1645,126 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setPushLoading(false);
     }
-  }, [preferences.notifications, updatePreferences]);
+  }, [updatePreferences]);
+
+  const enableNotificationsFromOnboarding = useCallback(async (): Promise<OnboardingNotificationOutcome> => {
+    const currentPrefs = stateSnapshotRef.current.preferences;
+    const currentAdhan = normalizeAdhanSettings(
+      currentPrefs.adhanSettings,
+      currentPrefs.notifications
+    );
+    const nextPerPrayer = { ...currentAdhan.perPrayer };
+    (['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as ObligatoryPrayerKey[]).forEach((key) => {
+      nextPerPrayer[key] = {
+        ...nextPerPrayer[key],
+        notificationEnabled: true,
+        adhanEnabled: true,
+        reminderMinutesBefore:
+          nextPerPrayer[key].reminderMinutesBefore > 0
+            ? nextPerPrayer[key].reminderMinutesBefore
+            : 5,
+      };
+    });
+    const existingDua = currentPrefs.notifications.duaReminders ?? DEFAULT_CLIENT_DUA_REMINDERS;
+    const nextDuaReminders = {
+      morning: { enabled: true, time: existingDua.morning?.time || '07:00' },
+      evening: { enabled: true, time: existingDua.evening?.time || '17:00' },
+      night: { enabled: true, time: existingDua.night?.time || '21:00' },
+    };
+    const targetAdhanSettings: AdhanSettings = {
+      ...currentAdhan,
+      globalEnabled: true,
+      playbackMode: currentAdhan.playbackMode === 'silent' ? 'full_adhan' : currentAdhan.playbackMode,
+      perPrayer: nextPerPrayer,
+    };
+    const targetNotifications: UserPreferences['notifications'] = {
+      ...currentPrefs.notifications,
+      browserEnabled: true,
+      fajr: true,
+      dhuhr: true,
+      asr: true,
+      maghrib: true,
+      isha: true,
+      prePrayerReminderEnabled: true,
+      exactPrayerTimeEnabled: true,
+      duaReminders: nextDuaReminders,
+      adhanAudio:
+        targetAdhanSettings.playbackMode === 'silent'
+          ? ('silent' as const)
+          : currentPrefs.notifications.adhanAudio === 'silent'
+            ? ('chime' as const)
+            : currentPrefs.notifications.adhanAudio,
+    };
+    const targetPrefs: UserPreferences = {
+      ...currentPrefs,
+      notifications: targetNotifications,
+      adhanSettings: targetAdhanSettings,
+    };
+
+    setPushLoading(true);
+    setPushMessage(null);
+    try {
+      // Request permission BEFORE any await updatePreferences(...) so browser user gesture activation is preserved
+      const result = await enableWebPushNotifications(targetPrefs);
+      setNotificationPermission(result.permission);
+      setPushPlatform(getPushPlatformDiagnostics());
+
+      if (result.permission === 'granted') {
+        await updatePreferences({
+          notifications: targetNotifications,
+          adhanSettings: targetAdhanSettings,
+        });
+      } else if (result.permission === 'denied') {
+        await updatePreferences({
+          notifications: {
+            ...currentPrefs.notifications,
+            browserEnabled: false,
+          },
+        });
+      }
+
+      if (result.subscribedToServer && result.status) {
+        setPushStatus(result.status);
+        setPushMessage(
+          'Notifications enabled! All 5 daily prayers, 5-min pre-prayer reminders, Adhan alerts, and Morning/Evening/Night Duas are active.'
+        );
+      } else if (result.reason === 'ios_needs_home_screen') {
+        setPushMessage(
+          'On iPhone/iPad, tap Share → Add to Home Screen first, then open Noor AI from your Home Screen icon to enable notifications.'
+        );
+      } else if (result.reason === 'ios_too_old') {
+        setPushMessage('Web Push on iPhone/iPad requires iOS / iPadOS 16.4 or newer.');
+      } else if (result.reason === 'permission_denied') {
+        setPushMessage(
+          'Notification permission is blocked in your browser/OS settings. Allow notifications for this site to receive alerts.'
+        );
+      } else if (result.reason === 'vapid_unconfigured') {
+        setPushMessage(
+          'Browser permission granted for open-app alerts. Closed-app background push requires backend VAPID keys.'
+        );
+      } else if (result.reason === 'permission_dismissed') {
+        setPushMessage('Notification permission prompt was dismissed.');
+      } else if (result.permission === 'granted') {
+        setPushMessage(
+          'Browser notifications enabled for open-app prayer & Dua alerts; background push registration unavailable in this browser.'
+        );
+      }
+
+      return {
+        permission: result.permission,
+        subscribedToServer: result.subscribedToServer,
+        reason: result.reason,
+        status: result.status,
+      };
+    } finally {
+      setPushLoading(false);
+    }
+  }, [updatePreferences]);
+
+  const openNotificationSettings = useCallback(() => {
+    setRequestedSettingsSection('notifications');
+    setActiveTab('settings');
+  }, []);
 
   const toggleTheme = useCallback(() => {
     void updatePreferences({
@@ -2572,6 +2703,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       scheduledNotificationCount,
       scheduledAdhanCount,
       enableBrowserNotifications,
+      enableNotificationsFromOnboarding,
+      openNotificationSettings,
       pushPlatform,
       pushStatus,
       pushLoading,
@@ -2668,6 +2801,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       scheduledNotificationCount,
       scheduledAdhanCount,
       enableBrowserNotifications,
+      enableNotificationsFromOnboarding,
+      openNotificationSettings,
       pushPlatform,
       pushStatus,
       pushLoading,

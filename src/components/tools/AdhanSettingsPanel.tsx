@@ -1,18 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Bell,
   BellOff,
   Check,
+  CheckCircle2,
   Download,
   HardDrive,
   Info,
+  Loader2,
+  MapPin,
+  Music,
   Pause,
   Play,
+  RotateCcw,
   Square,
   Trash2,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import {
@@ -24,9 +30,12 @@ import {
 import {
   adhanPlayer,
   cacheAdhanTrackOffline,
-  getCachedAdhanTrackIds,
+  cancelAdhanDownload,
+  getCachedAdhanStorageStats,
   isOfflineAudioStorageSupported,
   removeAdhanTrackOffline,
+  subscribeAdhanDownloadStates,
+  type AdhanDownloadProgress,
 } from '../../services/adhanPlayer';
 import {
   NOTIFICATION_PLATFORM_LIMITATION,
@@ -38,6 +47,7 @@ import type {
   AdhanTrack,
   ObligatoryPrayerKey,
 } from '../../types/noor';
+import { formatBytes } from '../../services/printedQuranStorage';
 import { SurfaceCard } from '../ui/CommonUI';
 
 const PRAYER_META: Array<{
@@ -53,74 +63,101 @@ const PRAYER_META: Array<{
   { key: 'isha', en: 'Isha', bn: 'ইশা', ar: 'العشاء' },
 ];
 
+type LibraryFilter = 'all' | 'haramain' | 'classic' | 'downloaded';
+
 const COPY = {
   en: {
-    heading: 'Adhan Audio, Recordings & Alert Controls',
-    subheading: 'Full Adhan playback, selectable open-licensed recordings, volume, and per-prayer schedules',
+    heading: 'Adhan Audio Library & Alert Controls',
+    subheading:
+      'Authentic open-licensed Adhan styles, live preview player, offline downloads, and per-prayer audio schedules',
     masterAdhan: 'Master Adhan at Prayer Time',
-    masterAdhanDesc: 'Play full Adhan audio or chime automatically when Noor AI is open at prayer time',
+    masterAdhanDesc:
+      'Play full Adhan audio or chime automatically when Noor AI is open at prayer time',
     browserAlerts: 'Browser Notifications',
     playbackMode: 'Sound Mode',
     fullAdhan: 'Full Adhan',
     softChime: 'Soft Chime',
     silentMode: 'Silent',
     volumeLabel: 'In-App Adhan Volume',
-    volumeNotice: 'Controls Noor AI’s in-app audio player volume (0–100%). Web browsers cannot adjust your device’s system/hardware volume.',
+    volumeNotice:
+      'Controls Noor AI’s in-app audio player volume (0–100%). Web browsers cannot adjust your device’s system/hardware volume.',
     testAdhan: 'Test Adhan Now',
     stopAdhan: 'Stop Adhan',
-    recordingsHeading: 'Available Verified Adhan Recordings',
-    preview: 'Preview',
-    stopPreview: 'Stop Preview',
-    setDefault: 'Set Default',
-    selectedDefault: 'Default',
+    recordingsHeading: 'Premium Adhan Audio Library',
+    play: 'Preview',
+    pause: 'Pause',
+    resume: 'Resume',
+    setDefault: 'Set as Default',
+    selectedDefault: 'Default Adhan',
+    downloadOffline: 'Download',
+    downloadedLabel: 'Downloaded',
     perPrayerHeading: 'Individual Prayer Audio & Notification Settings',
     limitationsHeading: 'Real Web Platform, Background & Offline Capabilities',
   },
   bn: {
-    heading: 'পূর্ণ আযান অডিও, রেকর্ডিং ও সতর্কতা সেটিংস',
-    subheading: 'ওয়াক্ত হলে পূর্ণ আযান চালানো, রেকর্ডিং নির্বাচন, ভলিউম ও প্রতি ওয়াক্তের আলাদা নিয়ন্ত্রণ',
+    heading: 'আযান অডিও লাইব্রেরি ও সতর্কতা নিয়ন্ত্রণ',
+    subheading:
+      'যাচাইকৃত বিভিন্ন শৈলীর আযান রেকর্ডিং, প্রিভিউ প্লেয়ার, অফলাইন ডাউনলোড এবং প্রতি ওয়াক্তের আলাদা সেটিংস',
     masterAdhan: 'নামাজের সময় আযান চালু রাখুন',
-    masterAdhanDesc: 'নূর এআই খোলা থাকা অবস্থায় ওয়াক্ত হলে স্বয়ংক্রিয়ভাবে পূর্ণ আযান বা ধ্বনি বাজবে',
+    masterAdhanDesc:
+      'নূর এআই খোলা থাকা অবস্থায় ওয়াক্ত হলে স্বয়ংক্রিয়ভাবে পূর্ণ আযান বা ধ্বনি বাজবে',
     browserAlerts: 'ব্রাউজার নোটিফিকেশন',
     playbackMode: 'শব্দের ধরন',
     fullAdhan: 'পূর্ণ আযান',
     softChime: 'মৃদু ধ্বনি',
     silentMode: 'নীরব',
     volumeLabel: 'অ্যাপ আযান ভলিউম',
-    volumeNotice: 'এটি শুধুমাত্র অ্যাপের ভেতরের অডিও ভলিউম (০–১০০%) নিয়ন্ত্রণ করে। ওয়েব ব্রাউজার ডিভাইসের সিস্টেম ভলিউম পরিবর্তন করতে পারে না।',
+    volumeNotice:
+      'এটি শুধুমাত্র অ্যাপের ভেতরের অডিও ভলিউম (০–১০০%) নিয়ন্ত্রণ করে। ওয়েব ব্রাউজার ডিভাইসের সিস্টেম ভলিউম পরিবর্তন করতে পারে না।',
     testAdhan: 'এখনই আযান পরীক্ষা করুন',
     stopAdhan: 'আযান থামান',
-    recordingsHeading: 'যাচাইকৃত ওপেন-লাইসেন্স আযান রেকর্ডিং',
-    preview: 'শুনুন',
-    stopPreview: 'প্রিভিউ থামান',
+    recordingsHeading: 'প্রিমিয়াম আযান অডিও লাইব্রেরি',
+    play: 'শুনুন',
+    pause: 'বিরতি',
+    resume: 'চালু করুন',
     setDefault: 'ডিফল্ট করুন',
-    selectedDefault: 'ডিফল্ট',
+    selectedDefault: 'ডিফল্ট আযান',
+    downloadOffline: 'ডাউনলোড',
+    downloadedLabel: 'ডাউনলোডকৃত',
     perPrayerHeading: 'প্রতিটি ওয়াক্তের আলাদা অডিও ও নোটিফিকেশন',
     limitationsHeading: 'ওয়েব প্ল্যাটফর্ম, ব্যাকগ্রাউন্ড ও অফলাইন সীমাবদ্ধতা',
   },
   ar: {
-    heading: 'إعدادات الأذان الكامل والصوت والتنبيهات',
-    subheading: 'تشغيل الأذان الكامل، اختيار المؤذن، التحكم في الصوت وإعدادات كل صلاة',
+    heading: 'مكتبة الأذان الصوتية وضبط التنبيهات',
+    subheading:
+      'تسجيلات أذان موثوقة بأنماط متنوعة، مشغل معاينة، تحميل للاستماع دون اتصال، وإعدادات لكل صلاة',
     masterAdhan: 'تفعيل الأذان عند دخول الوقت',
-    masterAdhanDesc: 'تشغيل الأذان الكامل أو التنبيه الصوتي تلقائياً أثناء فتح التطبيق',
+    masterAdhanDesc:
+      'تشغيل الأذان الكامل أو التنبيه الصوتي تلقائياً أثناء فتح التطبيق',
     browserAlerts: 'تنبيهات المتصفح',
     playbackMode: 'وضع الصوت',
     fullAdhan: 'أذان كامل',
     softChime: 'نغمة هادئة',
     silentMode: 'صامت',
     volumeLabel: 'مستوى صوت الأذان داخل التطبيق',
-    volumeNotice: 'يتحكم هذا الشريط في صوت المشغّل داخل التطبيق فقط (٠–١٠٠٪). لا تستطيع المتصفحات تعديل مستوى صوت النظام.',
+    volumeNotice:
+      'يتحكم هذا الشريط في صوت المشغّل داخل التطبيق فقط (٠–١٠٠٪). لا تستطيع المتصفحات تعديل مستوى صوت النظام.',
     testAdhan: 'تجربة الأذان الآن',
     stopAdhan: 'إيقاف الأذان',
-    recordingsHeading: 'تسجيلات الأذان المرخصة المتاحة',
-    preview: 'معاينة',
-    stopPreview: 'إيقاف المعاينة',
+    recordingsHeading: 'مكتبة تسجيلات الأذان المختارة',
+    play: 'تشغيل',
+    pause: 'إيقاف مؤقت',
+    resume: 'استئناف',
     setDefault: 'تعيين كافتراضي',
-    selectedDefault: 'الافتراضي',
+    selectedDefault: 'الأذان الافتراضي',
+    downloadOffline: 'تحميل',
+    downloadedLabel: 'محمّل',
     perPrayerHeading: 'إعدادات الصوت والتنبيه لكل صلاة',
     limitationsHeading: 'إمكانيات الخلفية والشاشة المقفلة والوضع دون اتصال',
   },
 } as const;
+
+function formatTrackDuration(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
 
 export function AdhanSettingsPanel() {
   const {
@@ -143,14 +180,47 @@ export function AdhanSettingsPanel() {
   );
 
   const [cachedIds, setCachedIds] = useState<string[]>([]);
-  const [cachingTrackId, setCachingTrackId] = useState<string | null>(null);
-  const [cacheError, setCacheError] = useState<string | null>(null);
+  const [cachedTotalBytes, setCachedTotalBytes] = useState<number>(0);
+  const [downloadStates, setDownloadStates] = useState<
+    Record<string, AdhanDownloadProgress>
+  >({});
+  const [deletingTrackId, setDeletingTrackId] = useState<string | null>(null);
+  const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>('all');
 
   const offlineSupported = isOfflineAudioStorageSupported();
 
+  const refreshCachedStats = async () => {
+    const stats = await getCachedAdhanStorageStats();
+    setCachedIds(stats.cachedIds);
+    setCachedTotalBytes(stats.totalBytes);
+  };
+
   useEffect(() => {
-    void getCachedAdhanTrackIds().then(setCachedIds);
+    void refreshCachedStats();
+    return subscribeAdhanDownloadStates(setDownloadStates);
   }, []);
+
+  const filteredTracks = useMemo(() => {
+    if (libraryFilter === 'downloaded') {
+      return ADHAN_TRACKS.filter((t) => cachedIds.includes(t.id));
+    }
+    if (libraryFilter === 'haramain') {
+      return ADHAN_TRACKS.filter((t) =>
+        ['adhan-makkah-haram', 'adhan-madinah-nabawi', 'adhan-egyptian-harak'].includes(
+          t.id
+        )
+      );
+    }
+    if (libraryFilter === 'classic') {
+      return ADHAN_TRACKS.filter(
+        (t) =>
+          !['adhan-makkah-haram', 'adhan-madinah-nabawi', 'adhan-egyptian-harak'].includes(
+            t.id
+          )
+      );
+    }
+    return ADHAN_TRACKS;
+  }, [libraryFilter, cachedIds]);
 
   const handleBrowserAlertsToggle = async () => {
     if (
@@ -163,24 +233,11 @@ export function AdhanSettingsPanel() {
     await enableBrowserNotifications();
   };
 
-  const handlePreviewTrack = (track: AdhanTrack) => {
-    const isThisPlaying =
-      adhanPlayerState.activeTrack?.id === track.id &&
-      (adhanPlayerState.status === 'playing' ||
-        adhanPlayerState.status === 'loading' ||
-        adhanPlayerState.status === 'paused');
-
-    if (isThisPlaying) {
-      adhanPlayer.stop();
-      return;
-    }
-
-    void adhanPlayer.playTrack({
+  const handlePreviewToggle = (track: AdhanTrack) => {
+    void adhanPlayer.togglePreviewTrack({
       track,
       volume: adhan.volume,
       muted: adhan.muted,
-      contextLabel: `Preview · ${track.title}`,
-      kind: 'preview',
       fallbackTrack: getAdhanTrackById(DEFAULT_ADHAN_TRACK_ID),
     });
   };
@@ -220,7 +277,6 @@ export function AdhanSettingsPanel() {
       kind: 'test',
     });
 
-    // If mode was silent when user clicked "Test Adhan Now", trigger track preview explicitly
     if (adhan.playbackMode === 'silent') {
       void adhanPlayer.playTrack({
         track: resolvedTrack,
@@ -232,23 +288,22 @@ export function AdhanSettingsPanel() {
     }
   };
 
-  const handleToggleOfflineCache = async (track: AdhanTrack) => {
-    setCacheError(null);
-    setCachingTrackId(track.id);
+  const handleDownloadTrack = async (track: AdhanTrack) => {
     try {
-      if (cachedIds.includes(track.id)) {
-        await removeAdhanTrackOffline(track);
-      } else {
-        await cacheAdhanTrackOffline(track);
-      }
-      const next = await getCachedAdhanTrackIds();
-      setCachedIds(next);
-    } catch (err) {
-      setCacheError(
-        err instanceof Error ? err.message : 'Unable to save track for offline playback.'
-      );
+      await cacheAdhanTrackOffline(track);
+      await refreshCachedStats();
+    } catch {
+      // Error state is surfaced on the track card via downloadStates
+    }
+  };
+
+  const handleDeleteDownloadedTrack = async (track: AdhanTrack) => {
+    setDeletingTrackId(track.id);
+    try {
+      await removeAdhanTrackOffline(track);
+      await refreshCachedStats();
     } finally {
-      setCachingTrackId(null);
+      setDeletingTrackId(null);
     }
   };
 
@@ -268,13 +323,14 @@ export function AdhanSettingsPanel() {
   return (
     <div className="space-y-6" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-6">
+        {/* Header & Test Controls */}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
-              <Volume2 className="h-5 w-5" />
+            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-600 text-white shadow-lg shadow-teal-500/25 flex items-center justify-center shrink-0">
+              <Music className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-display text-xl font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+              <h3 className="font-display text-xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
                 {copy.heading}
               </h3>
               <p className="mt-0.5 text-xs text-[#496584] dark:text-[#98B4D4]">
@@ -327,7 +383,7 @@ export function AdhanSettingsPanel() {
               }
               className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold shrink-0 cursor-pointer transition-all ${
                 adhan.globalEnabled
-                  ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
                   : 'border border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] text-[#496584] dark:text-[#98B4D4]'
               }`}
             >
@@ -400,10 +456,10 @@ export function AdhanSettingsPanel() {
           </div>
         </div>
 
-        {/* Volume Slider & Mute Control */}
+        {/* Volume Slider & Default Summary */}
         <div className="p-4 rounded-2xl bg-sky-50/70 dark:bg-[#09152B] border border-sky-200/75 dark:border-sky-400/20 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -428,7 +484,11 @@ export function AdhanSettingsPanel() {
                   {copy.volumeLabel}
                 </label>
                 <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                  Selected default: {defaultTrack.title}
+                  Active Default:{' '}
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                    {defaultTrack.title}
+                  </span>{' '}
+                  · {defaultTrack.reciter}
                 </p>
               </div>
             </div>
@@ -457,152 +517,340 @@ export function AdhanSettingsPanel() {
           </p>
         </div>
 
-        {/* Verified Open-Licensed Adhan Recordings Library */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-              {copy.recordingsHeading}
-            </h4>
-            <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-              Only selected or cached audio is downloaded
-            </span>
-          </div>
+        {/* Premium Adhan Audio Library */}
+        <div className="space-y-4 pt-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="text-base font-display font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                {copy.recordingsHeading}
+              </h4>
+              <p className="text-xs text-[#5C7896] dark:text-[#86A4C4]">
+                {cachedIds.length} of {ADHAN_TRACKS.length} downloaded for offline use
+                {cachedTotalBytes > 0 ? ` (${formatBytes(cachedTotalBytes)} saved)` : ''}
+              </p>
+            </div>
 
-          {cacheError && (
-            <p className="text-xs text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{cacheError}</span>
-            </p>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {ADHAN_TRACKS.map((track) => {
-              const isDefault = adhan.defaultTrackId === track.id;
-              const isCurrent = adhanPlayerState.activeTrack?.id === track.id;
-              const isActivePlaying =
-                isCurrent &&
-                (adhanPlayerState.status === 'playing' ||
-                  adhanPlayerState.status === 'loading');
-              const isPaused = isCurrent && adhanPlayerState.status === 'paused';
-              const isCached = cachedIds.includes(track.id);
-
-              return (
-                <div
-                  key={track.id}
-                  className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-colors ${
-                    isDefault
-                      ? 'border-sky-500 dark:border-sky-400 bg-sky-50/90 dark:bg-sky-950/35 shadow-sm'
-                      : 'border-sky-200/75 dark:border-sky-400/20 bg-white dark:bg-[#09152B]'
+            {/* Clean Segmented Filter Tabs */}
+            <div className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-200/70 dark:border-sky-400/20">
+              {(
+                [
+                  { id: 'all', label: `All (${ADHAN_TRACKS.length})` },
+                  { id: 'haramain', label: 'Makkah · Madinah · Egypt' },
+                  { id: 'classic', label: 'Emotional & Soft' },
+                  { id: 'downloaded', label: `Downloaded (${cachedIds.length})` },
+                ] as Array<{ id: LibraryFilter; label: string }>
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setLibraryFilter(tab.id)}
+                  className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                    libraryFilter === tab.id
+                      ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-sm'
+                      : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
                   }`}
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                        {lang === 'bn'
-                          ? track.titleBengali
-                          : lang === 'ar'
-                            ? track.titleArabic
-                            : track.title}
-                      </p>
-                      {isDefault && (
-                        <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 shrink-0">
-                          · {copy.selectedDefault}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                      {track.reciter} · {Math.floor(track.durationSec / 60)}:
-                      {String(track.durationSec % 60).padStart(2, '0')} · {track.fileSizeLabel}
-                    </p>
-                    <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-                      License:{' '}
-                      <a
-                        href={track.licenseUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="underline hover:text-sky-600 dark:hover:text-sky-300"
-                      >
-                        {track.licenseName}
-                      </a>
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
-                    <button
-                      type="button"
-                      onClick={() => handlePreviewTrack(track)}
-                      className="min-h-[40px] px-3 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
-                    >
-                      {isActivePlaying ? (
-                        <>
-                          <Square className="h-3 w-3 fill-current text-rose-600" />
-                          <span>{copy.stopPreview}</span>
-                        </>
-                      ) : isPaused ? (
-                        <>
-                          <Pause className="h-3 w-3" />
-                          <span>{copy.stopPreview}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Play className="h-3 w-3 fill-current text-sky-600 dark:text-sky-300" />
-                          <span>{copy.preview}</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isDefault}
-                      onClick={() =>
-                        void updateAdhanSettings({ defaultTrackId: track.id })
-                      }
-                      className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
-                        isDefault
-                          ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white cursor-default'
-                          : 'bg-sky-100/80 dark:bg-sky-950/45 text-sky-700 dark:text-sky-300 hover:bg-sky-200/70 dark:hover:bg-sky-900/50'
-                      }`}
-                    >
-                      {isDefault && <Check className="h-3.5 w-3.5" />}
-                      <span>{isDefault ? copy.selectedDefault : copy.setDefault}</span>
-                    </button>
-
-                    {offlineSupported && (
-                      <button
-                        type="button"
-                        disabled={cachingTrackId === track.id}
-                        onClick={() => void handleToggleOfflineCache(track)}
-                        aria-label={
-                          isCached
-                            ? `Remove ${track.title} from offline cache`
-                            : `Save ${track.title} for offline playback`
-                        }
-                        className="min-h-[40px] px-2.5 rounded-xl border border-sky-200/80 dark:border-sky-400/20 text-[11px] font-medium text-[#496584] dark:text-[#98B4D4] inline-flex items-center gap-1 hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
-                      >
-                        {isCached ? (
-                          <>
-                            <HardDrive className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-300" />
-                            <span>Cached</span>
-                            <Trash2 className="h-3 w-3 opacity-70" />
-                          </>
-                        ) : (
-                          <>
-                            <Download className="h-3.5 w-3.5" />
-                            <span>
-                              {cachingTrackId === track.id ? 'Saving...' : 'Save Offline'}
-                            </span>
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
 
+          {filteredTracks.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-sky-300/60 dark:border-sky-400/25 p-6 text-center space-y-2 bg-sky-50/40 dark:bg-[#09152B]/60">
+              <HardDrive className="h-6 w-6 mx-auto text-sky-500 opacity-75" />
+              <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+                No downloaded Adhan tracks yet
+              </p>
+              <p className="text-xs text-[#5C7896] dark:text-[#86A4C4]">
+                Switch back to “All” and tap Download on your favorite Adhan recording to save it for offline playback.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {filteredTracks.map((track) => {
+                const isDefault = adhan.defaultTrackId === track.id;
+                const isCurrent = adhanPlayerState.activeTrack?.id === track.id;
+                const isPlaying =
+                  isCurrent && adhanPlayerState.status === 'playing';
+                const isLoading =
+                  isCurrent && adhanPlayerState.status === 'loading';
+                const isPaused = isCurrent && adhanPlayerState.status === 'paused';
+                const isTrackError =
+                  isCurrent && adhanPlayerState.status === 'error';
+
+                const isCached = cachedIds.includes(track.id);
+                const dlState = downloadStates[track.id];
+                const isDownloading = dlState?.status === 'downloading';
+                const isDlError = dlState?.status === 'error';
+
+                const currentTime = isCurrent ? adhanPlayerState.currentTimeSec : 0;
+                const effectiveDuration =
+                  isCurrent && adhanPlayerState.durationSec > 0
+                    ? adhanPlayerState.durationSec
+                    : track.durationSec;
+                const playPct =
+                  effectiveDuration > 0
+                    ? Math.min(100, (currentTime / effectiveDuration) * 100)
+                    : 0;
+
+                const localizedTitle =
+                  lang === 'bn'
+                    ? track.titleBengali
+                    : lang === 'ar'
+                      ? track.titleArabic
+                      : track.title;
+
+                return (
+                  <div
+                    key={track.id}
+                    data-adhan-card={track.id}
+                    className={`rounded-2xl border p-4 flex flex-col justify-between gap-3.5 transition-all ${
+                      isDefault
+                        ? 'border-emerald-500/75 dark:border-emerald-400/70 bg-gradient-to-br from-emerald-50/90 via-teal-50/70 to-sky-50/80 dark:from-emerald-950/40 dark:via-[#0B2239] dark:to-[#0A1830] shadow-md shadow-emerald-500/10'
+                        : isCurrent
+                          ? 'border-sky-500/70 dark:border-sky-400/60 bg-sky-50/80 dark:bg-[#0D1E3A]'
+                          : 'border-sky-200/80 dark:border-sky-400/20 bg-white dark:bg-[#09152B]'
+                    }`}
+                  >
+                    {/* Card Header: Style tag + Titles + Status */}
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/12 border border-sky-500/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-200">
+                              <MapPin className="h-2.5 w-2.5 shrink-0" />
+                              <span>{track.styleTag}</span>
+                            </span>
+                            {isDefault && (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
+                                <Check className="h-2.5 w-2.5" />
+                                <span>{copy.selectedDefault}</span>
+                              </span>
+                            )}
+                            {isCached && (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-teal-500/15 border border-teal-500/30 px-2 py-0.5 text-[10px] font-semibold text-teal-800 dark:text-teal-200">
+                                <CheckCircle2 className="h-2.5 w-2.5 shrink-0" />
+                                <span>{copy.downloadedLabel}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <h5 className="pt-1 text-sm sm:text-base font-bold text-[#0C1E38] dark:text-[#F0F7FF] leading-snug">
+                            {localizedTitle}
+                          </h5>
+                          <p className="text-xs font-medium text-[#35506E] dark:text-[#B4CCE6]">
+                            {track.reciter} · {track.locationLabel}
+                          </p>
+                        </div>
+
+                        <p
+                          dir="rtl"
+                          className="font-arabic-preview-nurani text-sm font-semibold text-emerald-700 dark:text-amber-300/90 shrink-0 text-right hidden sm:block"
+                        >
+                          {track.titleArabic}
+                        </p>
+                      </div>
+
+                      <p className="text-[11px] leading-relaxed text-[#5C7896] dark:text-[#86A4C4]">
+                        {track.description}
+                      </p>
+
+                      {/* Metadata & License Row */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#496584] dark:text-[#98B4D4]">
+                        <span className="font-mono-num">
+                          Duration {formatTrackDuration(track.durationSec)} · {track.fileSizeLabel}
+                        </span>
+                        <a
+                          href={track.licenseUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline hover:text-sky-600 dark:hover:text-sky-300"
+                        >
+                          {track.licenseName}
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* Interactive Audio Player Strip */}
+                    <div className="rounded-xl border border-sky-200/75 dark:border-sky-400/15 bg-sky-50/70 dark:bg-[#061124] p-2.5 space-y-2">
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handlePreviewToggle(track)}
+                          aria-label={
+                            isPlaying
+                              ? `Pause ${track.title}`
+                              : isPaused
+                                ? `Resume ${track.title}`
+                                : `Preview ${track.title}`
+                          }
+                          className={`min-h-[42px] min-w-[42px] rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-all ${
+                            isPlaying
+                              ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/25'
+                              : 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm hover:brightness-110'
+                          }`}
+                        >
+                          {isLoading ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : isPlaying ? (
+                            <Pause className="h-4 w-4 fill-current" />
+                          ) : (
+                            <Play className="h-4 w-4 fill-current ml-0.5" />
+                          )}
+                        </button>
+
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] flex items-center gap-1.5">
+                              {isPlaying && (
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-flex items-end gap-0.5 h-3"
+                                >
+                                  <span className="w-0.5 h-2 bg-emerald-500 rounded-full animate-pulse" />
+                                  <span className="w-0.5 h-3 bg-teal-400 rounded-full animate-pulse" />
+                                  <span className="w-0.5 h-1.5 bg-sky-400 rounded-full animate-pulse" />
+                                </span>
+                              )}
+                              <span>
+                                {isLoading
+                                  ? 'Loading audio...'
+                                  : isPlaying
+                                    ? 'Playing preview'
+                                    : isPaused
+                                      ? 'Paused'
+                                      : track.style}
+                              </span>
+                            </span>
+                            <span className="font-mono-num text-[#496584] dark:text-[#98B4D4]">
+                              {isCurrent
+                                ? `${formatTrackDuration(currentTime)} / ${formatTrackDuration(effectiveDuration)}`
+                                : formatTrackDuration(track.durationSec)}
+                            </span>
+                          </div>
+
+                          <div className="h-1.5 w-full rounded-full bg-sky-200/80 dark:bg-sky-950 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-150 ${
+                                isPlaying
+                                  ? 'bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400'
+                                  : 'bg-sky-500/70'
+                              }`}
+                              style={{ width: `${playPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {isTrackError && adhanPlayerState.errorMessage && (
+                        <p className="text-[11px] text-rose-600 dark:text-rose-300 flex items-center gap-1">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          <span>{adhanPlayerState.errorMessage}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Offline Download Progress / Error Bar */}
+                    {isDownloading && (
+                      <div className="space-y-1.5 rounded-xl border border-sky-400/35 bg-sky-500/10 p-2.5">
+                        <div className="flex items-center justify-between text-[11px] font-mono-num text-sky-900 dark:text-sky-200">
+                          <span>Downloading for offline...</span>
+                          <span>
+                            {dlState.percent}% ({formatBytes(dlState.receivedBytes)} /{' '}
+                            {formatBytes(dlState.totalBytes)})
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-sky-200/80 dark:bg-[#0D2142] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-sky-500 transition-all duration-150"
+                            style={{ width: `${dlState.percent}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {isDlError && dlState.errorMessage && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-2.5 text-[11px] text-rose-700 dark:text-rose-300 flex items-start gap-1.5"
+                      >
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                        <span>{dlState.errorMessage}</span>
+                      </div>
+                    )}
+
+                    {/* Card Action Buttons */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {offlineSupported && (
+                          isDownloading ? (
+                            <button
+                              type="button"
+                              onClick={() => cancelAdhanDownload(track.id)}
+                              className="min-h-[40px] px-3 rounded-xl border border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              <span>Cancel</span>
+                            </button>
+                          ) : isDlError ? (
+                            <button
+                              type="button"
+                              onClick={() => void handleDownloadTrack(track)}
+                              className="min-h-[40px] px-3 rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              <span>Retry Download</span>
+                            </button>
+                          ) : isCached ? (
+                            <button
+                              type="button"
+                              disabled={deletingTrackId === track.id}
+                              onClick={() => void handleDeleteDownloadedTrack(track)}
+                              aria-label={`Delete downloaded audio for ${track.title}`}
+                              className="min-h-[40px] px-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleDownloadTrack(track)}
+                              aria-label={`Download ${track.title} for offline playback`}
+                              className="min-h-[40px] px-3 rounded-xl border border-sky-300/70 dark:border-sky-400/25 bg-sky-50/75 dark:bg-[#0D1E3A] text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 hover:border-sky-400 cursor-pointer"
+                            >
+                              <Download className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
+                              <span>{copy.downloadOffline}</span>
+                            </button>
+                          )
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isDefault}
+                        onClick={() =>
+                          void updateAdhanSettings({ defaultTrackId: track.id })
+                        }
+                        className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+                          isDefault
+                            ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-sm cursor-default'
+                            : 'bg-sky-100/90 dark:bg-sky-950/55 text-sky-800 dark:text-sky-200 hover:bg-sky-200/80 dark:hover:bg-sky-900/60 cursor-pointer'
+                        }`}
+                      >
+                        {isDefault && <Check className="h-3.5 w-3.5" />}
+                        <span>{isDefault ? copy.selectedDefault : copy.setDefault}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-            Fajr Tathweeb notice: No verified open-licensed Fajr-specific recording (with <em>“As-salatu khayrun min an-nawm”</em>) is bundled yet. Fajr has independent audio, notification, and recording selection below and defaults to your chosen verified recording until a licensed Fajr track is added.
+            Offline downloads are stored persistently in browser Cache Storage on this device so downloaded Adhan recordings continue playing even without internet.
           </p>
         </div>
 
@@ -762,16 +1010,16 @@ export function AdhanSettingsPanel() {
           </p>
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
             <li>
-              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Open & active tab:</strong> Full Adhan + browser notification + MediaSession stop/pause controls.
+              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Open &amp; active tab:</strong> Full Adhan + browser notification + MediaSession stop/pause controls.
             </li>
             <li>
               <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Background / minimized tab:</strong> Desktop browsers usually play audio; mobile Safari/Chrome may throttle suspended tabs.
             </li>
             <li>
-              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Screen locked / closed app:</strong> Not reliably guaranteed in a web app; requires a future native iOS/Android alarm wrapper.
+              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Screen locked / closed app:</strong> Web Push delivers notification banners &amp; text reminders; full spoken Adhan audio requires Noor AI to be open.
             </li>
             <li>
-              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Offline audio:</strong> Works while open for tracks saved via “Save Offline” in browser Cache Storage.
+              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Offline audio:</strong> Works while open for any recording downloaded into browser Cache Storage.
             </li>
           </ul>
         </div>

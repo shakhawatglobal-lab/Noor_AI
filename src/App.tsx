@@ -3,6 +3,7 @@ import { AIAssistantModule } from './components/assistant/AIAssistantModule';
 import { HomeDashboard } from './components/home/HomeDashboard';
 import { NavigationShell } from './components/layout/NavigationShell';
 import { SplashScreen } from './components/layout/SplashScreen';
+import { NotificationOnboardingModal } from './components/notifications/NotificationOnboardingModal';
 import { ProfileModule } from './components/profile/ProfileModule';
 import { QuranModule } from './components/quran/QuranModule';
 import { SettingsModule } from './components/settings/SettingsModule';
@@ -99,6 +100,7 @@ function NoorContent() {
           <SettingsModule />
         </ErrorBoundary>
       )}
+      <NotificationOnboardingModal />
     </NavigationShell>
   );
 }

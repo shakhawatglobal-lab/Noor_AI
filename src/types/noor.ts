@@ -95,7 +95,11 @@ export interface AdhanTrack {
   titleArabic: string;
   reciter: string;
   style: string;
+  styleTag: string;
+  locationLabel: string;
+  description: string;
   durationSec: number;
+  fileSizeBytes: number;
   fileSizeLabel: string;
   url: string;
   licenseName: string;

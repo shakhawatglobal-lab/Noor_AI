@@ -24,9 +24,45 @@ export interface AdhanPlayerState {
   errorMessage: string | null;
 }
 
+export interface AdhanDownloadProgress {
+  trackId: string;
+  status: 'downloading' | 'error';
+  receivedBytes: number;
+  totalBytes: number;
+  percent: number;
+  errorMessage: string | null;
+}
+
 const OFFLINE_CACHE_NAME = 'noor-adhan-offline-v1';
 
 type Listener = (state: AdhanPlayerState) => void;
+type DownloadListener = (states: Record<string, AdhanDownloadProgress>) => void;
+
+const downloadControllers = new Map<string, AbortController>();
+const downloadStates = new Map<string, AdhanDownloadProgress>();
+const downloadListeners = new Set<DownloadListener>();
+
+function emitDownloadStates(): void {
+  const snapshot: Record<string, AdhanDownloadProgress> = {};
+  for (const [id, entry] of downloadStates.entries()) {
+    snapshot[id] = entry;
+  }
+  for (const listener of downloadListeners) {
+    listener(snapshot);
+  }
+}
+
+export function subscribeAdhanDownloadStates(listener: DownloadListener): () => void {
+  downloadListeners.add(listener);
+  const initial: Record<string, AdhanDownloadProgress> = {};
+  for (const [id, entry] of downloadStates.entries()) {
+    initial[id] = entry;
+  }
+  listener(initial);
+  return () => {
+    downloadListeners.delete(listener);
+  };
+}
 
 class AdhanAudioController {
   private audio: HTMLAudioElement | null = null;
@@ -177,24 +213,26 @@ class AdhanAudioController {
     }
   }
 
-  private async resolveAudioSource(url: string): Promise<string> {
+  private async resolveAudioSource(url: string): Promise<{ src: string; fromOfflineCache: boolean }> {
     if (typeof window === 'undefined' || !('caches' in window)) {
-      return url;
+      return { src: url, fromOfflineCache: false };
     }
     try {
       const cache = await window.caches.open(OFFLINE_CACHE_NAME);
       const cached = await cache.match(url);
       if (cached) {
         const blob = await cached.blob();
-        this.revokeObjectUrl();
-        const objUrl = URL.createObjectURL(blob);
-        this.activeObjectUrl = objUrl;
-        return objUrl;
+        if (blob.size > 0) {
+          this.revokeObjectUrl();
+          const objUrl = URL.createObjectURL(blob);
+          this.activeObjectUrl = objUrl;
+          return { src: objUrl, fromOfflineCache: true };
+        }
       }
     } catch {
       // fallback to network URL
     }
-    return url;
+    return { src: url, fromOfflineCache: false };
   }
 
   async playTrack(params: {
@@ -220,7 +258,7 @@ class AdhanAudioController {
       return;
     }
 
-    // Stop any previous playback cleanly before loading next source
+    // Only one playback runs at a time
     el.pause();
     el.currentTime = 0;
     this.revokeObjectUrl();
@@ -240,14 +278,17 @@ class AdhanAudioController {
     });
 
     try {
-      const src = await this.resolveAudioSource(params.track.url);
+      const resolved = await this.resolveAudioSource(params.track.url);
       if (token !== this.playToken) return;
 
-      el.src = src;
+      if (!resolved.fromOfflineCache && typeof navigator !== 'undefined' && !navigator.onLine) {
+        throw new Error(`"${params.track.title}" is not downloaded for offline playback yet.`);
+      }
+
+      el.src = resolved.src;
       el.volume = clampedVol / 100;
       el.muted = params.muted;
 
-      // Wait for media error or successful play
       await new Promise<void>((resolve, reject) => {
         const onError = () => {
           cleanupListeners();
@@ -289,7 +330,6 @@ class AdhanAudioController {
         return;
       }
 
-      // Single safe fallback to primary verified track if a different track failed to load
       if (
         params.fallbackTrack &&
         params.fallbackTrack.id !== params.track.id
@@ -317,13 +357,60 @@ class AdhanAudioController {
     }
   }
 
+  async togglePreviewTrack(params: {
+    track: AdhanTrack;
+    volume: number;
+    muted: boolean;
+    fallbackTrack?: AdhanTrack;
+  }): Promise<void> {
+    const isSameTrack = this.state.activeTrack?.id === params.track.id;
+    if (isSameTrack) {
+      if (this.state.status === 'playing' || this.state.status === 'loading') {
+        this.pause();
+        return;
+      }
+      if (this.state.status === 'paused') {
+        await this.resume();
+        return;
+      }
+      if (this.state.status === 'autoplay_blocked') {
+        await this.retryBlockedPlayback();
+        return;
+      }
+    }
+
+    await this.playTrack({
+      track: params.track,
+      volume: params.volume,
+      muted: params.muted,
+      contextLabel: `Preview · ${params.track.title}`,
+      kind: 'preview',
+      fallbackTrack: params.fallbackTrack,
+    });
+  }
+
+  seekTo(seconds: number): void {
+    if (!this.audio || !Number.isFinite(seconds)) return;
+    const maxDur = Number.isFinite(this.audio.duration) && this.audio.duration > 0
+      ? this.audio.duration
+      : this.state.durationSec;
+    const clamped = Math.max(0, Math.min(maxDur || 0, seconds));
+    try {
+      this.audio.currentTime = clamped;
+      this.emit({ currentTimeSec: clamped });
+    } catch {
+      // ignore unseekable state
+    }
+  }
+
   async retryBlockedPlayback(): Promise<void> {
     if (!this.lastBlockedRequest) return;
     await this.playTrack(this.lastBlockedRequest);
   }
 
   pause(): void {
-    if (!this.audio || this.state.status !== 'playing') return;
+    if (!this.audio || (this.state.status !== 'playing' && this.state.status !== 'loading')) return;
+    this.playToken++;
     this.audio.pause();
     this.emit({ status: 'paused' });
     this.updateMediaSessionState('paused');
@@ -406,18 +493,217 @@ export async function getCachedAdhanTrackIds(): Promise<string[]> {
   }
 }
 
-export async function cacheAdhanTrackOffline(track: AdhanTrack): Promise<boolean> {
-  if (!isOfflineAudioStorageSupported()) return false;
-  const cache = await window.caches.open(OFFLINE_CACHE_NAME);
-  const res = await fetch(track.url);
-  if (!res.ok) {
-    throw new Error(`Failed to download ${track.title} (${res.status})`);
+export async function getCachedAdhanStorageStats(): Promise<{
+  cachedIds: string[];
+  totalBytes: number;
+}> {
+  if (!isOfflineAudioStorageSupported()) {
+    return { cachedIds: [], totalBytes: 0 };
   }
-  await cache.put(track.url, res);
-  return true;
+  try {
+    const cache = await window.caches.open(OFFLINE_CACHE_NAME);
+    const results = await Promise.all(
+      ADHAN_TRACKS.map(async (track) => {
+        const match = await cache.match(track.url);
+        if (!match) return null;
+        const cl = Number(match.headers.get('content-length') || 0);
+        return {
+          id: track.id,
+          bytes: cl > 0 ? cl : track.fileSizeBytes,
+        };
+      })
+    );
+    let totalBytes = 0;
+    const cachedIds: string[] = [];
+    for (const r of results) {
+      if (r) {
+        cachedIds.push(r.id);
+        totalBytes += r.bytes;
+      }
+    }
+    return { cachedIds, totalBytes };
+  } catch {
+    return { cachedIds: [], totalBytes: 0 };
+  }
+}
+
+function formatAdhanDownloadError(err: unknown, trackTitle: string): string {
+  if (err && typeof err === 'object' && 'name' in err) {
+    const name = String((err as { name?: string }).name);
+    if (name === 'QuotaExceededError') {
+      return `Storage quota exceeded while saving "${trackTitle}". Delete an unused downloaded Adhan or offline PDF and retry.`;
+    }
+  }
+  if (err instanceof Error && err.message.trim()) {
+    return err.message;
+  }
+  return `Unable to download "${trackTitle}". Check your connection and retry.`;
+}
+
+export function cancelAdhanDownload(trackId: string): void {
+  const controller = downloadControllers.get(trackId);
+  if (controller) {
+    controller.abort();
+    downloadControllers.delete(trackId);
+  }
+  downloadStates.delete(trackId);
+  emitDownloadStates();
+}
+
+export function clearAdhanDownloadError(trackId: string): void {
+  const existing = downloadStates.get(trackId);
+  if (existing && existing.status === 'error') {
+    downloadStates.delete(trackId);
+    emitDownloadStates();
+  }
+}
+
+export async function cacheAdhanTrackOffline(track: AdhanTrack): Promise<boolean> {
+  if (!isOfflineAudioStorageSupported()) {
+    throw new Error('Offline audio storage (Cache Storage) is unavailable in this browser.');
+  }
+
+  // Prevent duplicate simultaneous downloads of the same track
+  if (downloadControllers.has(track.id)) {
+    return false;
+  }
+
+  const cache = await window.caches.open(OFFLINE_CACHE_NAME);
+  // Prevent redundant download if already stored offline
+  const existingMatch = await cache.match(track.url);
+  if (existingMatch) {
+    downloadStates.delete(track.id);
+    emitDownloadStates();
+    return true;
+  }
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const msg = `Internet connection required to download "${track.title}".`;
+    downloadStates.set(track.id, {
+      trackId: track.id,
+      status: 'error',
+      receivedBytes: 0,
+      totalBytes: track.fileSizeBytes,
+      percent: 0,
+      errorMessage: msg,
+    });
+    emitDownloadStates();
+    throw new Error(msg);
+  }
+
+  const controller = new AbortController();
+  downloadControllers.set(track.id, controller);
+  downloadStates.set(track.id, {
+    trackId: track.id,
+    status: 'downloading',
+    receivedBytes: 0,
+    totalBytes: track.fileSizeBytes,
+    percent: 0,
+    errorMessage: null,
+  });
+  emitDownloadStates();
+
+  try {
+    const res = await fetch(track.url, { signal: controller.signal });
+    if (!res.ok) {
+      throw new Error(`Download failed for "${track.title}" (HTTP ${res.status}).`);
+    }
+
+    const headerLen = Number(res.headers.get('content-length') || 0);
+    const expectedTotal = headerLen > 0 ? headerLen : track.fileSizeBytes;
+    const contentType = res.headers.get('content-type') || 'audio/mpeg';
+
+    if (res.body) {
+      const reader = res.body.getReader();
+      const chunks: BlobPart[] = [];
+      let receivedBytes = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength > 0) {
+          chunks.push(new Uint8Array(value));
+          receivedBytes += value.byteLength;
+          const totalForPct = Math.max(expectedTotal, receivedBytes);
+          const percent = totalForPct > 0
+            ? Math.min(99, Math.round((receivedBytes / totalForPct) * 100))
+            : 0;
+          downloadStates.set(track.id, {
+            trackId: track.id,
+            status: 'downloading',
+            receivedBytes,
+            totalBytes: totalForPct,
+            percent,
+            errorMessage: null,
+          });
+          emitDownloadStates();
+        }
+      }
+
+      if (receivedBytes <= 0) {
+        throw new Error(`Received empty audio stream for "${track.title}".`);
+      }
+      if (headerLen > 0 && receivedBytes < headerLen) {
+        throw new Error(`Incomplete download (${receivedBytes} of ${headerLen} bytes). Tap Retry.`);
+      }
+
+      const blob = new Blob(chunks, { type: contentType });
+      const cachedResponse = new Response(blob, {
+        status: 200,
+        statusText: 'OK',
+        headers: {
+          'Content-Type': contentType,
+          'Content-Length': String(blob.size),
+        },
+      });
+      await cache.put(track.url, cachedResponse);
+    } else {
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength <= 0) {
+        throw new Error(`Received empty audio file for "${track.title}".`);
+      }
+      const cachedResponse = new Response(buf, {
+        status: 200,
+        statusText: 'OK',
+        headers: {
+          'Content-Type': contentType,
+          'Content-Length': String(buf.byteLength),
+        },
+      });
+      await cache.put(track.url, cachedResponse);
+    }
+
+    downloadStates.delete(track.id);
+    emitDownloadStates();
+    return true;
+  } catch (err) {
+    const isAborted =
+      (err instanceof DOMException && err.name === 'AbortError') ||
+      controller.signal.aborted;
+    if (isAborted) {
+      downloadStates.delete(track.id);
+      emitDownloadStates();
+      return false;
+    }
+
+    const msg = formatAdhanDownloadError(err, track.title);
+    downloadStates.set(track.id, {
+      trackId: track.id,
+      status: 'error',
+      receivedBytes: 0,
+      totalBytes: track.fileSizeBytes,
+      percent: 0,
+      errorMessage: msg,
+    });
+    emitDownloadStates();
+    throw new Error(msg);
+  } finally {
+    downloadControllers.delete(track.id);
+  }
 }
 
 export async function removeAdhanTrackOffline(track: AdhanTrack): Promise<void> {
+  cancelAdhanDownload(track.id);
   if (!isOfflineAudioStorageSupported()) return;
   const cache = await window.caches.open(OFFLINE_CACHE_NAME);
   await cache.delete(track.url);
