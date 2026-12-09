@@ -266,6 +266,35 @@ export default defineConfig(({ mode }) => {
           const notFoundFile = path.resolve(distDir, '404.html');
           if (fs.existsSync(indexFile)) {
             fs.copyFileSync(indexFile, notFoundFile);
+
+            const rawHtml = fs.readFileSync(indexFile, 'utf8');
+            const installTitle = 'Install Noor AI — Universal App Installation Center';
+            const installDesc =
+              'Install Noor AI directly on Android, iPhone / iOS, or Windows PC for instant access to Quran, Prayer Times, Qibla compass, and offline Islamic companion tools.';
+            const canonicalInstallUrl = 'https://shakhawatglobal-lab.github.io/Noor_AI/install/';
+
+            const installHtml = rawHtml
+              .replace(/<title>[\s\S]*?<\/title>/i, `<title>${installTitle}</title>`)
+              .replace(
+                /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+                `<meta name="description" content="${installDesc}" />`
+              )
+              .replace(
+                /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+                `<meta property="og:title" content="${installTitle}" />`
+              )
+              .replace(
+                /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+                `<meta property="og:description" content="${installDesc}" />`
+              )
+              .replace(
+                '</head>',
+                `  <meta property="og:url" content="${canonicalInstallUrl}" />\n    <link rel="canonical" href="${canonicalInstallUrl}" />\n  </head>`
+              );
+
+            const installDir = path.resolve(distDir, 'install');
+            fs.mkdirSync(installDir, { recursive: true });
+            fs.writeFileSync(path.join(installDir, 'index.html'), installHtml, 'utf8');
           }
         },
       },

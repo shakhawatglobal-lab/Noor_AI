@@ -86,9 +86,9 @@ export function initPwaServiceWorker(): void {
   if (swRegistered || typeof window === 'undefined') return;
   swRegistered = true;
 
-  if (typeof import.meta !== 'undefined' && !import.meta.env?.PROD) {
+  if (!import.meta.env.PROD) {
     if ('serviceWorker' in navigator) {
-      const base = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
+      const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
       void navigator.serviceWorker
         .register(`${base}push-sw.js`, { scope: base })
         .catch(() => {
@@ -137,6 +137,200 @@ export async function getActiveServiceWorkerRegistration(
   }
 }
 
+interface NavigatorUAData {
+  platform?: string;
+  mobile?: boolean;
+  brands?: Array<{ brand: string; version: string }>;
+}
+
+export type DetectedOS =
+  | 'android'
+  | 'ios'
+  | 'windows'
+  | 'macos'
+  | 'chromeos'
+  | 'linux'
+  | 'other';
+
+export type PlatformCardId = 'android' | 'ios' | 'windows';
+
+export type DetectedBrowser =
+  | 'safari'
+  | 'chrome'
+  | 'edge'
+  | 'firefox'
+  | 'samsung'
+  | 'opera'
+  | 'webview'
+  | 'other';
+
+export interface DeviceInstallProfile {
+  os: DetectedOS;
+  deviceKind: 'android-phone' | 'android-tablet' | 'iphone' | 'ipad' | 'windows-pc' | 'mac' | 'desktop' | 'unknown';
+  browser: DetectedBrowser;
+  isIos: boolean;
+  isAndroid: boolean;
+  isWindows: boolean;
+  isMac: boolean;
+  isDesktop: boolean;
+  isMobile: boolean;
+  isIosSafari: boolean;
+  isInAppBrowser: boolean;
+  isChromiumDesktop: boolean;
+  recommendedPlatform: PlatformCardId;
+  supportsBeforeInstallPromptHint: boolean;
+}
+
+export function detectDeviceInstallProfile(): DeviceInstallProfile {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return {
+      os: 'other',
+      deviceKind: 'unknown',
+      browser: 'other',
+      isIos: false,
+      isAndroid: false,
+      isWindows: false,
+      isMac: false,
+      isDesktop: true,
+      isMobile: false,
+      isIosSafari: false,
+      isInAppBrowser: false,
+      isChromiumDesktop: false,
+      recommendedPlatform: 'windows',
+      supportsBeforeInstallPromptHint: false,
+    };
+  }
+
+  const ua = navigator.userAgent || '';
+  const uaLower = ua.toLowerCase();
+  const uaData = (navigator as Navigator & { userAgentData?: NavigatorUAData }).userAgentData;
+  const uaPlatform = (uaData?.platform || navigator.platform || '').toLowerCase();
+  const maxTouch = navigator.maxTouchPoints || 0;
+  const msStream = (window as Window & { MSStream?: unknown }).MSStream;
+
+  // Capability + platform detection for iPhone / iPad (including iPadOS 13+ requesting desktop site)
+  const isIpadTouchMac =
+    maxTouch > 1 && (uaPlatform.includes('mac') || /macintosh/i.test(uaLower)) && !msStream;
+  const isIpad = (/ipad/i.test(uaLower) || isIpadTouchMac) && !msStream;
+  const isIphoneOrIpod = /iphone|ipod/i.test(uaLower) && !msStream;
+  const isIos = isIpad || isIphoneOrIpod;
+
+  const isAndroid =
+    !isIos && (uaPlatform.includes('android') || /android/i.test(uaLower));
+
+  const isWindows =
+    !isIos &&
+    !isAndroid &&
+    (uaPlatform.startsWith('win') || /windows nt|win32|win64/i.test(uaLower));
+
+  const isMac =
+    !isIos &&
+    !isAndroid &&
+    !isWindows &&
+    (uaPlatform.includes('mac') || /mac os x|macintosh/i.test(uaLower));
+
+  const isChromeOs = !isIos && !isAndroid && (/cros/i.test(uaLower) || uaPlatform.includes('chrome os'));
+  const isLinux = !isIos && !isAndroid && !isWindows && !isMac && !isChromeOs && (uaPlatform.includes('linux') || /linux/i.test(uaLower));
+
+  let os: DetectedOS = 'other';
+  if (isAndroid) os = 'android';
+  else if (isIos) os = 'ios';
+  else if (isWindows) os = 'windows';
+  else if (isMac) os = 'macos';
+  else if (isChromeOs) os = 'chromeos';
+  else if (isLinux) os = 'linux';
+
+  // Browser identification using uaData.brands + UA capability tokens
+  const brandStrings = (uaData?.brands || []).map((b) => b.brand.toLowerCase());
+  const isInAppWebView =
+    /fbav|fban|instagram|line\/|tiktok|musical_ly|snapchat|wv\)/i.test(uaLower) ||
+    (isIos && !/safari/i.test(uaLower));
+
+  let browser: DetectedBrowser = 'other';
+  if (isInAppWebView) {
+    browser = 'webview';
+  } else if (/edg|edga|edgios/i.test(uaLower) || brandStrings.some((b) => b.includes('edge'))) {
+    browser = 'edge';
+  } else if (/samsungbrowser/i.test(uaLower)) {
+    browser = 'samsung';
+  } else if (/opr\/|opera|opios/i.test(uaLower) || brandStrings.some((b) => b.includes('opera'))) {
+    browser = 'opera';
+  } else if (/firefox|fxios/i.test(uaLower)) {
+    browser = 'firefox';
+  } else if (
+    (/chrome|crios|chromium/i.test(uaLower) ||
+      brandStrings.some((b) => b.includes('chrome') || b.includes('chromium'))) &&
+    !/edg|opr|samsungbrowser/i.test(uaLower)
+  ) {
+    browser = 'chrome';
+  } else if (/safari/i.test(uaLower) && !/chrome|crios|fxios|edgios|opios/i.test(uaLower)) {
+    browser = 'safari';
+  }
+
+  const isCoarsePointer =
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const isMobile =
+    isIos || isAndroid || Boolean(uaData?.mobile) || (isCoarsePointer && window.innerWidth < 1024);
+  const isDesktop = !isMobile;
+
+  let deviceKind: DeviceInstallProfile['deviceKind'] = 'desktop';
+  if (isIphoneOrIpod) deviceKind = 'iphone';
+  else if (isIpad) deviceKind = 'ipad';
+  else if (isAndroid) {
+    const looksTablet = !/mobile/i.test(uaLower) && Math.min(window.innerWidth, window.innerHeight) >= 600;
+    deviceKind = looksTablet ? 'android-tablet' : 'android-phone';
+  } else if (isWindows) deviceKind = 'windows-pc';
+  else if (isMac) deviceKind = 'mac';
+
+  const isIosSafari = isIos && browser === 'safari';
+  const isChromiumDesktop =
+    isDesktop && (browser === 'chrome' || browser === 'edge' || browser === 'opera');
+
+  const supportsBeforeInstallPromptHint =
+    'BeforeInstallPromptEvent' in window ||
+    'onbeforeinstallprompt' in window ||
+    (!isIos && (browser === 'chrome' || browser === 'edge' || browser === 'samsung' || browser === 'opera'));
+
+  let recommendedPlatform: PlatformCardId = 'windows';
+  if (isAndroid) recommendedPlatform = 'android';
+  else if (isIos) recommendedPlatform = 'ios';
+  else recommendedPlatform = 'windows';
+
+  return {
+    os,
+    deviceKind,
+    browser,
+    isIos,
+    isAndroid,
+    isWindows,
+    isMac,
+    isDesktop,
+    isMobile,
+    isIosSafari,
+    isInAppBrowser: isInAppWebView,
+    isChromiumDesktop,
+    recommendedPlatform,
+    supportsBeforeInstallPromptHint,
+  };
+}
+
+let appInstalledConfirmedGlobal = false;
+
+export function detectStandaloneInstalled(): boolean {
+  if (typeof window === 'undefined') return false;
+  const matchesDisplayMode = (mode: string) =>
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia(`(display-mode: ${mode})`).matches;
+
+  return (
+    matchesDisplayMode('standalone') ||
+    matchesDisplayMode('window-controls-overlay') ||
+    matchesDisplayMode('minimal-ui') ||
+    matchesDisplayMode('fullscreen') ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -146,8 +340,17 @@ if (typeof window !== 'undefined') {
 
   window.addEventListener('appinstalled', () => {
     deferredPromptGlobal = null;
+    appInstalledConfirmedGlobal = true;
     installListeners.forEach((fn) => fn());
   });
+
+  if (typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(display-mode: standalone)');
+    const onChange = () => installListeners.forEach((fn) => fn());
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+    }
+  }
 }
 
 export function useOnlineStatus(): boolean {
@@ -201,41 +404,67 @@ export function useOnlineStatus(): boolean {
   return isOnline;
 }
 
+export type InstallOutcomeState =
+  | 'idle'
+  | 'prompting'
+  | 'accepted'
+  | 'dismissed'
+  | 'installed';
+
 export function usePWAInstall() {
   const [, bump] = useState(0);
+  const [installOutcome, setInstallOutcome] = useState<InstallOutcomeState>(() =>
+    detectStandaloneInstalled() || appInstalledConfirmedGlobal ? 'installed' : 'idle'
+  );
+  const [deviceProfile, setDeviceProfile] = useState<DeviceInstallProfile>(() =>
+    detectDeviceInstallProfile()
+  );
 
   useEffect(() => {
     initPwaServiceWorker();
-    const notify = () => bump((n) => n + 1);
+    const notify = () => {
+      setDeviceProfile(detectDeviceInstallProfile());
+      if (detectStandaloneInstalled() || appInstalledConfirmedGlobal) {
+        setInstallOutcome('installed');
+      }
+      bump((n) => n + 1);
+    };
     installListeners.add(notify);
     swListeners.add(notify);
+    window.addEventListener('resize', notify);
     return () => {
       installListeners.delete(notify);
       swListeners.delete(notify);
+      window.removeEventListener('resize', notify);
     };
   }, []);
 
-  const isStandalone =
-    typeof window !== 'undefined' &&
-    (window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
-
-  const isIos =
-    typeof navigator !== 'undefined' &&
-    /iPad|iPhone|iPod/.test(navigator.userAgent) &&
-    !(window as Window & { MSStream?: unknown }).MSStream;
-
+  const isStandalone = detectStandaloneInstalled();
+  const isIos = deviceProfile.isIos;
   const canPromptNative = Boolean(deferredPromptGlobal);
+  const isInstalled = isStandalone || appInstalledConfirmedGlobal;
 
-  const promptInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'ios_instructions' | 'manual_instructions'> => {
+  const promptInstall = useCallback(async (): Promise<
+    'accepted' | 'dismissed' | 'ios_instructions' | 'manual_instructions'
+  > => {
     if (deferredPromptGlobal) {
-      await deferredPromptGlobal.prompt();
-      const choice = await deferredPromptGlobal.userChoice;
-      if (choice.outcome === 'accepted') {
-        deferredPromptGlobal = null;
+      setInstallOutcome('prompting');
+      try {
+        await deferredPromptGlobal.prompt();
+        const choice = await deferredPromptGlobal.userChoice;
+        if (choice.outcome === 'accepted') {
+          deferredPromptGlobal = null;
+          appInstalledConfirmedGlobal = true;
+          setInstallOutcome('accepted');
+        } else {
+          setInstallOutcome('dismissed');
+        }
+        installListeners.forEach((fn) => fn());
+        return choice.outcome;
+      } catch {
+        setInstallOutcome('idle');
+        return isIos ? 'ios_instructions' : 'manual_instructions';
       }
-      installListeners.forEach((fn) => fn());
-      return choice.outcome;
     }
     if (isIos) {
       return 'ios_instructions';
@@ -251,9 +480,13 @@ export function usePWAInstall() {
 
   return {
     isStandalone,
+    isInstalled,
+    appInstalledConfirmed: appInstalledConfirmedGlobal,
     isIos,
     canPromptNative,
     swNeedsRefresh,
+    installOutcome,
+    deviceProfile,
     promptInstall,
     applySwUpdate,
   };

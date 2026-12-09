@@ -37,6 +37,7 @@ import {
 } from '../../services/offlineQuran';
 import { usePWAInstall } from '../../services/pwa';
 import type { BookmarkType } from '../../types/noor';
+import { navigateToInstallCenter } from '../../utils/installRoute';
 import {
   copyToClipboard,
   formatSavedItemShareText,
@@ -395,6 +396,20 @@ export function ProfileModule() {
                 </span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={navigateToInstallCenter}
+              className="min-h-[44px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Share2 className="h-4 w-4 shrink-0" />
+              <span>
+                {preferences.language === 'bn'
+                  ? 'ইনস্টল ও শেয়ার পেজ'
+                  : preferences.language === 'ar'
+                    ? 'مركز التثبيت والمشاركة'
+                    : 'Install & Share Center'}
+              </span>
+            </button>
             <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
               Works offline after first visit · Prayer Times, Qibla, Tasbih &amp; Cached Quran
             </span>

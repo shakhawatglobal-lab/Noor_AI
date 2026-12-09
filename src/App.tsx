@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AIAssistantModule } from './components/assistant/AIAssistantModule';
 import { HomeDashboard } from './components/home/HomeDashboard';
+import { InstallCenterPage } from './components/install/InstallCenterPage';
 import { NavigationShell } from './components/layout/NavigationShell';
 import { SplashScreen } from './components/layout/SplashScreen';
 import { NotificationOnboardingModal } from './components/notifications/NotificationOnboardingModal';
@@ -13,14 +14,40 @@ import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { NoorProvider, useNoor } from './context/NoorContext';
 import { getTranslations } from './i18n/translations';
 import { initPwaServiceWorker } from './services/pwa';
+import {
+  isInstallRouteActive,
+  navigateToMainApp,
+  ROUTE_CHANGE_EVENT,
+} from './utils/installRoute';
 
 function NoorContent() {
   const { activeTab, loadingState, preferences, setActiveTab } = useNoor();
-  const [showSplash, setShowSplash] = useState(true);
+  const [isInstallRoute, setIsInstallRoute] = useState<boolean>(() =>
+    isInstallRouteActive()
+  );
+  const [showSplash, setShowSplash] = useState<boolean>(
+    () => !isInstallRouteActive()
+  );
   const t = getTranslations(preferences.language);
 
   useEffect(() => {
     initPwaServiceWorker();
+  }, []);
+
+  useEffect(() => {
+    const syncRoute = () => {
+      const nextIsInstall = isInstallRouteActive();
+      setIsInstallRoute(nextIsInstall);
+      if (nextIsInstall) {
+        setShowSplash(false);
+      }
+    };
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener(ROUTE_CHANGE_EVENT, syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener(ROUTE_CHANGE_EVENT, syncRoute);
+    };
   }, []);
 
   useEffect(() => {
@@ -50,6 +77,14 @@ function NoorContent() {
       document.removeEventListener('touchmove', onTouchMove);
     };
   }, []);
+
+  if (isInstallRoute) {
+    return (
+      <ErrorBoundary onReset={() => navigateToMainApp()}>
+        <InstallCenterPage />
+      </ErrorBoundary>
+    );
+  }
 
   if (showSplash) {
     return <SplashScreen onFinish={() => setShowSplash(false)} />;
