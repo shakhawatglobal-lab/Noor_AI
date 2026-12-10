@@ -820,9 +820,253 @@
   .noor-hero-cloud-b,
   .noor-hero-water-shimmer,
   .noor-hero-lantern-glow,
-  .noor-hero-celestial-breath {
+  .noor-hero-celestial-breath,
+  .noor-splash-cloud-back,
+  .noor-splash-cloud-front,
+  .noor-splash-birds-a,
+  .noor-splash-birds-b,
+  .noor-splash-bird-wing,
+  .noor-splash-bird-wing-alt,
+  .noor-splash-lantern-left,
+  .noor-splash-lantern-right,
+  .noor-splash-palm-left,
+  .noor-splash-palm-right,
+  .noor-splash-mote-a,
+  .noor-splash-mote-b,
+  .noor-splash-mote-c,
+  .noor-splash-rays,
+  .noor-splash-water-a,
+  .noor-splash-water-b,
+  .noor-splash-ring-spin {
     animation: none !important;
   }
 }
+
+/* ============================================================================
+   LIVING MOSQUE SPLASH SCREEN ANIMATIONS (GPU-Composited Transform & Opacity)
+   ============================================================================ */
+@keyframes noorSplashCloudBack {
+  0% {
+    transform: translate3d(-10%, 0, 0);
+  }
+  100% {
+    transform: translate3d(8%, 0, 0);
+  }
+}
+
+@keyframes noorSplashCloudFront {
+  0% {
+    transform: translate3d(8%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-10%, 0, 0);
+  }
+}
+
+@keyframes noorSplashBirdsGlide {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, 16px, 0) scale3d(0.84, 0.84, 1);
+  }
+  14% {
+    opacity: 0.72;
+  }
+  72% {
+    opacity: 0.65;
+  }
+  88%, 100% {
+    opacity: 0;
+    transform: translate3d(132px, -28px, 0) scale3d(1.04, 1.04, 1);
+  }
+}
+
+@keyframes noorSplashBirdsGlideAlt {
+  0%, 10% {
+    opacity: 0;
+    transform: translate3d(-34px, 12px, 0) scale3d(0.8, 0.8, 1);
+  }
+  26% {
+    opacity: 0.64;
+  }
+  76% {
+    opacity: 0.58;
+  }
+  92%, 100% {
+    opacity: 0;
+    transform: translate3d(118px, -22px, 0) scale3d(1.02, 1.02, 1);
+  }
+}
+
+@keyframes noorSplashWingBeat {
+  0%, 100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.45);
+  }
+}
+
+@keyframes noorSplashLanternSway {
+  0%, 100% {
+    transform: rotate(-1.35deg);
+  }
+  50% {
+    transform: rotate(1.35deg);
+  }
+}
+
+@keyframes noorSplashPalmSway {
+  0%, 100% {
+    transform: rotate(-1.1deg);
+  }
+  50% {
+    transform: rotate(1.3deg);
+  }
+}
+
+@keyframes noorSplashMoteFloat {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale3d(0.75, 0.75, 1);
+  }
+  28% {
+    opacity: 0.85;
+  }
+  74% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(6px, -32px, 0) scale3d(1.08, 1.08, 1);
+  }
+}
+
+@keyframes noorSplashRaysBreath {
+  0%, 100% {
+    opacity: 0.14;
+    transform: scale3d(0.98, 0.98, 1) rotate(-0.8deg);
+  }
+  50% {
+    opacity: 0.25;
+    transform: scale3d(1.03, 1.03, 1) rotate(0.8deg);
+  }
+}
+
+@keyframes noorSplashWaterRipple {
+  0%, 100% {
+    opacity: 0.32;
+    transform: translate3d(-10px, 0, 0) scaleX(0.97);
+  }
+  50% {
+    opacity: 0.62;
+    transform: translate3d(10px, 0, 0) scaleX(1.04);
+  }
+}
+
+@keyframes noorSplashRingSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.noor-splash-cloud-back {
+  will-change: transform;
+  animation: noorSplashCloudBack 42s ease-in-out infinite alternate;
+}
+
+.noor-splash-cloud-front {
+  will-change: transform;
+  animation: noorSplashCloudFront 30s ease-in-out infinite alternate;
+}
+
+.noor-splash-birds-a {
+  will-change: opacity, transform;
+  animation: noorSplashBirdsGlide 22s ease-in-out infinite;
+}
+
+.noor-splash-birds-b {
+  will-change: opacity, transform;
+  animation: noorSplashBirdsGlideAlt 26s ease-in-out 7s infinite;
+}
+
+.noor-splash-bird-wing {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+  animation: noorSplashWingBeat 0.72s ease-in-out infinite;
+}
+
+.noor-splash-bird-wing-alt {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+  animation: noorSplashWingBeat 0.88s ease-in-out 0.28s infinite;
+}
+
+.noor-splash-lantern-left {
+  transform-origin: top center;
+  will-change: transform;
+  animation: noorSplashLanternSway 6.8s ease-in-out infinite;
+}
+
+.noor-splash-lantern-right {
+  transform-origin: top center;
+  will-change: transform;
+  animation: noorSplashLanternSway 7.6s ease-in-out 1.8s infinite;
+}
+
+.noor-splash-palm-left {
+  transform-origin: bottom left;
+  will-change: transform;
+  animation: noorSplashPalmSway 7.8s ease-in-out infinite;
+}
+
+.noor-splash-palm-right {
+  transform-origin: bottom right;
+  will-change: transform;
+  animation: noorSplashPalmSway 8.6s ease-in-out 1.4s infinite;
+}
+
+.noor-splash-mote-a {
+  will-change: opacity, transform;
+  animation: noorSplashMoteFloat 5.6s ease-in-out infinite;
+}
+
+.noor-splash-mote-b {
+  will-change: opacity, transform;
+  animation: noorSplashMoteFloat 6.8s ease-in-out 1.9s infinite;
+}
+
+.noor-splash-mote-c {
+  will-change: opacity, transform;
+  animation: noorSplashMoteFloat 7.4s ease-in-out 3.3s infinite;
+}
+
+.noor-splash-rays {
+  transform-origin: 24% 62%;
+  will-change: opacity, transform;
+  animation: noorSplashRaysBreath 8.5s ease-in-out infinite;
+}
+
+.noor-splash-water-a {
+  will-change: opacity, transform;
+  animation: noorSplashWaterRipple 6.2s ease-in-out infinite;
+}
+
+.noor-splash-water-b {
+  will-change: opacity, transform;
+  animation: noorSplashWaterRipple 7.8s ease-in-out 2.1s infinite;
+}
+
+.noor-splash-ring-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+  animation: noorSplashRingSpin 9s linear infinite;
+}
+
 
 
