@@ -816,7 +816,7 @@ export function ProfileModule() {
             <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 px-3 py-2.5 bg-sky-50/60 dark:bg-[#09152B]">
               <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">Theme &amp; Language</span>
               <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] capitalize">
-                {preferences.theme} · {preferences.language.toUpperCase()}
+                {preferences.appTheme === 'premium-3d' ? 'Noor Premium 3D' : 'Classic Noor'} · {preferences.theme} · {preferences.language.toUpperCase()}
               </p>
             </div>
             <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 px-3 py-2.5 bg-sky-50/60 dark:bg-[#09152B]">

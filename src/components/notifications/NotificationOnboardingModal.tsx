@@ -388,6 +388,8 @@ export function NotificationOnboardingModal() {
     );
   };
 
+  const isPremium3D = preferences.appTheme === 'premium-3d';
+
   return (
     <div
       role="dialog"
@@ -395,9 +397,21 @@ export function NotificationOnboardingModal() {
       aria-labelledby="noor-notification-onboarding-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#040B1A]/70 backdrop-blur-sm animate-fade-in"
     >
-      <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-sky-300/50 dark:border-sky-400/25 bg-white dark:bg-[#0B172F] shadow-2xl shadow-sky-950/40">
+      <div
+        className={`relative w-full max-w-md overflow-hidden rounded-3xl border shadow-2xl ${
+          isPremium3D
+            ? 'border-white/80 dark:border-cyan-400/35 bg-gradient-to-b from-white/95 to-[#EBF5FE]/95 dark:from-[#0F244A]/95 dark:to-[#081632]/98 backdrop-blur-xl shadow-cyan-950/35'
+            : 'border-sky-300/50 dark:border-sky-400/25 bg-white dark:bg-[#0B172F] shadow-sky-950/40'
+        }`}
+      >
         {/* Top Islamic Mosque Arch Header */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-700 px-6 pt-6 pb-5 text-white">
+        <div
+          className={`relative overflow-hidden px-6 pt-6 pb-5 text-white ${
+            isPremium3D
+              ? 'bg-gradient-to-br from-emerald-500 via-teal-600 to-blue-700'
+              : 'bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-700'
+          }`}
+        >
           <button
             type="button"
             onClick={handleDismiss}

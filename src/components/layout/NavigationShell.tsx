@@ -3,6 +3,7 @@ import {
   BookOpen,
   Compass,
   Home,
+  Layers,
   Moon,
   RefreshCw,
   Settings,
@@ -67,11 +68,13 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     openNobleQuran,
     preferences,
     toggleTheme,
+    toggleAppTheme,
     isOnline,
     authUser,
   } = useNoor();
   const t = getTranslations(preferences.language);
   const { swNeedsRefresh, applySwUpdate } = usePWAInstall();
+  const isPremium3D = preferences.appTheme === 'premium-3d';
 
   const navItems: Array<{
     id: MainTab;
@@ -99,32 +102,75 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     <div className="relative min-h-[100dvh] flex flex-col overflow-x-clip noor-canvas text-[#0C1E38] dark:text-[#F0F7FF] transition-colors duration-200">
       <IslamicCalligraphyBackdrop />
 
-      {/* Desktop Top Navigation — Crisp 3-Zone Header */}
-      <header className="hidden lg:block sticky top-0 z-40 pt-safe px-safe bg-white/85 dark:bg-[#09152B]/88 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15 shadow-[0_6px_24px_-16px_rgba(2,132,199,0.22)]">
+      {/* Desktop Top Navigation */}
+      <header
+        className={
+          isPremium3D
+            ? 'hidden lg:block sticky top-0 z-40 pt-safe px-safe noor-p3d-header'
+            : 'hidden lg:block sticky top-0 z-40 pt-safe px-safe bg-white/85 dark:bg-[#09152B]/88 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15 shadow-[0_6px_24px_-16px_rgba(2,132,199,0.22)]'
+        }
+      >
         <div className="mx-auto max-w-7xl px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand wordmark + colorful emblem */}
+          {/* Zone 1: Brand wordmark + emblem */}
           <button
             type="button"
             onClick={() => setActiveTab('home')}
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer group"
           >
-            <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500 via-teal-500 to-indigo-600 p-1 shadow-[0_6px_18px_-6px_rgba(14,165,233,0.6)] transition-transform group-hover:scale-105 flex items-center justify-center">
+            <span
+              className={
+                isPremium3D
+                  ? 'h-9 w-9 rounded-xl bg-gradient-to-br from-cyan-400 via-teal-500 to-blue-700 p-1 shadow-[0_8px_22px_-4px_rgba(34,211,238,0.65),inset_0_1px_0_rgba(255,255,255,0.45)] border border-white/40 transition-transform group-hover:scale-105 flex items-center justify-center'
+                  : 'h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500 via-teal-500 to-indigo-600 p-1 shadow-[0_6px_18px_-6px_rgba(14,165,233,0.6)] transition-transform group-hover:scale-105 flex items-center justify-center'
+              }
+            >
               <img
                 src={resolvePublicAsset('icon.svg')}
                 alt=""
                 className="h-full w-full object-contain"
               />
             </span>
-            <span className="font-display text-xl font-bold tracking-tight bg-gradient-to-r from-sky-700 via-teal-600 to-blue-700 dark:from-sky-300 dark:via-teal-300 dark:to-indigo-300 bg-clip-text text-transparent">
+            <span
+              className={
+                isPremium3D
+                  ? 'font-display text-xl font-bold tracking-tight bg-gradient-to-r from-[#0F2F60] via-[#0B6FA8] to-[#0D9488] dark:from-cyan-200 dark:via-sky-300 dark:to-emerald-300 bg-clip-text text-transparent'
+                  : 'font-display text-xl font-bold tracking-tight bg-gradient-to-r from-sky-700 via-teal-600 to-blue-700 dark:from-sky-300 dark:via-teal-300 dark:to-indigo-300 bg-clip-text text-transparent'
+              }
+            >
               {t.appName}
             </span>
           </button>
 
           {/* Zone 2: 5 concise single-line text links */}
-          <nav className="flex items-center gap-7" aria-label="Main navigation">
+          <nav
+            className={
+              isPremium3D
+                ? 'flex items-center gap-2 rounded-2xl bg-white/55 dark:bg-[#0D2148]/65 border border-white/75 dark:border-sky-400/20 px-2 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]'
+                : 'flex items-center gap-7'
+            }
+            aria-label="Main navigation"
+          >
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
               const accent = TAB_ACCENTS[item.id];
+              if (isPremium3D) {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavClick(item.id)}
+                    className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-500 text-white shadow-[0_8px_18px_-6px_rgba(14,165,233,0.65),inset_0_1px_0_rgba(255,255,255,0.45)]'
+                        : 'text-[#365678] dark:text-[#A4C3E4] hover:text-[#0C1E38] dark:hover:text-white hover:bg-white/70 dark:hover:bg-sky-400/12'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              }
               return (
                 <button
                   key={item.id}
@@ -147,12 +193,12 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          {/* Zone 3: Online status + Theme Toggle + Settings */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          {/* Zone 3: Online status + Quick App Theme Switch + Light/Dark + Settings */}
+          <div className="flex items-center gap-2 shrink-0">
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
                 isOnline
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                   : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
               }`}
               title={isOnline ? t.status.online : t.status.offline}
@@ -174,11 +220,41 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
 
             <button
               type="button"
+              onClick={toggleAppTheme}
+              aria-label={
+                isPremium3D
+                  ? 'Switch to Classic Noor theme'
+                  : 'Switch to Noor Premium 3D theme'
+              }
+              title={
+                isPremium3D
+                  ? 'Active: Noor Premium 3D · Click for Classic Noor'
+                  : 'Active: Classic Noor · Click for Noor Premium 3D'
+              }
+              data-testid="header-app-theme-toggle"
+              className={
+                isPremium3D
+                  ? 'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-white/80 dark:border-cyan-400/35 bg-gradient-to-r from-cyan-400/25 via-sky-400/20 to-emerald-400/25 px-3 py-1.5 text-xs font-bold text-[#0D3868] dark:text-cyan-200 shadow-[0_6px_16px_-6px_rgba(14,165,233,0.42),inset_0_1px_0_rgba(255,255,255,0.85)] hover:brightness-105 transition-all cursor-pointer'
+                  : 'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] px-2.5 py-1.5 text-xs font-medium text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer'
+              }
+            >
+              <Layers className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-300" />
+              <span className="hidden xl:inline">
+                {isPremium3D ? '3D Glass' : 'Classic'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={toggleTheme}
               aria-label={
                 preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
               }
-              className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] px-3 py-1.5 text-xs font-medium text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer"
+              className={
+                isPremium3D
+                  ? 'inline-flex h-[38px] w-[38px] items-center justify-center rounded-full border border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 text-[#0C1E38] dark:text-sky-100 shadow-[0_6px_16px_-6px_rgba(14,116,184,0.35),inset_0_1px_0_rgba(255,255,255,0.95)] hover:border-sky-400 transition-all cursor-pointer'
+                  : 'inline-flex min-h-[38px] items-center justify-center rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] px-3 py-1.5 text-xs font-medium text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer'
+              }
             >
               {preferences.theme === 'dark' ? (
                 <Sun className="h-4 w-4 text-amber-300" />
@@ -192,11 +268,19 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               onClick={() => setActiveTab('settings')}
               aria-label={t.nav.openSettings}
               title={t.nav.openSettings}
-              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'settings'
-                  ? 'border-transparent bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-md shadow-sky-500/30'
-                  : 'border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] text-[#0C1E38] dark:text-sky-100 hover:border-sky-400'
-              }`}
+              className={
+                isPremium3D
+                  ? `inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'settings'
+                        ? 'border-transparent bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-[0_8px_18px_-6px_rgba(14,165,233,0.65)]'
+                        : 'border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 text-[#0C1E38] dark:text-sky-100 shadow-[0_6px_16px_-6px_rgba(14,116,184,0.35),inset_0_1px_0_rgba(255,255,255,0.95)] hover:border-sky-400'
+                    }`
+                  : `inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'settings'
+                        ? 'border-transparent bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-md shadow-sky-500/30'
+                        : 'border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] text-[#0C1E38] dark:text-sky-100 hover:border-sky-400'
+                    }`
+              }
             >
               <Settings
                 className={`h-4 w-4 ${
@@ -209,70 +293,123 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Mobile Compact Top App Bar (54px inner height + safe-area-inset-top for Dynamic Island) */}
-      <header className="lg:hidden sticky top-0 z-40 pt-safe px-safe bg-white/88 dark:bg-[#09152B]/90 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15">
+      {/* Mobile Compact Top App Bar */}
+      <header
+        className={
+          isPremium3D
+            ? 'lg:hidden sticky top-0 z-40 pt-safe px-safe noor-p3d-header'
+            : 'lg:hidden sticky top-0 z-40 pt-safe px-safe bg-white/88 dark:bg-[#09152B]/90 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15'
+        }
+      >
         <div className="h-[54px] px-4 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab('home')}
-          className="flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <span className="h-7 w-7 rounded-lg bg-gradient-to-br from-sky-500 via-teal-500 to-indigo-600 p-0.5 shadow-sm flex items-center justify-center">
-            <img src={resolvePublicAsset('icon.svg')} alt="" className="h-full w-full" />
-          </span>
-          <span className="font-display text-lg font-bold tracking-tight bg-gradient-to-r from-sky-700 to-teal-600 dark:from-sky-300 dark:to-teal-300 bg-clip-text text-transparent">
-            {t.appName}
-          </span>
-        </button>
-
-        <div className="flex items-center gap-1.5 min-w-0 px-2">
-          {!isOnline && (
-            <WifiOff
-              className="h-3.5 w-3.5 text-amber-500 shrink-0"
-              aria-label={t.status.offline}
-            />
-          )}
-          <span className="text-sm font-semibold text-[#0C1E38] dark:text-sky-50 truncate">
-            {activeTab === 'settings'
-              ? t.nav.settings
-              : (navItems.find((i) => i.id === activeTab)?.label ?? t.nav.home)}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={toggleTheme}
-            aria-label={
-              preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
-            }
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15 transition-colors cursor-pointer"
+            onClick={() => setActiveTab('home')}
+            className="flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {preferences.theme === 'dark' ? (
-              <Sun className="h-[18px] w-[18px] text-amber-300" />
-            ) : (
-              <Moon className="h-[18px] w-[18px]" />
+            <span
+              className={
+                isPremium3D
+                  ? 'h-8 w-8 rounded-xl bg-gradient-to-br from-cyan-400 via-teal-500 to-blue-700 p-1 shadow-[0_6px_16px_-4px_rgba(34,211,238,0.6),inset_0_1px_0_rgba(255,255,255,0.45)] border border-white/40 flex items-center justify-center'
+                  : 'h-7 w-7 rounded-lg bg-gradient-to-br from-sky-500 via-teal-500 to-indigo-600 p-0.5 shadow-sm flex items-center justify-center'
+              }
+            >
+              <img src={resolvePublicAsset('icon.svg')} alt="" className="h-full w-full" />
+            </span>
+            <span
+              className={
+                isPremium3D
+                  ? 'font-display text-lg font-bold tracking-tight bg-gradient-to-r from-[#0F2F60] via-[#0B6FA8] to-[#0D9488] dark:from-cyan-200 dark:via-sky-300 dark:to-emerald-300 bg-clip-text text-transparent'
+                  : 'font-display text-lg font-bold tracking-tight bg-gradient-to-r from-sky-700 to-teal-600 dark:from-sky-300 dark:to-teal-300 bg-clip-text text-transparent'
+              }
+            >
+              {t.appName}
+            </span>
+          </button>
+
+          <div className="flex items-center gap-1.5 min-w-0 px-1">
+            {!isOnline && (
+              <WifiOff
+                className="h-3.5 w-3.5 text-amber-500 shrink-0"
+                aria-label={t.status.offline}
+              />
             )}
-          </button>
+            <span className="text-sm font-semibold text-[#0C1E38] dark:text-sky-50 truncate">
+              {activeTab === 'settings'
+                ? t.nav.settings
+                : (navItems.find((i) => i.id === activeTab)?.label ?? t.nav.home)}
+            </span>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('settings')}
-            aria-label={t.nav.openSettings}
-            title={t.nav.openSettings}
-            className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
-              activeTab === 'settings'
-                ? 'border-transparent bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-md'
-                : 'border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15'
-            }`}
-          >
-            <Settings className="h-[18px] w-[18px]" />
-          </button>
-        </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleAppTheme}
+              aria-label={
+                isPremium3D
+                  ? 'Switch to Classic Noor theme'
+                  : 'Switch to Noor Premium 3D theme'
+              }
+              title={
+                isPremium3D
+                  ? 'Active: Noor Premium 3D · Tap for Classic Noor'
+                  : 'Active: Classic Noor · Tap for Noor Premium 3D'
+              }
+              data-testid="mobile-app-theme-toggle"
+              className={
+                isPremium3D
+                  ? 'h-[38px] w-[38px] flex items-center justify-center rounded-full border border-white/85 dark:border-cyan-400/35 bg-gradient-to-br from-cyan-400/25 to-emerald-400/25 text-sky-700 dark:text-cyan-200 shadow-[0_6px_14px_-6px_rgba(14,165,233,0.45),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all cursor-pointer'
+                  : 'min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15 transition-colors cursor-pointer'
+              }
+            >
+              <Layers className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={
+                preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
+              }
+              className={
+                isPremium3D
+                  ? 'h-[38px] w-[38px] flex items-center justify-center rounded-full border border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 text-sky-600 dark:text-sky-300 shadow-[0_6px_14px_-6px_rgba(14,116,184,0.35),inset_0_1px_0_rgba(255,255,255,0.95)] transition-all cursor-pointer'
+                  : 'min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15 transition-colors cursor-pointer'
+              }
+            >
+              {preferences.theme === 'dark' ? (
+                <Sun className="h-[18px] w-[18px] text-amber-300" />
+              ) : (
+                <Moon className="h-[18px] w-[18px]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              aria-label={t.nav.openSettings}
+              title={t.nav.openSettings}
+              className={
+                isPremium3D
+                  ? `h-[38px] w-[38px] flex items-center justify-center rounded-full border transition-all cursor-pointer ${
+                      activeTab === 'settings'
+                        ? 'border-transparent bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-[0_6px_16px_-4px_rgba(14,165,233,0.65)]'
+                        : 'border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 text-sky-600 dark:text-sky-300 shadow-[0_6px_14px_-6px_rgba(14,116,184,0.35),inset_0_1px_0_rgba(255,255,255,0.95)]'
+                    }`
+                  : `min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
+                      activeTab === 'settings'
+                        ? 'border-transparent bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-md'
+                        : 'border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15'
+                    }`
+              }
+            >
+              <Settings className="h-[18px] w-[18px]" />
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Contextual Offline & PWA Update Banners (clean single line, non-intrusive) */}
+      {/* Contextual Offline & PWA Update Banners */}
       {(!isOnline || swNeedsRefresh) && (
         <div className="relative z-10 px-safe border-b border-sky-200/70 dark:border-sky-500/15 bg-sky-50/90 dark:bg-[#0B1B36]/92">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -310,16 +447,51 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
 
-      {/* Mobile Bottom Quick Navigation — Preserved Structure & Upgraded Colorful Design */}
+      {/* Mobile Bottom Quick Navigation */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#09162D]/95 backdrop-blur-xl border-t border-sky-200/80 dark:border-sky-400/20 pb-safe px-safe shadow-[0_-10px_32px_-14px_rgba(2,132,199,0.28)]"
+        className={
+          isPremium3D
+            ? 'lg:hidden fixed bottom-0 left-0 right-0 z-40 noor-p3d-bottom-nav rounded-t-[24px] pb-safe px-safe'
+            : 'lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#09162D]/95 backdrop-blur-xl border-t border-sky-200/80 dark:border-sky-400/20 pb-safe px-safe shadow-[0_-10px_32px_-14px_rgba(2,132,199,0.28)]'
+        }
       >
         <div className="grid grid-cols-5 h-[68px] items-center max-w-lg mx-auto px-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             const accent = TAB_ACCENTS[item.id];
+            if (isPremium3D) {
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavClick(item.id)}
+                  className={`relative min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-2xl transition-all cursor-pointer ${
+                    isActive
+                      ? 'text-[#0284C7] dark:text-cyan-300'
+                      : 'text-[#4F6E8E] dark:text-[#86A4C4] hover:text-[#0C1E38] dark:hover:text-sky-100'
+                  }`}
+                >
+                  <span
+                    className={`flex h-8 w-12 items-center justify-center rounded-xl transition-all ${
+                      isActive
+                        ? 'bg-gradient-to-b from-[#38BDF8] via-[#0EA5E9] to-[#0284C7] text-white shadow-[0_8px_18px_-4px_rgba(14,165,233,0.7),inset_0_1.5px_0_rgba(255,255,255,0.55)] border border-sky-300/60 scale-105'
+                        : 'bg-transparent'
+                    }`}
+                  >
+                    <Icon className={`h-[18px] w-[18px] ${isActive ? 'stroke-[2.25]' : 'stroke-[1.85]'}`} />
+                  </span>
+                  <span
+                    className={`text-[11px] leading-none tracking-tight whitespace-nowrap ${
+                      isActive ? 'font-bold' : 'font-medium'
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                </button>
+              );
+            }
             return (
               <button
                 key={item.id}

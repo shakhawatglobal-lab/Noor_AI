@@ -70,6 +70,7 @@ import {
 import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 import { ArabicStyleSelector } from './ArabicStyleSelector';
 import { NotificationSettingsSection } from './NotificationSettingsSection';
+import { ThemeSelectorCard } from './ThemeSelectorCard';
 
 type SectionKey =
   | 'all'
@@ -167,8 +168,8 @@ export function SettingsModule() {
   }> = [
     {
       id: 'appearance',
-      label: lang === 'bn' ? 'দৃশ্যমানতা ও থিম' : 'Appearance & Display',
-      keywords: 'theme dark light arabic font style nurani standard typography size layout',
+      label: lang === 'bn' ? 'অ্যাপিয়ারেন্স ও থিম' : lang === 'ar' ? 'المظهر والثيمات' : 'Appearance & Themes',
+      keywords: 'theme themes 3d classic premium noor dark light arabic font style nurani standard typography size layout',
     },
     {
       id: 'language',
@@ -408,12 +409,16 @@ export function SettingsModule() {
             </div>
             <div>
               <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                Appearance &amp; Display
+                Appearance &amp; Themes
               </h3>
               <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                Theme mode, global Arabic script typography, and reading scale
+                App visual theme, light/dark color mode, Arabic typography, and reading scale
               </p>
             </div>
+          </div>
+
+          <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
+            <ThemeSelectorCard />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-sky-200/60 dark:border-sky-400/15">

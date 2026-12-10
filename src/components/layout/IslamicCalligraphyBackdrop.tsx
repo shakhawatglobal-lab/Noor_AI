@@ -1,16 +1,28 @@
 import React from 'react';
+import { useNoor } from '../../context/NoorContext';
 
 /**
  * Full-viewport ambient Islamic calligraphy & geometric mandala backdrop
  * rendered behind all application screens without obstructing foreground readability.
  */
 export function IslamicCalligraphyBackdrop() {
+  const { preferences } = useNoor();
+  const isPremium3D = preferences.appTheme === 'premium-3d';
+
   return (
     <div
       aria-hidden="true"
       dir="ltr"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
     >
+      {isPremium3D && (
+        <>
+          <div className="absolute -top-28 left-[12%] h-[360px] w-[360px] rounded-full bg-sky-400/20 dark:bg-cyan-400/16 blur-3xl" />
+          <div className="absolute top-[28%] -right-24 h-[340px] w-[340px] rounded-full bg-emerald-400/14 dark:bg-emerald-500/12 blur-3xl" />
+          <div className="absolute -bottom-24 left-[22%] h-[380px] w-[380px] rounded-full bg-indigo-400/14 dark:bg-violet-500/15 blur-3xl" />
+        </>
+      )}
+
       {/* Fine full-screen tiled geometric star & arabesque weave */}
       <div className="absolute inset-0 islamic-calligraphy-lattice" />
 

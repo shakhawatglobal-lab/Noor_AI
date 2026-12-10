@@ -15,6 +15,7 @@ export type ToolId =
 
 export type AppLanguage = 'en' | 'bn' | 'ar';
 export type ThemeMode = 'light' | 'dark';
+export type AppThemeId = 'classic' | 'premium-3d';
 
 export type CalculationMethodId =
   | 'MuslimWorldLeague'
@@ -123,6 +124,7 @@ export interface DuaRemindersConfig {
 export interface UserPreferences {
   language: AppLanguage;
   theme: ThemeMode;
+  appTheme?: AppThemeId;
   location: UserLocation;
   locationAutoMode?: boolean;
   calculationMethod: CalculationMethodId;

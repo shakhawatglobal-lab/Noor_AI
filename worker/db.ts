@@ -33,6 +33,7 @@ import {
 export const DEFAULT_PREFERENCES: UserPreferences = {
   language: 'en',
   theme: 'light',
+  appTheme: 'classic',
   location: {
     city: 'Dhaka',
     country: 'Bangladesh',
@@ -133,6 +134,7 @@ function normalizeSnapshot(raw: Partial<UserAccountSnapshot> | null | undefined)
     preferences: {
       ...DEFAULT_PREFERENCES,
       ...(raw?.preferences ?? {}),
+      appTheme: raw?.preferences?.appTheme === 'premium-3d' ? 'premium-3d' : 'classic',
       location: {
         ...DEFAULT_PREFERENCES.location,
         ...(raw?.preferences?.location ?? {}),

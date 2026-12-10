@@ -41,12 +41,18 @@ export function AdhanPlayerBar() {
   const progressPct =
     durationSec > 0 ? Math.min(100, (currentTimeSec / durationSec) * 100) : 0;
 
+  const isPremium3D = preferences.appTheme === 'premium-3d';
+
   return (
     <div
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
       role="region"
       aria-label="Adhan playback controls"
-      className="sticky sticky-below-nav z-30 px-safe border-b border-sky-300/30 dark:border-sky-400/20 bg-gradient-to-r from-sky-600 via-teal-600 to-indigo-600 dark:from-[#0C2E54] dark:via-[#0F4C5C] dark:to-[#1E2E68] text-white shadow-lg shadow-sky-900/15"
+      className={`sticky sticky-below-nav z-30 px-safe border-b text-white ${
+        isPremium3D
+          ? 'noor-p3d-adhan-bar'
+          : 'border-sky-300/30 dark:border-sky-400/20 bg-gradient-to-r from-sky-600 via-teal-600 to-indigo-600 dark:from-[#0C2E54] dark:via-[#0F4C5C] dark:to-[#1E2E68] shadow-lg shadow-sky-900/15'
+      }`}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
         <div className="w-full sm:w-auto min-w-0 flex-1">

@@ -48,6 +48,7 @@ import type {
   AIConversation,
   AdhanSettings,
   AppLanguage,
+  AppThemeId,
   AuthConfigResponse,
   AuthMergeStrategy,
   AuthUser,
@@ -71,6 +72,7 @@ import type {
   UserLocation,
   UserPreferences,
 } from '../types/noor';
+import { normalizeAppTheme } from '../utils/appTheme';
 import {
   createDefaultLearningProgress,
   normalizeLearningProgress,
@@ -133,6 +135,7 @@ function getInitialDeepLinkState(): {
 const FALLBACK_PREFS: UserPreferences = {
   language: 'en',
   theme: 'dark',
+  appTheme: 'classic',
   location: {
     city: 'Dhaka',
     country: 'Bangladesh',
@@ -253,6 +256,7 @@ function sanitizePreferences(raw?: Partial<UserPreferences>): UserPreferences {
   return {
     ...FALLBACK_PREFS,
     ...(raw ?? {}),
+    appTheme: normalizeAppTheme(raw?.appTheme),
     locationAutoMode: raw?.locationAutoMode !== false,
     arabicStyle: raw?.arabicStyle === 'standard' ? 'standard' : 'nurani',
     location: mergedLocation,
@@ -355,6 +359,8 @@ interface NoorContextValue {
   preferences: UserPreferences;
   updatePreferences: (patch: Partial<UserPreferences>) => Promise<void>;
   toggleTheme: () => void;
+  setAppTheme: (themeId: AppThemeId) => Promise<void>;
+  toggleAppTheme: () => void;
 
   prayerTimes: PrayerTimesResponse | null;
   prayerLoading: boolean;
@@ -648,7 +654,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     return adhanPlayer.subscribe(setAdhanPlayerState);
   }, []);
 
-  // Sync Tailwind dark class, lang, RTL direction & global Arabic script style on <html>
+  // Sync Tailwind dark class, lang, RTL direction, app theme & global Arabic script style on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (preferences.theme === 'dark') {
@@ -659,7 +665,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     root.lang = preferences.language;
     root.dir = preferences.language === 'ar' ? 'rtl' : 'ltr';
     root.dataset.arabicStyle = preferences.arabicStyle === 'standard' ? 'standard' : 'nurani';
-  }, [preferences.theme, preferences.language, preferences.arabicStyle]);
+    root.dataset.appTheme = normalizeAppTheme(preferences.appTheme);
+  }, [preferences.theme, preferences.language, preferences.arabicStyle, preferences.appTheme]);
 
   const computeLocalPrayers = useCallback((prefs: UserPreferences) => {
     setPrayerLoading(true);
@@ -1108,6 +1115,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       const next: UserPreferences = {
         ...currentPrefs,
         ...patch,
+        appTheme:
+          patch.appTheme !== undefined
+            ? normalizeAppTheme(patch.appTheme)
+            : normalizeAppTheme(currentPrefs.appTheme),
         location: nextLocation,
         calculationMethod: effectivePrayer.calculationMethod,
         calculationMethodAutoMode: effectivePrayer.calculationMethodAutoMode,
@@ -1767,10 +1778,27 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
+    const currentTheme = stateSnapshotRef.current.preferences.theme;
     void updatePreferences({
-      theme: preferences.theme === 'dark' ? 'light' : 'dark',
+      theme: currentTheme === 'dark' ? 'light' : 'dark',
     });
-  }, [preferences.theme, updatePreferences]);
+  }, [updatePreferences]);
+
+  const setAppTheme = useCallback(
+    async (themeId: AppThemeId) => {
+      await updatePreferences({
+        appTheme: normalizeAppTheme(themeId),
+      });
+    },
+    [updatePreferences]
+  );
+
+  const toggleAppTheme = useCallback(() => {
+    const currentAppTheme = normalizeAppTheme(stateSnapshotRef.current.preferences.appTheme);
+    void updatePreferences({
+      appTheme: currentAppTheme === 'premium-3d' ? 'classic' : 'premium-3d',
+    });
+  }, [updatePreferences]);
 
   const isBookmarked = useCallback(
     (id: string) => bookmarks.some((b) => b.id === id),
@@ -2592,10 +2620,22 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       pendingCloudSnapshotRef.current = null;
       await offlineDb.clearAuthSession();
 
-      // Switch smoothly back to preserved Guest data WITHOUT erasing any local data
+      // Switch smoothly back to preserved Guest data WITHOUT leaking previous account theme/prefs
       const guestEnv = await offlineDb.getGuestSnapshot();
       if (guestEnv?.snapshot) {
         applySnapshotToState(guestEnv.snapshot);
+      } else {
+        applySnapshotToState({
+          ...stateSnapshotRef.current,
+          preferences: sanitizePreferences(FALLBACK_PREFS),
+          bookmarks: [],
+          favorites: [],
+          readingProgress: DEFAULT_READING_PROGRESS,
+          prayerLogs: {},
+          tasbih: DEFAULT_TASBIH_LOCAL,
+          quizAttempts: [],
+          learningProgress: createDefaultLearningProgress(),
+        });
       }
       setSyncStatus(isOnline ? 'synced' : 'offline_local');
       setAuthLoading(false);
@@ -2689,6 +2729,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       preferences,
       updatePreferences,
       toggleTheme,
+      setAppTheme,
+      toggleAppTheme,
       prayerTimes,
       prayerLoading,
       prayerError,
@@ -2787,6 +2829,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       preferences,
       updatePreferences,
       toggleTheme,
+      setAppTheme,
+      toggleAppTheme,
       prayerTimes,
       prayerLoading,
       prayerError,

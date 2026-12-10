@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertCircle, BookOpen, RefreshCw } from 'lucide-react';
+import { useNoor } from '../../context/NoorContext';
 
 export type FeatureAccent =
   | 'default'
@@ -100,23 +101,40 @@ export function FeatureHeroBanner({
   action?: React.ReactNode;
   children?: React.ReactNode;
 }) {
+  const { preferences } = useNoor();
+  const isPremium3D = preferences.appTheme === 'premium-3d';
+
   return (
     <div
-      className={`relative overflow-hidden rounded-[24px] bg-gradient-to-br ${HERO_GRADIENTS[accent]} p-5 sm:p-6 text-white shadow-[0_18px_40px_-18px_rgba(2,132,199,0.48)]`}
+      className={`relative overflow-hidden p-5 sm:p-6 text-white transition-all duration-300 ${
+        isPremium3D
+          ? `rounded-[26px] bg-gradient-to-br ${HERO_GRADIENTS[accent]} border border-white/30 dark:border-cyan-300/28 shadow-[0_22px_48px_-16px_rgba(2,132,199,0.58),inset_0_1.5px_0_rgba(255,255,255,0.42)]`
+          : `rounded-[24px] bg-gradient-to-br ${HERO_GRADIENTS[accent]} shadow-[0_18px_40px_-18px_rgba(2,132,199,0.48)]`
+      }`}
     >
       {/* Subtle geometric & celestial silhouette overlay */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/15 blur-2xl"
+        className={`pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full blur-2xl ${
+          isPremium3D ? 'bg-cyan-200/25' : 'bg-white/15'
+        }`}
       />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -left-8 -bottom-12 h-36 w-36 rounded-full bg-black/10 blur-2xl"
       />
+      {isPremium3D && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/70 to-transparent"
+        />
+      )}
       <svg
         aria-hidden="true"
         viewBox="0 0 120 120"
-        className="pointer-events-none absolute right-3 bottom-1 h-24 w-24 opacity-15"
+        className={`pointer-events-none absolute right-3 bottom-1 h-24 w-24 ${
+          isPremium3D ? 'opacity-22' : 'opacity-15'
+        }`}
         fill="none"
       >
         <path
@@ -130,7 +148,13 @@ export function FeatureHeroBanner({
       <div className="relative z-10 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3.5 sm:gap-4">
         <div className="flex items-start gap-3 sm:gap-3.5 min-w-0 sm:flex-1">
           {icon && (
-            <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center shrink-0 shadow-inner">
+            <div
+              className={`h-11 w-11 sm:h-12 sm:w-12 rounded-2xl backdrop-blur-md flex items-center justify-center shrink-0 ${
+                isPremium3D
+                  ? 'bg-white/24 border border-white/45 shadow-[0_8px_18px_-6px_rgba(8,47,73,0.45),inset_0_1.5px_0_rgba(255,255,255,0.55)]'
+                  : 'bg-white/20 border border-white/30 shadow-inner'
+              }`}
+            >
               {icon}
             </div>
           )}
@@ -140,7 +164,7 @@ export function FeatureHeroBanner({
                 {arabicTitle}
               </p>
             )}
-            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white text-balance">
+            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white text-balance drop-shadow-[0_1px_6px_rgba(8,47,73,0.28)]">
               {title}
             </h2>
             {subtitle && (

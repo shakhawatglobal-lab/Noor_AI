@@ -284,6 +284,7 @@ try {
 export const DEFAULT_PREFERENCES: UserPreferences = {
   language: 'en',
   theme: 'light',
+  appTheme: 'classic',
   location: {
     city: 'Dhaka',
     country: 'Bangladesh',
@@ -360,6 +361,7 @@ export function getPreferences(): UserPreferences {
     const base: UserPreferences = {
       ...DEFAULT_PREFERENCES,
       ...parsed,
+      appTheme: parsed.appTheme === 'premium-3d' ? 'premium-3d' : 'classic',
       location: {
         ...DEFAULT_PREFERENCES.location,
         ...(parsed.location ?? {}),
@@ -985,6 +987,7 @@ export function getUserDataSnapshot(userId: string): {
           parsed.preferences?.adhanSettings,
           notifications
         ),
+        appTheme: parsed.preferences?.appTheme === 'premium-3d' ? 'premium-3d' : 'classic',
       },
       bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
       favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
@@ -1030,6 +1033,7 @@ export function saveUserDataSnapshot(
         snapshot.preferences?.adhanSettings,
         notifications
       ),
+      appTheme: snapshot.preferences?.appTheme === 'premium-3d' ? 'premium-3d' : 'classic',
     },
     bookmarks: Array.isArray(snapshot.bookmarks) ? snapshot.bookmarks.slice(0, 500) : [],
     favorites: Array.isArray(snapshot.favorites) ? snapshot.favorites.slice(0, 500) : [],

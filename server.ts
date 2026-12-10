@@ -838,8 +838,10 @@ async function startServer() {
       }
       const rawAdj = payload?.hijriAdjustment;
       const hijriAdjustment: -1 | 0 | 1 = rawAdj === -1 || rawAdj === 1 ? rawAdj : 0;
+      const appTheme = payload?.appTheme === 'premium-3d' ? 'premium-3d' : 'classic';
       const normalizedPayload: UserPreferences = {
         ...payload,
+        appTheme,
         hijriAdjustment,
         adhanSettings: normalizeAdhanSettings(
           payload?.adhanSettings,

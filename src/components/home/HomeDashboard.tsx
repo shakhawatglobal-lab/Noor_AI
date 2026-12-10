@@ -56,6 +56,7 @@ import {
   MosqueHeroIllustration,
 } from './DynamicMosqueScene';
 import { PrayerCircularRing } from './PrayerCircularRing';
+import { Premium3DHomeDashboard } from './Premium3DHomeDashboard';
 
 const DAILY_VERSES = [
   {
@@ -669,6 +670,58 @@ export function HomeDashboard() {
       onClick: () => setActiveTab('settings'),
     },
   ];
+
+  if (preferences.appTheme === 'premium-3d') {
+    return (
+      <Premium3DHomeDashboard
+        lang={lang}
+        now={now}
+        countdown={countdown}
+        greetingText={greetingText}
+        displayedPeriod={displayedPeriod}
+        displayedMeta={displayedMeta}
+        prayerEnv={prayerEnv}
+        isPreviewMode={isPreviewMode}
+        previewPeriod={previewPeriod}
+        setPreviewPeriod={setPreviewPeriod}
+        prayerTimes={prayerTimes}
+        prayerError={prayerError}
+        prayerLogError={prayerLogError}
+        refreshPrayerTimes={refreshPrayerTimes}
+        todayKey={todayKey}
+        todayLog={todayLog}
+        completedCount={completedCount}
+        togglePrayerLogged={togglePrayerLogged}
+        cycleMetrics={cycleMetrics}
+        prayerCardStates={prayerCardStates}
+        timelinePrayers={timelinePrayers}
+        nightAnchors={nightAnchors}
+        hijriToday={hijriToday}
+        hijriDisplay={hijriDisplay}
+        nextPrayerPrimary={nextPrayerPrimary}
+        nextPrayerEnglish={nextPrayerEnglish}
+        nextPrayerArabic={nextPrayerArabic}
+        locationDisplay={locationDisplay}
+        isDetectingLocation={isDetectingLocation}
+        showLocationNotice={showLocationNotice}
+        locationStatus={locationStatus}
+        locationStatusMessage={locationStatusMessage}
+        refreshAutoLocation={refreshAutoLocation}
+        activeAlertsOn={activeAlertsOn}
+        dailyVerse={dailyVerse}
+        dailyHadith={dailyHadith}
+        dailyDua={dailyDua}
+        nextReminder={nextReminder}
+        verseBookmarkId={verseBookmarkId}
+        verseBookmarked={verseBookmarked}
+        totalTasbihCount={totalTasbihCount}
+        aiQuestion={aiQuestion}
+        setAiQuestion={setAiQuestion}
+        handleQuickAiSubmit={handleQuickAiSubmit}
+        openTool={openTool}
+      />
+    );
+  }
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
