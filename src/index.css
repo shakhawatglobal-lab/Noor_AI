@@ -713,3 +713,116 @@
   );
 }
 
+/* ============================================================================
+   CINEMATIC PRAYER-BASED HERO AMBIENT MOTION (GPU-Composited Opacity & Transform Only)
+   ============================================================================ */
+@keyframes noorHeroStarTwinkle {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale3d(0.96, 0.96, 1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale3d(1.04, 1.04, 1);
+  }
+}
+
+@keyframes noorHeroCloudDriftSlow {
+  0% {
+    transform: translate3d(-14px, 0px, 0);
+  }
+  100% {
+    transform: translate3d(16px, 2px, 0);
+  }
+}
+
+@keyframes noorHeroCloudDriftAlt {
+  0% {
+    transform: translate3d(14px, 0px, 0);
+  }
+  100% {
+    transform: translate3d(-16px, -2px, 0);
+  }
+}
+
+@keyframes noorHeroWaterShimmer {
+  0%, 100% {
+    opacity: 0.55;
+    transform: translate3d(-8px, 0, 0) scaleX(0.98);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translate3d(8px, 0, 0) scaleX(1.03);
+  }
+}
+
+@keyframes noorHeroLanternGlow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale3d(0.98, 0.98, 1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale3d(1.03, 1.03, 1);
+  }
+}
+
+@keyframes noorHeroCelestialBreath {
+  0%, 100% {
+    opacity: 0.78;
+    transform: translate3d(-50%, 0, 0) scale3d(0.97, 0.97, 1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale3d(1.04, 1.04, 1);
+  }
+}
+
+.noor-hero-star-a {
+  will-change: opacity, transform;
+  animation: noorHeroStarTwinkle 5.8s ease-in-out infinite;
+}
+
+.noor-hero-star-b {
+  will-change: opacity, transform;
+  animation: noorHeroStarTwinkle 7.4s ease-in-out 1.9s infinite;
+}
+
+.noor-hero-cloud-a {
+  will-change: transform;
+  animation: noorHeroCloudDriftSlow 32s ease-in-out infinite alternate;
+}
+
+.noor-hero-cloud-b {
+  will-change: transform;
+  animation: noorHeroCloudDriftAlt 38s ease-in-out infinite alternate;
+}
+
+.noor-hero-water-shimmer {
+  will-change: opacity, transform;
+  animation: noorHeroWaterShimmer 6.8s ease-in-out infinite;
+}
+
+.noor-hero-lantern-glow {
+  will-change: opacity, transform;
+  animation: noorHeroLanternGlow 5.2s ease-in-out infinite;
+}
+
+.noor-hero-celestial-breath {
+  will-change: opacity, transform;
+  animation: noorHeroCelestialBreath 7.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .noor-hero-star-a,
+  .noor-hero-star-b,
+  .noor-hero-cloud-a,
+  .noor-hero-cloud-b,
+  .noor-hero-water-shimmer,
+  .noor-hero-lantern-glow,
+  .noor-hero-celestial-breath {
+    animation: none !important;
+  }
+}
+
+

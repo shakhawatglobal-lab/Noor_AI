@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -34,6 +34,11 @@ import type {
   ToolId,
 } from '../../types/noor';
 import { resolvePublicAsset } from '../../utils/assetUrl';
+import {
+  HERO_CROSSFADE_DURATION_MS,
+  HERO_CROSSFADE_EASING,
+  usePrayerSceneTransition,
+} from '../../utils/heroSceneTransition';
 import {
   getPeriodLocalizedLabel,
   type PrayerCardResolvedState,
@@ -137,38 +142,71 @@ interface SceneAtmosphereSpec {
   horizonWarmGlow: string;
   imgFilter: string;
   darkImgFilter: string;
-  showStars: boolean;
-  showSunBloom: boolean;
+  starOpacity: number;
+  moonAuraOpacity: number;
+  sunBloomOpacity: number;
+  sunBloomColor: string;
+  sunBloomPositionClass: string;
+  cloudOpacity: number;
+  cloudColor: string;
+  illuminationOpacity: number;
+  illuminationColor: string;
+  waterReflectionColor: string;
+  waterReflectionOpacity: number;
 }
+
+const PREMIUM_MOSQUE_ASSET_PATHS = [
+  'assets/themes/noor-premium-mosque.webp',
+  'assets/themes/noor-premium-mosque-day.webp',
+  'assets/themes/noor-premium-mosque-night.webp',
+] as const;
 
 const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
   fajr: {
     assetPath: 'assets/themes/noor-premium-mosque.webp',
     objectPosition: '50% 54%',
     skyBackdrop:
-      'linear-gradient(180deg, #1E63BC 0%, #3E93E6 38%, #8DC8FA 74%, #D9EBFB 100%)',
+      'linear-gradient(180deg, #164C9E 0%, #3484DB 38%, #85C0F7 74%, #D7EBFA 100%)',
     skyTopScrim:
-      'linear-gradient(180deg, rgba(16, 62, 132, 0.42) 0%, rgba(28, 92, 174, 0.22) 48%, rgba(28, 92, 174, 0) 100%)',
+      'linear-gradient(180deg, rgba(13, 47, 108, 0.52) 0%, rgba(28, 92, 174, 0.24) 50%, rgba(28, 92, 174, 0) 100%)',
     horizonWarmGlow:
-      'radial-gradient(ellipse 68% 36% at 50% 56%, rgba(251, 191, 146, 0.28) 0%, transparent 72%)',
-    imgFilter: 'brightness(0.98) saturate(1.04) hue-rotate(-4deg)',
-    darkImgFilter: 'brightness(0.84) contrast(1.06) saturate(1.04)',
-    showStars: true,
-    showSunBloom: false,
+      'radial-gradient(ellipse 70% 38% at 50% 56%, rgba(251, 191, 146, 0.3) 0%, rgba(125, 211, 252, 0.14) 52%, transparent 74%)',
+    imgFilter: 'brightness(0.95) saturate(1.02) hue-rotate(-5deg)',
+    darkImgFilter: 'brightness(0.82) contrast(1.06) saturate(1.02)',
+    starOpacity: 0.48,
+    moonAuraOpacity: 0.28,
+    sunBloomOpacity: 0.3,
+    sunBloomColor: 'rgba(253, 186, 116, 0.28)',
+    sunBloomPositionClass: 'top-[22%] left-1/2',
+    cloudOpacity: 0.24,
+    cloudColor: 'rgba(224, 242, 254, 0.85)',
+    illuminationOpacity: 0.46,
+    illuminationColor: 'rgba(251, 191, 36, 0.34)',
+    waterReflectionColor: 'rgba(147, 197, 253, 0.26)',
+    waterReflectionOpacity: 0.65,
   },
   sunrise: {
     assetPath: 'assets/themes/noor-premium-mosque.webp',
     objectPosition: '50% 54%',
     skyBackdrop:
-      'linear-gradient(180deg, #2D84E0 0%, #64B8FA 36%, #F6C5A4 76%, #FCE3BE 100%)',
+      'linear-gradient(180deg, #2B82DF 0%, #64B8FA 36%, #F6C5A4 76%, #FCE3BE 100%)',
     skyTopScrim:
       'linear-gradient(180deg, rgba(24, 84, 158, 0.34) 0%, rgba(46, 118, 200, 0.16) 46%, transparent 100%)',
     horizonWarmGlow:
-      'radial-gradient(ellipse 72% 40% at 50% 54%, rgba(251, 191, 36, 0.34) 0%, transparent 72%)',
+      'radial-gradient(ellipse 74% 42% at 56% 54%, rgba(251, 191, 36, 0.38) 0%, rgba(253, 186, 116, 0.18) 48%, transparent 74%)',
     imgFilter: 'brightness(1.03) saturate(1.1)',
     darkImgFilter: 'brightness(0.88) contrast(1.06) saturate(1.08)',
-    showStars: false,
-    showSunBloom: true,
+    starOpacity: 0,
+    moonAuraOpacity: 0,
+    sunBloomOpacity: 0.72,
+    sunBloomColor: 'rgba(253, 224, 71, 0.36)',
+    sunBloomPositionClass: 'top-[20%] left-[56%]',
+    cloudOpacity: 0.34,
+    cloudColor: 'rgba(255, 247, 237, 0.88)',
+    illuminationOpacity: 0.18,
+    illuminationColor: 'rgba(251, 191, 36, 0.24)',
+    waterReflectionColor: 'rgba(253, 224, 71, 0.3)',
+    waterReflectionOpacity: 0.85,
   },
   dhuhr: {
     assetPath: 'assets/themes/noor-premium-mosque-day.webp',
@@ -178,11 +216,20 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     skyTopScrim:
       'linear-gradient(180deg, rgba(16, 78, 152, 0.36) 0%, rgba(30, 112, 200, 0.16) 46%, transparent 100%)',
     horizonWarmGlow:
-      'radial-gradient(ellipse 64% 34% at 50% 42%, rgba(255, 255, 255, 0.25) 0%, transparent 70%)',
+      'radial-gradient(ellipse 66% 36% at 50% 40%, rgba(255, 255, 255, 0.28) 0%, transparent 70%)',
     imgFilter: 'brightness(1.02) saturate(1.04)',
     darkImgFilter: 'brightness(0.84) contrast(1.05) saturate(1.02)',
-    showStars: false,
-    showSunBloom: true,
+    starOpacity: 0,
+    moonAuraOpacity: 0,
+    sunBloomOpacity: 0.52,
+    sunBloomColor: 'rgba(254, 249, 195, 0.34)',
+    sunBloomPositionClass: 'top-[12%] left-1/2',
+    cloudOpacity: 0.44,
+    cloudColor: 'rgba(255, 255, 255, 0.9)',
+    illuminationOpacity: 0,
+    illuminationColor: 'rgba(255, 255, 255, 0)',
+    waterReflectionColor: 'rgba(224, 242, 254, 0.32)',
+    waterReflectionOpacity: 0.78,
   },
   asr: {
     assetPath: 'assets/themes/noor-premium-mosque-day.webp',
@@ -192,11 +239,20 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     skyTopScrim:
       'linear-gradient(180deg, rgba(22, 76, 148, 0.38) 0%, rgba(44, 110, 186, 0.18) 46%, transparent 100%)',
     horizonWarmGlow:
-      'radial-gradient(ellipse 75% 42% at 62% 52%, rgba(251, 146, 60, 0.32) 0%, transparent 72%)',
+      'radial-gradient(ellipse 76% 42% at 64% 52%, rgba(251, 146, 60, 0.34) 0%, rgba(253, 224, 71, 0.16) 48%, transparent 74%)',
     imgFilter: 'brightness(1.01) sepia(0.12) saturate(1.12)',
     darkImgFilter: 'brightness(0.84) sepia(0.14) contrast(1.06) saturate(1.08)',
-    showStars: false,
-    showSunBloom: true,
+    starOpacity: 0,
+    moonAuraOpacity: 0,
+    sunBloomOpacity: 0.65,
+    sunBloomColor: 'rgba(251, 191, 36, 0.34)',
+    sunBloomPositionClass: 'top-[18%] left-[64%]',
+    cloudOpacity: 0.36,
+    cloudColor: 'rgba(255, 243, 214, 0.88)',
+    illuminationOpacity: 0.14,
+    illuminationColor: 'rgba(251, 191, 36, 0.22)',
+    waterReflectionColor: 'rgba(251, 191, 36, 0.28)',
+    waterReflectionOpacity: 0.82,
   },
   maghrib: {
     assetPath: 'assets/themes/noor-premium-mosque.webp',
@@ -204,13 +260,22 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     skyBackdrop:
       'linear-gradient(180deg, #2758AD 0%, #6D7CC9 36%, #EC9187 72%, #F6C39A 100%)',
     skyTopScrim:
-      'linear-gradient(180deg, rgba(24, 42, 102, 0.44) 0%, rgba(72, 66, 138, 0.2) 48%, transparent 100%)',
+      'linear-gradient(180deg, rgba(28, 36, 98, 0.48) 0%, rgba(102, 62, 138, 0.24) 48%, transparent 100%)',
     horizonWarmGlow:
-      'radial-gradient(ellipse 78% 44% at 48% 55%, rgba(249, 115, 22, 0.34) 0%, rgba(236, 72, 153, 0.18) 42%, transparent 75%)',
-    imgFilter: 'brightness(0.96) saturate(1.18) hue-rotate(4deg)',
+      'radial-gradient(ellipse 80% 46% at 46% 54%, rgba(249, 115, 22, 0.38) 0%, rgba(236, 72, 153, 0.22) 44%, transparent 76%)',
+    imgFilter: 'brightness(0.95) saturate(1.18) hue-rotate(4deg)',
     darkImgFilter: 'brightness(0.84) saturate(1.16) contrast(1.06)',
-    showStars: false,
-    showSunBloom: true,
+    starOpacity: 0.22,
+    moonAuraOpacity: 0.16,
+    sunBloomOpacity: 0.78,
+    sunBloomColor: 'rgba(251, 146, 60, 0.38)',
+    sunBloomPositionClass: 'top-[22%] left-[44%]',
+    cloudOpacity: 0.32,
+    cloudColor: 'rgba(254, 205, 211, 0.78)',
+    illuminationOpacity: 0.68,
+    illuminationColor: 'rgba(251, 191, 36, 0.4)',
+    waterReflectionColor: 'rgba(251, 146, 60, 0.34)',
+    waterReflectionOpacity: 0.9,
   },
   isha: {
     assetPath: 'assets/themes/noor-premium-mosque-night.webp',
@@ -218,15 +283,159 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     skyBackdrop:
       'linear-gradient(180deg, #061433 0%, #0E2A5C 40%, #19457E 78%, #1C3D6B 100%)',
     skyTopScrim:
-      'linear-gradient(180deg, rgba(4, 12, 34, 0.48) 0%, rgba(10, 28, 66, 0.2) 52%, transparent 100%)',
+      'linear-gradient(180deg, rgba(4, 12, 34, 0.5) 0%, rgba(10, 28, 66, 0.2) 52%, transparent 100%)',
     horizonWarmGlow:
-      'radial-gradient(ellipse 68% 36% at 50% 58%, rgba(56, 189, 248, 0.16) 0%, transparent 72%)',
+      'radial-gradient(ellipse 68% 36% at 50% 58%, rgba(56, 189, 248, 0.18) 0%, transparent 72%)',
     imgFilter: 'brightness(0.98) contrast(1.04) saturate(1.04)',
     darkImgFilter: 'brightness(0.92) contrast(1.06) saturate(1.04)',
-    showStars: true,
-    showSunBloom: false,
+    starOpacity: 0.94,
+    moonAuraOpacity: 0.9,
+    sunBloomOpacity: 0,
+    sunBloomColor: 'rgba(255, 255, 255, 0)',
+    sunBloomPositionClass: 'top-[18%] left-1/2',
+    cloudOpacity: 0.14,
+    cloudColor: 'rgba(148, 163, 184, 0.48)',
+    illuminationOpacity: 0.88,
+    illuminationColor: 'rgba(251, 191, 36, 0.44)',
+    waterReflectionColor: 'rgba(125, 211, 252, 0.26)',
+    waterReflectionOpacity: 0.85,
   },
 };
+
+function HeroAtmosphereLayer({
+  spec,
+  isDarkTheme,
+  testId,
+}: {
+  spec: SceneAtmosphereSpec;
+  isDarkTheme: boolean;
+  testId?: string;
+}) {
+  const starOpacity = isDarkTheme ? Math.max(spec.starOpacity, 0.55) : spec.starOpacity;
+
+  return (
+    <div
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden"
+      style={{ background: spec.skyBackdrop }}
+    >
+      {/* Continuous Time-Based Mosque Landscape Artwork (composition locked across states) */}
+      <img
+        src={resolvePublicAsset(spec.assetPath)}
+        alt="Realistic nature-integrated Islamic mosque with palm trees, gardens, and reflective water"
+        data-testid={testId}
+        referrerPolicy="no-referrer"
+        className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
+        style={{
+          objectPosition: spec.objectPosition,
+          filter: isDarkTheme ? spec.darkImgFilter : spec.imgFilter,
+        }}
+      />
+
+      {/* Atmospheric Sky Scrim & Sunrise/Sunset Horizon Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[56%]"
+        style={{ background: spec.skyTopScrim }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{ background: spec.horizonWarmGlow }}
+      />
+
+      {/* Gentle Drifting Atmospheric Cloud Wisps (GPU transform only) */}
+      {spec.cloudOpacity > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[42%] overflow-hidden"
+          style={{ opacity: spec.cloudOpacity }}
+        >
+          <div
+            className="noor-hero-cloud-a absolute top-[10%] left-[6%] h-14 w-56 rounded-full blur-2xl"
+            style={{ background: spec.cloudColor }}
+          />
+          <div
+            className="noor-hero-cloud-b absolute top-[18%] right-[8%] h-12 w-48 rounded-full blur-2xl"
+            style={{ background: spec.cloudColor }}
+          />
+        </div>
+      )}
+
+      {/* Gentle Sun Halo Bloom during Dawn / Sunrise / Dhuhr / Asr / Maghrib */}
+      {spec.sunBloomOpacity > 0 && (
+        <div
+          aria-hidden="true"
+          className={`noor-hero-celestial-breath pointer-events-none absolute ${spec.sunBloomPositionClass} h-48 w-72 rounded-full blur-3xl`}
+          style={{
+            opacity: spec.sunBloomOpacity,
+            background: `radial-gradient(circle, ${spec.sunBloomColor} 0%, transparent 72%)`,
+          }}
+        />
+      )}
+
+      {/* Lunar Crescent Halo Bloom Aligned Over Night Sky Moon */}
+      {spec.moonAuraOpacity > 0 && (
+        <div
+          aria-hidden="true"
+          className="noor-hero-celestial-breath pointer-events-none absolute top-[11%] left-1/2 h-36 w-36 rounded-full blur-2xl"
+          style={{
+            opacity: spec.moonAuraOpacity,
+            background:
+              'radial-gradient(circle, rgba(254, 243, 199, 0.38) 0%, rgba(125, 211, 252, 0.16) 48%, transparent 72%)',
+          }}
+        />
+      )}
+
+      {/* Twinkling Star Glints for Fajr Dawn, Maghrib Dusk & Isha Night */}
+      {starOpacity > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-56"
+          style={{ opacity: starOpacity }}
+        >
+          <div
+            className="noor-hero-star-a absolute inset-0"
+            style={{
+              backgroundImage:
+                'radial-gradient(1.5px 1.5px at 12% 20%, #fff 85%, transparent), radial-gradient(1.4px 1.4px at 44% 11%, #e0f2fe 85%, transparent), radial-gradient(1.6px 1.6px at 66% 16%, #fef08a 85%, transparent)',
+            }}
+          />
+          <div
+            className="noor-hero-star-b absolute inset-0"
+            style={{
+              backgroundImage:
+                'radial-gradient(1.3px 1.3px at 26% 12%, #bae6fd 85%, transparent), radial-gradient(1.2px 1.2px at 74% 34%, #fef9c3 85%, transparent), radial-gradient(1.2px 1.2px at 84% 28%, #fff 85%, transparent)',
+            }}
+          />
+        </div>
+      )}
+
+      {/* Subtle Warm Sanctuary Mosque Illumination (Fajr, Maghrib, Isha) */}
+      {spec.illuminationOpacity > 0 && (
+        <div
+          aria-hidden="true"
+          className="noor-hero-lantern-glow pointer-events-none absolute top-[44%] left-1/2 -translate-x-1/2 h-28 w-72 rounded-full blur-2xl"
+          style={{
+            opacity: spec.illuminationOpacity,
+            background: `radial-gradient(ellipse 65% 58% at 50% 50%, ${spec.illuminationColor} 0%, transparent 74%)`,
+          }}
+        />
+      )}
+
+      {/* Gentle Pool Water Reflection Shimmer */}
+      {spec.waterReflectionOpacity > 0 && (
+        <div
+          aria-hidden="true"
+          className="noor-hero-water-shimmer pointer-events-none absolute bottom-[8%] left-1/2 -translate-x-1/2 h-24 w-[82%] rounded-full blur-xl"
+          style={{
+            opacity: spec.waterReflectionOpacity,
+            background: `radial-gradient(ellipse 65% 42% at 50% 50%, ${spec.waterReflectionColor} 0%, transparent 76%)`,
+          }}
+        />
+      )}
+    </div>
+  );
+}
 
 export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
   const {
@@ -294,7 +503,24 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
 
   const t = getTranslations(lang);
   const isDarkTheme = preferences.theme === 'dark';
-  const sceneSpec = SCENE_BY_PERIOD[displayedPeriod] ?? SCENE_BY_PERIOD.fajr;
+
+  const preloadUrls = useMemo(
+    () => PREMIUM_MOSQUE_ASSET_PATHS.map((assetPath) => resolvePublicAsset(assetPath)),
+    []
+  );
+
+  const sceneTransition = usePrayerSceneTransition<PrayerEnvironmentPeriod>({
+    targetKey: displayedPeriod,
+    getAssetUrl: (period) =>
+      resolvePublicAsset((SCENE_BY_PERIOD[period] ?? SCENE_BY_PERIOD.fajr).assetPath),
+    preloadUrls,
+    durationMs: HERO_CROSSFADE_DURATION_MS,
+  });
+
+  const baseSpec = SCENE_BY_PERIOD[sceneTransition.baseKey] ?? SCENE_BY_PERIOD.fajr;
+  const overlaySpec = sceneTransition.overlayKey
+    ? SCENE_BY_PERIOD[sceneTransition.overlayKey]
+    : null;
   const hasTopBanners = !isOnline || swNeedsRefresh || adhanPlayerState.status !== 'idle';
   const hasActiveWindowInStates = Object.values(prayerCardStates).some((s) => s.isActivePeriod);
 
@@ -405,70 +631,60 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
         aria-label={`Noor Premium 3D Prayer Hero (${displayedMeta.labelEnglish}${
           isPreviewMode ? ' · Preview Mode' : ''
         })`}
-        className={`relative w-full overflow-hidden transition-all duration-700 ${
+        data-hero-period={sceneTransition.baseKey}
+        data-hero-target={displayedPeriod}
+        data-hero-transitioning={sceneTransition.isTransitioning ? 'true' : 'false'}
+        className={`relative w-full overflow-hidden ${
           hasTopBanners
             ? 'pt-4 sm:pt-5'
             : 'pt-[calc(62px+env(safe-area-inset-top,0px))] lg:pt-[76px]'
         } pb-3 sm:pb-4`}
-        style={{ background: sceneSpec.skyBackdrop }}
+        style={{ background: baseSpec.skyBackdrop }}
       >
-        {/* Continuous Time-Based Mosque Landscape Artwork (No rectangular cut-out box) */}
-        <img
-          key={sceneSpec.assetPath}
-          src={resolvePublicAsset(sceneSpec.assetPath)}
-          alt="Realistic nature-integrated Islamic mosque with palm trees, gardens, and reflective water"
-          data-testid="premium-mosque-hero-img"
-          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover transition-[filter,opacity] duration-700"
-          style={{
-            objectPosition: sceneSpec.objectPosition,
-            filter: isDarkTheme ? sceneSpec.darkImgFilter : sceneSpec.imgFilter,
-          }}
-        />
-
-        {/* Atmospheric Sky Scrim & Sunrise/Sunset Horizon Glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[56%] transition-opacity duration-700"
-          style={{ background: sceneSpec.skyTopScrim }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 transition-opacity duration-700"
-          style={{ background: sceneSpec.horizonWarmGlow }}
-        />
-
-        {/* Gentle Sun Bloom during Sunrise / Dhuhr / Asr / Maghrib */}
-        {sceneSpec.showSunBloom && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[18%] left-1/2 -translate-x-1/2 h-48 w-72 rounded-full bg-amber-200/20 blur-3xl"
+        {/* LAYER 1: Active Base Prayer Environment (stays at full opacity underneath) */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[1]">
+          <HeroAtmosphereLayer
+            spec={baseSpec}
+            isDarkTheme={isDarkTheme}
+            testId="premium-mosque-hero-img"
           />
-        )}
+        </div>
 
-        {/* Twinkling Stars Overlay for Fajr Dawn & Isha Night */}
-        {(sceneSpec.showStars || isDarkTheme) && (
+        {/* LAYER 2: Preloaded Incoming Prayer Environment (GPU opacity crossfade 0 -> 1) */}
+        {sceneTransition.overlayKey && overlaySpec && (
           <div
+            key={`overlay-${sceneTransition.activeFadeSeq}`}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-56 opacity-65"
+            onTransitionEnd={sceneTransition.onOverlayTransitionEnd}
+            className="pointer-events-none absolute inset-0 z-[2]"
             style={{
-              backgroundImage:
-                'radial-gradient(1.5px 1.5px at 12% 20%, #fff 85%, transparent), radial-gradient(1.3px 1.3px at 26% 12%, #bae6fd 85%, transparent), radial-gradient(1.6px 1.6px at 66% 16%, #fef08a 85%, transparent), radial-gradient(1.2px 1.2px at 84% 28%, #fff 85%, transparent), radial-gradient(1.4px 1.4px at 44% 11%, #e0f2fe 85%, transparent), radial-gradient(1.2px 1.2px at 74% 34%, #fef9c3 85%, transparent)',
+              opacity: sceneTransition.overlayVisible ? 1 : 0,
+              transitionProperty: 'opacity',
+              transitionDuration: `${sceneTransition.transitionDurationMs}ms`,
+              transitionTimingFunction: HERO_CROSSFADE_EASING,
+              willChange: 'opacity',
             }}
-          />
+          >
+            <HeroAtmosphereLayer
+              spec={overlaySpec}
+              isDarkTheme={isDarkTheme}
+              testId="premium-mosque-hero-img-incoming"
+            />
+          </div>
         )}
 
-        {/* Dark-mode atmospheric depth veil */}
+        {/* Dark-mode atmospheric depth veil (pinned above crossfading layers) */}
         {isDarkTheme && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#041028]/32 via-transparent to-[#050E21]/55"
+            className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-b from-[#041028]/32 via-transparent to-[#050E21]/55"
           />
         )}
 
         {/* Seamless Bottom Dissolve into App Canvas (removes any hard bottom line) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-28 sm:h-32 bg-gradient-to-b from-transparent via-[#E8F4FD]/68 to-[#E8F4FD] dark:via-[#050E21]/78 dark:to-[#050E21]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[4] h-28 sm:h-32 bg-gradient-to-b from-transparent via-[#E8F4FD]/68 to-[#E8F4FD] dark:via-[#050E21]/78 dark:to-[#050E21]"
         />
 
         {/* Foreground Content Centered Over Panoramic Landscape */}

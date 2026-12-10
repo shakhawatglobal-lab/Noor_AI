@@ -731,7 +731,7 @@ export function HomeDashboard() {
           {/* 1. DYNAMIC TIME-AWARE 3D MOSQUE PRAYER HERO CARD */}
           <section
             aria-label={`Noor AI Prayer Hero (${displayedMeta.labelEnglish}${isPreviewMode ? ' · Preview Mode' : ''})`}
-            className={`relative rounded-[28px] overflow-hidden border shadow-[0_22px_52px_-20px_rgba(8,22,48,0.45)] transition-colors duration-700 ${
+            className={`relative rounded-[28px] overflow-hidden border shadow-[0_22px_52px_-20px_rgba(8,22,48,0.45)] transition-colors duration-[2400ms] ease-in-out ${
               displayedMeta.isDarkSky
                 ? 'border-sky-300/20'
                 : 'border-sky-300/50 shadow-[0_20px_50px_-24px_rgba(2,132,199,0.34)]'
@@ -782,7 +782,7 @@ export function HomeDashboard() {
                   </button>
 
                   <div
-                    className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] font-semibold backdrop-blur-md shadow-sm transition-colors duration-700 ${
+                    className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] font-semibold backdrop-blur-md shadow-sm transition-colors duration-[2400ms] ease-in-out ${
                       displayedMeta.isDarkSky
                         ? 'bg-[#08152B]/55 border border-white/20 text-white'
                         : 'bg-[#0C1E38]/88 text-white'
@@ -865,14 +865,14 @@ export function HomeDashboard() {
                   <div className="min-w-0 flex-1 text-center sm:text-left">
                     <div className="inline-flex sm:flex items-baseline gap-1.5 sm:gap-2 flex-wrap justify-center sm:justify-start">
                       <span
-                        className={`text-sm sm:text-base font-bold transition-colors duration-700 ${
+                        className={`text-sm sm:text-base font-bold transition-colors duration-[2400ms] ease-in-out ${
                           displayedMeta.isDarkSky ? 'text-sky-200' : 'text-[#0369A1]'
                         }`}
                       >
                         {nextPrayerPrimary}
                       </span>
                       <span
-                        className={`text-xs font-medium transition-colors duration-700 ${
+                        className={`text-xs font-medium transition-colors duration-[2400ms] ease-in-out ${
                           displayedMeta.isDarkSky ? 'text-white/80' : 'text-[#365374]'
                         }`}
                       >
@@ -880,7 +880,7 @@ export function HomeDashboard() {
                       </span>
                       {nextPrayerArabic && lang !== 'ar' && (
                         <span
-                          className={`font-arabic text-base sm:text-lg leading-none transition-colors duration-700 ${
+                          className={`font-arabic text-base sm:text-lg leading-none transition-colors duration-[2400ms] ease-in-out ${
                             displayedMeta.isDarkSky ? 'text-amber-300' : 'text-amber-600'
                           }`}
                         >
@@ -890,7 +890,7 @@ export function HomeDashboard() {
                     </div>
 
                     <h1
-                      className={`font-mono-num mt-1 text-[34px] sm:text-[44px] font-bold tracking-tight leading-none transition-colors duration-700 ${
+                      className={`font-mono-num mt-1 text-[34px] sm:text-[44px] font-bold tracking-tight leading-none transition-colors duration-[2400ms] ease-in-out ${
                         displayedMeta.isDarkSky
                           ? 'text-white drop-shadow-[0_2px_10px_rgba(4,12,28,0.45)]'
                           : 'text-[#0C1E38]'
@@ -924,7 +924,7 @@ export function HomeDashboard() {
                       </div>
 
                       <span
-                        className={`text-[11px] font-semibold tracking-tight transition-colors duration-700 ${
+                        className={`text-[11px] font-semibold tracking-tight transition-colors duration-[2400ms] ease-in-out ${
                           displayedMeta.isDarkSky
                             ? 'text-white/85 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)]'
                             : 'text-[#1F3E62]'

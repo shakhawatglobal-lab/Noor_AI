@@ -1,4 +1,9 @@
 import React, { useId } from 'react';
+import {
+  HERO_CROSSFADE_DURATION_MS,
+  HERO_CROSSFADE_EASING,
+  usePrayerSceneTransition,
+} from '../../utils/heroSceneTransition';
 import type { PrayerEnvironmentPeriod } from '../../utils/prayerEnvironment';
 
 interface PeriodPalette {
@@ -315,7 +320,7 @@ const STARS = [
   { cx: 284, cy: 96, r: 0.8, o: 0.4 },
 ];
 
-export function DynamicMosqueSkyBackdrop({
+function DynamicMosqueSkyBackdropSvg({
   period,
 }: {
   period: PrayerEnvironmentPeriod;
@@ -329,55 +334,47 @@ export function DynamicMosqueSkyBackdrop({
   const moonHaloId = `noor-moon-${uid}`;
 
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 overflow-hidden select-none"
+    <svg
+      viewBox="0 0 560 360"
+      preserveAspectRatio="xMidYMid slice"
+      className="h-full w-full block"
     >
-      <svg
-        viewBox="0 0 560 360"
-        preserveAspectRatio="xMidYMid slice"
-        className="h-full w-full block"
-      >
-        <defs>
-          <linearGradient id={skyGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={p.skyTop} style={{ transition: 'stop-color 700ms ease' }} />
-            <stop offset="46%" stopColor={p.skyMid} style={{ transition: 'stop-color 700ms ease' }} />
-            <stop offset="100%" stopColor={p.skyLow} style={{ transition: 'stop-color 700ms ease' }} />
-          </linearGradient>
+      <defs>
+        <linearGradient id={skyGradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={p.skyTop} />
+          <stop offset="46%" stopColor={p.skyMid} />
+          <stop offset="100%" stopColor={p.skyLow} />
+        </linearGradient>
 
-          <radialGradient id={horizonGradId} cx="52%" cy="86%" r="65%">
-            <stop offset="0%" stopColor={p.horizonGlow} stopOpacity={p.horizonGlowOpacity} />
-            <stop offset="65%" stopColor={p.horizonGlow} stopOpacity={p.horizonGlowOpacity * 0.28} />
-            <stop offset="100%" stopColor={p.horizonGlow} stopOpacity="0" />
-          </radialGradient>
+        <radialGradient id={horizonGradId} cx="52%" cy="86%" r="65%">
+          <stop offset="0%" stopColor={p.horizonGlow} stopOpacity={p.horizonGlowOpacity} />
+          <stop offset="65%" stopColor={p.horizonGlow} stopOpacity={p.horizonGlowOpacity * 0.28} />
+          <stop offset="100%" stopColor={p.horizonGlow} stopOpacity="0" />
+        </radialGradient>
 
-          <radialGradient id={sunGlowId} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={p.sunCore} stopOpacity="0.98" />
-            <stop offset="32%" stopColor={p.sunHalo} stopOpacity="0.6" />
-            <stop offset="100%" stopColor={p.sunHalo} stopOpacity="0" />
-          </radialGradient>
+        <radialGradient id={sunGlowId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={p.sunCore} stopOpacity="0.98" />
+          <stop offset="32%" stopColor={p.sunHalo} stopOpacity="0.6" />
+          <stop offset="100%" stopColor={p.sunHalo} stopOpacity="0" />
+        </radialGradient>
 
-          <radialGradient id={moonHaloId} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FEF3C7" stopOpacity="0.45" />
-            <stop offset="60%" stopColor="#7DD3FC" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#7DD3FC" stopOpacity="0" />
-          </radialGradient>
-        </defs>
+        <radialGradient id={moonHaloId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#FEF3C7" stopOpacity="0.45" />
+          <stop offset="60%" stopColor="#7DD3FC" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="#7DD3FC" stopOpacity="0" />
+        </radialGradient>
+      </defs>
 
-        {/* Full Atmospheric Sky */}
-        <rect x="0" y="0" width="560" height="360" fill={`url(#${skyGradId})`} />
-        <rect x="0" y="0" width="560" height="360" fill={`url(#${horizonGradId})`} />
+      {/* Full Atmospheric Sky */}
+      <rect x="0" y="0" width="560" height="360" fill={`url(#${skyGradId})`} />
+      <rect x="0" y="0" width="560" height="360" fill={`url(#${horizonGradId})`} />
 
-        {/* Night / Pre-Dawn Stars */}
-        <g
-          style={{
-            opacity: p.starOpacity,
-            transition: 'opacity 700ms ease',
-          }}
-        >
-          {STARS.map((s, idx) => (
+      {/* Night / Pre-Dawn Stars (split for calm staggered twinkling) */}
+      <g style={{ opacity: p.starOpacity }}>
+        <g className="noor-hero-star-a">
+          {STARS.filter((_, idx) => idx % 2 === 0).map((s, idx) => (
             <circle
-              key={idx}
+              key={`a-${idx}`}
               cx={s.cx}
               cy={s.cy}
               r={s.r}
@@ -386,52 +383,102 @@ export function DynamicMosqueSkyBackdrop({
             />
           ))}
         </g>
+        <g className="noor-hero-star-b">
+          {STARS.filter((_, idx) => idx % 2 === 1).map((s, idx) => (
+            <circle
+              key={`b-${idx}`}
+              cx={s.cx}
+              cy={s.cy}
+              r={s.r}
+              fill="#FFFBEB"
+              fillOpacity={s.o}
+            />
+          ))}
+        </g>
+      </g>
 
-        {/* Crescent Moon (Isha & Faint Dawn) */}
-        <g
+      {/* Crescent Moon (Isha & Faint Dawn) */}
+      <g style={{ opacity: p.moonOpacity }}>
+        <circle cx="436" cy="64" r="40" fill={`url(#${moonHaloId})`} />
+        <path
+          d="M440 47 A15 15 0 1 0 452 72 A12 12 0 1 1 440 47 Z"
+          fill="#FEF3C7"
+        />
+        <circle cx="449" cy="54" r="1.4" fill="#FDE68A" />
+      </g>
+
+      {/* Sun Halo & Disc (Sunrise, Dhuhr, Asr, Maghrib) */}
+      <g
+        style={{
+          opacity: p.sunVisible ? 1 : 0,
+          transform: `translate3d(${p.sunX}px, ${p.sunY}px, 0)`,
+        }}
+      >
+        <circle cx="0" cy="0" r={p.sunRadius * 3.4} fill={`url(#${sunGlowId})`} />
+        <circle cx="0" cy="0" r={p.sunRadius} fill={p.sunCore} />
+      </g>
+
+      {/* Soft Atmospheric Drifting Clouds */}
+      <g fill={p.cloudFill} style={{ opacity: p.cloudOpacity }}>
+        <path
+          className="noor-hero-cloud-a"
+          d="M44 106 Q56 94 74 98 Q86 86 108 92 Q124 94 128 106 Q136 108 134 114 H42 Q36 110 44 106 Z"
+        />
+        <path
+          className="noor-hero-cloud-b"
+          d="M276 82 Q290 70 308 75 Q324 64 344 72 Q358 75 362 84 Q370 87 366 92 H274 Q268 87 276 82 Z"
+        />
+        <path
+          className="noor-hero-cloud-a"
+          d="M412 120 Q426 110 444 114 Q456 106 474 112 Q488 114 490 122 H410 Z"
+        />
+      </g>
+    </svg>
+  );
+}
+
+export function DynamicMosqueSkyBackdrop({
+  period,
+}: {
+  period: PrayerEnvironmentPeriod;
+}) {
+  const sceneTransition = usePrayerSceneTransition<PrayerEnvironmentPeriod>({
+    targetKey: period,
+    durationMs: HERO_CROSSFADE_DURATION_MS,
+  });
+
+  return (
+    <div
+      aria-hidden="true"
+      data-hero-period={sceneTransition.baseKey}
+      data-hero-target={period}
+      data-hero-transitioning={sceneTransition.isTransitioning ? 'true' : 'false'}
+      className="pointer-events-none absolute inset-0 overflow-hidden select-none"
+    >
+      <div className="pointer-events-none absolute inset-0 z-[1]">
+        <DynamicMosqueSkyBackdropSvg period={sceneTransition.baseKey} />
+      </div>
+      {sceneTransition.overlayKey && (
+        <div
+          key={`sky-overlay-${sceneTransition.activeFadeSeq}`}
+          onTransitionEnd={sceneTransition.onOverlayTransitionEnd}
+          className="pointer-events-none absolute inset-0 z-[2]"
           style={{
-            opacity: p.moonOpacity,
-            transition: 'opacity 700ms ease',
+            opacity: sceneTransition.overlayVisible ? 1 : 0,
+            transitionProperty: 'opacity',
+            transitionDuration: `${sceneTransition.transitionDurationMs}ms`,
+            transitionTimingFunction: HERO_CROSSFADE_EASING,
+            willChange: 'opacity',
           }}
         >
-          <circle cx="436" cy="64" r="40" fill={`url(#${moonHaloId})`} />
-          <path
-            d="M440 47 A15 15 0 1 0 452 72 A12 12 0 1 1 440 47 Z"
-            fill="#FEF3C7"
-          />
-          <circle cx="449" cy="54" r="1.4" fill="#FDE68A" />
-        </g>
-
-        {/* Sun Halo & Disc (Sunrise, Dhuhr, Asr, Maghrib) */}
-        <g
-          style={{
-            opacity: p.sunVisible ? 1 : 0,
-            transform: `translate(${p.sunX}px, ${p.sunY}px)`,
-            transition: 'opacity 700ms ease, transform 700ms ease',
-          }}
-        >
-          <circle cx="0" cy="0" r={p.sunRadius * 3.4} fill={`url(#${sunGlowId})`} />
-          <circle cx="0" cy="0" r={p.sunRadius} fill={p.sunCore} />
-        </g>
-
-        {/* Soft Atmospheric Clouds */}
-        <g
-          fill={p.cloudFill}
-          style={{
-            opacity: p.cloudOpacity,
-            transition: 'opacity 700ms ease, fill 700ms ease',
-          }}
-        >
-          <path d="M44 106 Q56 94 74 98 Q86 86 108 92 Q124 94 128 106 Q136 108 134 114 H42 Q36 110 44 106 Z" />
-          <path d="M276 82 Q290 70 308 75 Q324 64 344 72 Q358 75 362 84 Q370 87 366 92 H274 Q268 87 276 82 Z" />
-          <path d="M412 120 Q426 110 444 114 Q456 106 474 112 Q488 114 490 122 H410 Z" />
-        </g>
-      </svg>
+          <DynamicMosqueSkyBackdropSvg period={sceneTransition.overlayKey} />
+        </div>
+      )}
     </div>
   );
 }
 
-export function MosqueHeroIllustration({
+function MosqueHeroIllustrationSvg({
   period,
 }: {
   period: PrayerEnvironmentPeriod;
@@ -837,5 +884,41 @@ export function MosqueHeroIllustration({
         />
       )}
     </svg>
+  );
+}
+
+export function MosqueHeroIllustration({
+  period,
+}: {
+  period: PrayerEnvironmentPeriod;
+}) {
+  const sceneTransition = usePrayerSceneTransition<PrayerEnvironmentPeriod>({
+    targetKey: period,
+    durationMs: HERO_CROSSFADE_DURATION_MS,
+  });
+
+  return (
+    <div className="relative w-full overflow-hidden select-none pointer-events-none">
+      <div className="relative z-[1] w-full">
+        <MosqueHeroIllustrationSvg period={sceneTransition.baseKey} />
+      </div>
+      {sceneTransition.overlayKey && (
+        <div
+          key={`mosque-overlay-${sceneTransition.activeFadeSeq}`}
+          aria-hidden="true"
+          onTransitionEnd={sceneTransition.onOverlayTransitionEnd}
+          className="pointer-events-none absolute inset-0 z-[2]"
+          style={{
+            opacity: sceneTransition.overlayVisible ? 1 : 0,
+            transitionProperty: 'opacity',
+            transitionDuration: `${sceneTransition.transitionDurationMs}ms`,
+            transitionTimingFunction: HERO_CROSSFADE_EASING,
+            willChange: 'opacity',
+          }}
+        >
+          <MosqueHeroIllustrationSvg period={sceneTransition.overlayKey} />
+        </div>
+      )}
+    </div>
   );
 }
