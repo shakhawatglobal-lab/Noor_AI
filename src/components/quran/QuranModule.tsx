@@ -1224,6 +1224,7 @@ export function QuranModule() {
         <div
           role="tablist"
           aria-label="Quran reading mode"
+          data-walkthrough-id="quran-mode-switcher"
           className="w-full sm:w-auto grid grid-cols-2 sm:inline-grid gap-1 p-1 rounded-2xl bg-sky-100/80 dark:bg-[#0D1E3A] border border-sky-200 dark:border-sky-400/20"
         >
           <button

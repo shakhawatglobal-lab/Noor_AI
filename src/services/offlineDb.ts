@@ -1,4 +1,5 @@
 import type {
+  AnnouncementDeferralRecord,
   AuthUser,
   SurahDetail,
   TasbihSessionRecord,
@@ -250,6 +251,21 @@ export const offlineDb = {
   },
   markGpsPromptAttempted(): Promise<void> {
     return kvSet('gps_prompt_attempted_v1', true);
+  },
+
+  // Per-scope What's New deferral state ("Maybe Later" reminder timing without login)
+  getAnnouncementDeferrals(
+    scope: string
+  ): Promise<Record<string, AnnouncementDeferralRecord> | null> {
+    return kvGet<Record<string, AnnouncementDeferralRecord>>(
+      `announcement_deferrals_v1:${scope || 'guest'}`
+    );
+  },
+  saveAnnouncementDeferrals(
+    scope: string,
+    deferrals: Record<string, AnnouncementDeferralRecord>
+  ): Promise<void> {
+    return kvSet(`announcement_deferrals_v1:${scope || 'guest'}`, deferrals);
   },
 
   // Surah store

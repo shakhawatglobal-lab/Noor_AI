@@ -12,6 +12,7 @@ import type {
   UserPreferences,
 } from '../src/types/noor.ts';
 import { normalizeLearningProgress } from '../src/utils/learningEngine.ts';
+import { mergeAnnouncementStates } from '../src/utils/updateTracker.ts';
 import { mergeWithVerifiedTasbihPresets } from '../src/data/tasbihPresets.ts';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -470,6 +471,11 @@ export function mergeUserAccountSnapshots(
     learningProgress: mergeLearningProgressState(
       guestData.learningProgress,
       accountData.learningProgress
+    ),
+    announcementStates: mergeAnnouncementStates(
+      guestData.announcementStates,
+      accountData.announcementStates,
+      strategy
     ),
   };
 }

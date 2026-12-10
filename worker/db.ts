@@ -29,6 +29,7 @@ import {
   createDefaultLearningProgress,
   normalizeLearningProgress,
 } from '../src/utils/learningEngine.ts';
+import { normalizeAnnouncementStates } from '../src/utils/updateTracker.ts';
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   language: 'en',
@@ -112,6 +113,7 @@ export function createDefaultSnapshot(): UserAccountSnapshot {
     tasbih: DEFAULT_TASBIH.map((t) => ({ ...t })),
     quizAttempts: [],
     learningProgress: createDefaultLearningProgress(),
+    announcementStates: {},
   };
 }
 
@@ -154,6 +156,7 @@ function normalizeSnapshot(raw: Partial<UserAccountSnapshot> | null | undefined)
     conversations: Array.isArray(raw?.conversations)
       ? raw.conversations.slice(0, 40)
       : undefined,
+    announcementStates: normalizeAnnouncementStates(raw?.announcementStates),
   };
 }
 

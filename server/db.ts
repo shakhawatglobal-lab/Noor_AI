@@ -22,6 +22,7 @@ import {
   createDefaultLearningProgress,
   normalizeLearningProgress,
 } from '../src/utils/learningEngine.ts';
+import { normalizeAnnouncementStates } from '../src/utils/updateTracker.ts';
 import type {
   AIChatMessage,
   AIConversation,
@@ -999,6 +1000,7 @@ export function getUserDataSnapshot(userId: string): {
       quizAttempts: Array.isArray(parsed.quizAttempts) ? parsed.quizAttempts : [],
       learningProgress: normalizeLearningProgress(parsed.learningProgress),
       conversations: Array.isArray(parsed.conversations) ? parsed.conversations : undefined,
+      announcementStates: normalizeAnnouncementStates(parsed.announcementStates),
     };
     return { snapshot, updatedAt: row.updated_at };
   } catch {
@@ -1052,6 +1054,7 @@ export function saveUserDataSnapshot(
     conversations: Array.isArray(snapshot.conversations)
       ? snapshot.conversations.slice(0, 40)
       : undefined,
+    announcementStates: normalizeAnnouncementStates(snapshot.announcementStates),
   };
 
   db.prepare(

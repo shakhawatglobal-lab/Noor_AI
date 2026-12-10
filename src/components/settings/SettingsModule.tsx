@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
   BookOpen,
   Check,
   Cloud,
@@ -71,9 +72,11 @@ import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 import { ArabicStyleSelector } from './ArabicStyleSelector';
 import { NotificationSettingsSection } from './NotificationSettingsSection';
 import { ThemeSelectorCard } from './ThemeSelectorCard';
+import { WhatsNewCenterSection } from '../updates/WhatsNewCenterSection';
 
 type SectionKey =
   | 'all'
+  | 'whats-new'
   | 'appearance'
   | 'language'
   | 'location'
@@ -100,6 +103,7 @@ export function SettingsModule() {
     refreshAutoLocation,
     requestedSettingsSection,
     clearRequestedSettingsSection,
+    unreadAnnouncementsCount,
     adhanPlayerState,
     authUser,
     isOnline,
@@ -113,12 +117,12 @@ export function SettingsModule() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSection, setSelectedSection] = useState<SectionKey>(() =>
-    requestedSettingsSection === 'notifications' ? 'notifications' : 'all'
+    requestedSettingsSection ?? 'all'
   );
 
   useEffect(() => {
-    if (requestedSettingsSection === 'notifications') {
-      setSelectedSection('notifications');
+    if (requestedSettingsSection) {
+      setSelectedSection(requestedSettingsSection);
       clearRequestedSettingsSection();
     }
   }, [requestedSettingsSection, clearRequestedSettingsSection]);
@@ -166,6 +170,17 @@ export function SettingsModule() {
     label: string;
     keywords: string;
   }> = [
+    {
+      id: 'whats-new',
+      label:
+        lang === 'bn'
+          ? 'নতুন কী এসেছে'
+          : lang === 'ar'
+            ? 'ما الجديد'
+            : "What's New",
+      keywords:
+        'whats new update updates release changelog features announcements version',
+    },
     {
       id: 'appearance',
       label: lang === 'bn' ? 'অ্যাপিয়ারেন্স ও থিম' : lang === 'ar' ? 'المظهر والثيمات' : 'Appearance & Themes',
@@ -374,18 +389,53 @@ export function SettingsModule() {
             <button
               key={s.id}
               type="button"
+              data-testid={`settings-section-tab-${s.id}`}
               onClick={() => setSelectedSection(s.id)}
-              className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
+              className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all inline-flex items-center gap-1.5 ${
                 selectedSection === s.id
                   ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white border-transparent shadow-sm'
                   : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4] hover:border-sky-400/60'
               }`}
             >
-              {s.label}
+              <span>{s.label}</span>
+              {s.id === 'whats-new' && unreadAnnouncementsCount > 0 && (
+                <span
+                  data-testid="settings-whats-new-badge"
+                  className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
+                    selectedSection === 'whats-new'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-emerald-500 text-white'
+                  }`}
+                >
+                  {unreadAnnouncementsCount}
+                </span>
+              )}
             </button>
           ))}
         </div>
       </SurfaceCard>
+
+      {selectedSection === 'all' && unreadAnnouncementsCount > 0 && (
+        <div className="rounded-2xl border border-emerald-400/35 bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-sky-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Bell className="h-4 w-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
+            <p className="text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
+              {lang === 'bn'
+                ? `${unreadAnnouncementsCount}টি নতুন ফিচার ও আপডেট যুক্ত হয়েছে`
+                : lang === 'ar'
+                  ? `يوجد ${unreadAnnouncementsCount} تحديثات وميزات جديدة بانتظارك`
+                  : `${unreadAnnouncementsCount} new Noor AI update${unreadAnnouncementsCount === 1 ? '' : 's'} ready to explore`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedSection('whats-new')}
+            className="min-h-[36px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer shrink-0"
+          >
+            {lang === 'bn' ? 'আপডেট দেখুন' : lang === 'ar' ? 'عرض التحديثات' : "View What's New"}
+          </button>
+        </div>
+      )}
 
       {statusNote && (
         <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/12 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
@@ -1237,6 +1287,9 @@ export function SettingsModule() {
           </div>
         </SurfaceCard>
       )}
+
+      {/* J. What's New & Feature Updates */}
+      {visibleSections.has('whats-new') && <WhatsNewCenterSection />}
     </div>
   );
 }

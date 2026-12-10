@@ -581,6 +581,84 @@ export interface AuthUser {
 
 export type AuthMergeStrategy = 'keep_guest' | 'keep_account' | 'latest';
 
+export type AnnouncementCategory =
+  | 'new_feature'
+  | 'ui_update'
+  | 'improvement'
+  | 'bug_fix'
+  | 'important_notice'
+  | 'app_update';
+
+export type AnnouncementStatus = 'unseen' | 'seen' | 'skipped' | 'explored';
+
+export type SettingsDeepLinkSection =
+  | 'appearance'
+  | 'notifications'
+  | 'whats-new'
+  | 'audio'
+  | 'quran'
+  | 'location'
+  | 'storage';
+
+export type AnnouncementTargetRoute =
+  | { kind: 'tab'; tab: MainTab }
+  | { kind: 'settings'; section: SettingsDeepLinkSection }
+  | { kind: 'tool'; tool: ToolId }
+  | { kind: 'quran'; subView: QuranSubView; surahNumber?: number }
+  | { kind: 'assistant'; prompt?: string }
+  | { kind: 'install' };
+
+export interface LocalizedTextMap {
+  en: string;
+  bn: string;
+  ar: string;
+}
+
+export interface LocalizedListMap {
+  en: string[];
+  bn: string[];
+  ar: string[];
+}
+
+export interface AnnouncementWalkthroughStep {
+  id: string;
+  targetSelector?: string;
+  title: LocalizedTextMap;
+  description: LocalizedTextMap;
+  actionRoute?: AnnouncementTargetRoute;
+  actionLabel?: LocalizedTextMap;
+}
+
+export interface AppAnnouncement {
+  id: string;
+  version: string;
+  category: AnnouncementCategory;
+  title: LocalizedTextMap;
+  description: LocalizedTextMap;
+  highlights: LocalizedListMap;
+  releaseDate: string;
+  image?: string;
+  targetRoute: AnnouncementTargetRoute;
+  targetLabel: LocalizedTextMap;
+  walkthroughSteps?: AnnouncementWalkthroughStep[];
+  active: boolean;
+  autoPopup: boolean;
+  priority: number;
+}
+
+export interface AnnouncementUserRecord {
+  status: AnnouncementStatus;
+  firstSeenAt?: string;
+  updatedAt: string;
+  exploredAt?: string;
+  skippedAt?: string;
+}
+
+export interface AnnouncementDeferralRecord {
+  deferredAt: string;
+  deferCount: number;
+}
+
 export interface UserAccountSnapshot {
   preferences: UserPreferences;
   bookmarks: BookmarkItem[];
@@ -591,6 +669,7 @@ export interface UserAccountSnapshot {
   quizAttempts: QuizAttempt[];
   learningProgress: LearningProgressState;
   conversations?: AIConversation[];
+  announcementStates?: Record<string, AnnouncementUserRecord>;
 }
 
 export interface GuestMergeSummary {
@@ -610,5 +689,6 @@ export interface AuthConfigResponse {
   callbackUrl: string;
   passwordResetEmailConfigured: boolean;
 }
+
 
 

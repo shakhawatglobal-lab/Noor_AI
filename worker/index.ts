@@ -1005,6 +1005,7 @@ async function routeRequest(
           chatMessages,
           quizAttempts: snapshot.quizAttempts,
           learningProgress: snapshot.learningProgress,
+          announcementStates: snapshot.announcementStates ?? {},
         },
         200,
         headers,

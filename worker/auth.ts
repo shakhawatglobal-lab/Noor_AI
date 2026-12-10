@@ -12,6 +12,7 @@ import type {
   UserPreferences,
 } from '../src/types/noor.ts';
 import { normalizeLearningProgress } from '../src/utils/learningEngine.ts';
+import { mergeAnnouncementStates } from '../src/utils/updateTracker.ts';
 import { consumeOAuthState, saveOAuthState } from './db.ts';
 import type { Env } from './types.ts';
 
@@ -836,6 +837,11 @@ export function mergeUserAccountSnapshots(
     learningProgress: mergeLearningProgressState(
       guestData.learningProgress,
       accountData.learningProgress
+    ),
+    announcementStates: mergeAnnouncementStates(
+      guestData.announcementStates,
+      accountData.announcementStates,
+      strategy
     ),
   };
 }

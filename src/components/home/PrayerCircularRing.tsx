@@ -5,6 +5,7 @@ interface PrayerCircularRingProps {
   remainingPercent: number;
   nextPrayerName: string;
   heroTone?: 'light' | 'dark';
+  variant?: 'classic' | 'premium-sky';
 }
 
 export function PrayerCircularRing({
@@ -12,6 +13,7 @@ export function PrayerCircularRing({
   remainingPercent,
   nextPrayerName,
   heroTone,
+  variant = 'classic',
 }: PrayerCircularRingProps) {
   const uid = useId().replace(/:/g, '');
   const gradId = `noor-ring-grad-${uid}`;
@@ -24,16 +26,23 @@ export function PrayerCircularRing({
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (clamped / 100) * circumference;
 
+  const isPremiumSky = variant === 'premium-sky';
   const isDarkHero = heroTone === 'dark';
-  const trackClasses =
-    heroTone === 'dark'
+  const trackClasses = isPremiumSky
+    ? isDarkHero
+      ? 'fill-[#0B2349]/55 stroke-white/25'
+      : 'fill-white/55 stroke-white/75'
+    : heroTone === 'dark'
       ? 'fill-[#081630]/75 stroke-white/20'
       : heroTone === 'light'
         ? 'fill-white/82 stroke-sky-900/12'
         : 'fill-white/75 dark:fill-[#0B1B36]/80 stroke-sky-200/80 dark:stroke-sky-400/20';
 
-  const percentTextClasses =
-    heroTone === 'dark'
+  const percentTextClasses = isPremiumSky
+    ? isDarkHero
+      ? 'text-white'
+      : 'text-[#0C264A]'
+    : heroTone === 'dark'
       ? 'text-white'
       : heroTone === 'light'
         ? 'text-[#0C1E38]'

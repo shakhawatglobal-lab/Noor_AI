@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => {
           'pwa-maskable-512x512.png',
           'push-sw.js',
           'assets/themes/noor-premium-mosque.webp',
+          'assets/themes/noor-premium-mosque-day.webp',
+          'assets/themes/noor-premium-mosque-night.webp',
           'assets/themes/noor-premium-quran-book.webp',
         ],
         manifest: {

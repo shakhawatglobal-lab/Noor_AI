@@ -78,7 +78,8 @@ export function NotificationSettingsSection() {
   };
 
   return (
-    <SurfaceCard accent="amber" className="p-4 sm:p-6 space-y-5">
+    <div data-walkthrough-id="notification-settings">
+      <SurfaceCard accent="amber" className="p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/25 flex items-center justify-center shrink-0">
@@ -478,6 +479,7 @@ export function NotificationSettingsSection() {
           </div>
         </div>
       )}
-    </SurfaceCard>
+      </SurfaceCard>
+    </div>
   );
 }

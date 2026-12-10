@@ -24,7 +24,7 @@ export function ThemeSelectorCard() {
         : 'Switch seamlessly between Classic Noor and Noor Premium 3D across all screens. Light and Dark color modes remain preserved independently.';
 
   return (
-    <div className="space-y-3 pt-1">
+    <div className="space-y-3 pt-1" data-walkthrough-id="theme-selector">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] flex items-center gap-2">

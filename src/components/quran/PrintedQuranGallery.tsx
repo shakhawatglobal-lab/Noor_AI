@@ -177,7 +177,7 @@ export function PrintedQuranGallery() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-walkthrough-id="printed-quran-gallery">
       {/* Hidden local legal PDF file picker */}
       <input
         ref={fileInputRef}

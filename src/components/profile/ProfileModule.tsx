@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  Bell,
   Bookmark,
   BookOpen,
   Check,
@@ -28,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { getLocationDateKey, useNoor } from '../../context/NoorContext';
+import { CURRENT_APP_VERSION } from '../../data/appUpdates';
 import { normalizeArabicForSearch } from '../../data/libraryValidation';
 import { getTranslations } from '../../i18n/translations';
 import { api } from '../../services/api';
@@ -58,6 +60,8 @@ export function ProfileModule() {
     readingProgress,
     openSurah,
     openTool,
+    openWhatsNewCenter,
+    unreadAnnouncementsCount,
     prayerLogs,
     tasbihItems,
     quizAttempts,
@@ -284,6 +288,67 @@ export function ProfileModule() {
           </button>
         }
       />
+
+      {/* What's New & App Updates Entry Card */}
+      <SurfaceCard
+        accent="emerald"
+        className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+      >
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+          <span className="relative h-11 w-11 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-600 text-white shadow-md shadow-teal-500/25 flex items-center justify-center shrink-0">
+            <Bell className="h-5 w-5" />
+            {unreadAnnouncementsCount > 0 && (
+              <span
+                data-testid="profile-whats-new-badge"
+                className="absolute -top-1.5 -right-1.5 h-5 min-w-[20px] px-1 rounded-full bg-amber-400 text-[#09182D] text-[10px] font-extrabold tabular-nums flex items-center justify-center shadow"
+              >
+                {unreadAnnouncementsCount}
+              </span>
+            )}
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
+              <span className="font-bold text-[#0C1E38] dark:text-[#F0F7FF] text-sm">
+                {preferences.language === 'bn'
+                  ? 'নূর এআই আপডেট ও নতুন ফিচার'
+                  : preferences.language === 'ar'
+                    ? 'تحديثات نور AI وما الجديد'
+                    : "What's New in Noor AI"}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">v{CURRENT_APP_VERSION}</span>
+              {unreadAnnouncementsCount > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    {unreadAnnouncementsCount} new
+                  </span>
+                </>
+              )}
+            </div>
+            <p className="text-xs text-[#496584] dark:text-[#98B4D4] mt-0.5 truncate">
+              {preferences.language === 'bn'
+                ? 'প্রকৃতি-সংযুক্ত হোম থিম, 3D মুসহাফ পৃষ্ঠা উল্টানো ও নতুন ফিচার দেখুন'
+                : preferences.language === 'ar'
+                  ? 'استكشف المظهر الطبيعي وتقليب صفحات المصحف وتحديثات التطبيق'
+                  : 'Explore Nature-Integrated Home, 3D Mushaf page turning & recent releases'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          data-testid="profile-open-whats-new-btn"
+          onClick={openWhatsNewCenter}
+          className="min-h-[42px] px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-sky-600 text-white text-xs font-bold shadow-sm hover:brightness-105 transition-all cursor-pointer shrink-0"
+        >
+          {preferences.language === 'bn'
+            ? 'আপডেট কেন্দ্র খুলুন'
+            : preferences.language === 'ar'
+              ? 'افتح مركز التحديثات'
+              : "Open What's New"}
+        </button>
+      </SurfaceCard>
 
       {/* Top Colorful Metrics Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

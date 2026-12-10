@@ -11,6 +11,9 @@ import {
   createDefaultAdhanSettings,
   normalizeAdhanSettings,
 } from '../data/adhanCatalog';
+import {
+  APP_ANNOUNCEMENTS,
+} from '../data/appUpdates';
 import { VERIFIED_TASBIH_PRESETS } from '../data/tasbihPresets';
 import { api, ApiError, getApiOrigin, setApiAuthToken } from '../services/api';
 import { adhanPlayer, type AdhanPlayerState } from '../services/adhanPlayer';
@@ -47,6 +50,10 @@ import type {
   AIChatMessage,
   AIConversation,
   AdhanSettings,
+  AnnouncementDeferralRecord,
+  AnnouncementTargetRoute,
+  AnnouncementUserRecord,
+  AppAnnouncement,
   AppLanguage,
   AppThemeId,
   AuthConfigResponse,
@@ -65,6 +72,7 @@ import type {
   QuizAttempt,
   QuranSubView,
   ReadingProgress,
+  SettingsDeepLinkSection,
   SyncStatusMode,
   TasbihItem,
   ToolId,
@@ -73,12 +81,21 @@ import type {
   UserPreferences,
 } from '../types/noor';
 import { normalizeAppTheme } from '../utils/appTheme';
+import { navigateToInstallCenter } from '../utils/installRoute';
 import {
   createDefaultLearningProgress,
   normalizeLearningProgress,
 } from '../utils/learningEngine';
 import { calculatePrayerTimesOffline } from '../utils/offlinePrayers';
 import { resolveEffectivePrayerSettings } from '../utils/prayerMethodResolver';
+import {
+  applyAnnouncementAction,
+  getUnreadAnnouncementsCount,
+  markAllAnnouncementsSeenInMap,
+  normalizeAnnouncementDeferrals,
+  normalizeAnnouncementStates,
+  selectNextPopupAnnouncement,
+} from '../utils/updateTracker';
 
 type DeepLinkDuaCategory = 'Morning' | 'Evening' | 'Sleep';
 
@@ -102,11 +119,21 @@ const VALID_TOOLS = new Set<ToolId>([
   'calendar',
 ]);
 
+const VALID_SETTINGS_SECTIONS = new Set<SettingsDeepLinkSection>([
+  'appearance',
+  'notifications',
+  'whats-new',
+  'audio',
+  'quran',
+  'location',
+  'storage',
+]);
+
 function getInitialDeepLinkState(): {
   tab: MainTab;
   tool: ToolId;
   duaCategory: DeepLinkDuaCategory | null;
-  settingsSection: 'notifications' | null;
+  settingsSection: SettingsDeepLinkSection | null;
 } {
   if (typeof window === 'undefined') {
     return { tab: 'home', tool: 'overview', duaCategory: null, settingsSection: null };
@@ -115,7 +142,7 @@ function getInitialDeepLinkState(): {
   const rawTab = params.get('tab') as MainTab | null;
   const rawTool = params.get('tool') as ToolId | null;
   const rawCategory = params.get('category');
-  const rawSection = params.get('section');
+  const rawSection = params.get('section') as SettingsDeepLinkSection | null;
 
   const tool: ToolId = rawTool && VALID_TOOLS.has(rawTool) ? rawTool : 'overview';
   const tab: MainTab =
@@ -128,8 +155,43 @@ function getInitialDeepLinkState(): {
     rawCategory === 'Morning' || rawCategory === 'Evening' || rawCategory === 'Sleep'
       ? rawCategory
       : null;
-  const settingsSection = rawSection === 'notifications' ? 'notifications' : null;
+  const settingsSection: SettingsDeepLinkSection | null =
+    rawSection && VALID_SETTINGS_SECTIONS.has(rawSection) ? rawSection : null;
   return { tab, tool, duaCategory, settingsSection };
+}
+
+function getAnnouncementSessionStorageKey(scope: string): string {
+  return `noor_wn_session_deferred:${scope || 'guest'}`;
+}
+
+function readSessionDeferredIds(scope: string): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.sessionStorage.getItem(getAnnouncementSessionStorageKey(scope));
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((v): v is string => typeof v === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function writeSessionDeferredId(scope: string, announcementId: string): Set<string> {
+  const next = readSessionDeferredIds(scope);
+  next.add(announcementId);
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(
+        getAnnouncementSessionStorageKey(scope),
+        JSON.stringify(Array.from(next))
+      );
+    } catch {
+      // ignore storage quota
+    }
+  }
+  return next;
 }
 
 const FALLBACK_PREFS: UserPreferences = {
@@ -390,10 +452,29 @@ interface NoorContextValue {
   sendTestNotification: () => Promise<void>;
   requestedDuaCategory: DeepLinkDuaCategory | null;
   clearRequestedDuaCategory: () => void;
-  requestedSettingsSection: 'notifications' | null;
+  requestedSettingsSection: SettingsDeepLinkSection | null;
   clearRequestedSettingsSection: () => void;
+  openSettingsSection: (section: SettingsDeepLinkSection) => void;
+  openWhatsNewCenter: () => void;
   adhanPlayerState: AdhanPlayerState;
   updateAdhanSettings: (patch: Partial<AdhanSettings>) => Promise<void>;
+
+  // Smart App Update & What's New System
+  announcementStates: Record<string, AnnouncementUserRecord>;
+  announcementDeferrals: Record<string, AnnouncementDeferralRecord>;
+  unreadAnnouncementsCount: number;
+  pendingPopupAnnouncement: AppAnnouncement | null;
+  activeWalkthrough: { announcement: AppAnnouncement; stepIndex: number } | null;
+  exploreWhatsNewAnnouncement: (
+    announcement: AppAnnouncement,
+    options?: { fromPopup?: boolean }
+  ) => Promise<void>;
+  skipWhatsNewAnnouncement: (announcementId: string) => Promise<void>;
+  deferWhatsNewAnnouncement: (announcementId: string) => Promise<void>;
+  markAllAnnouncementsSeen: () => Promise<void>;
+  advanceWalkthroughStep: () => void;
+  finishWalkthrough: () => void;
+  navigateAnnouncementRoute: (route: AnnouncementTargetRoute) => void;
 
   bookmarks: BookmarkItem[];
   toggleBookmark: (item: BookmarkItem) => Promise<void>;
@@ -506,9 +587,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   const [requestedDuaCategory, setRequestedDuaCategory] = useState<DeepLinkDuaCategory | null>(
     () => initialDeepLink.duaCategory
   );
-  const [requestedSettingsSection, setRequestedSettingsSection] = useState<'notifications' | null>(
-    () => initialDeepLink.settingsSection
-  );
+  const [requestedSettingsSection, setRequestedSettingsSection] =
+    useState<SettingsDeepLinkSection | null>(() => initialDeepLink.settingsSection);
   const [quranSubView, setQuranSubView] = useState<QuranSubView>('digital');
   const [selectedSurahToOpen, setSelectedSurahToOpen] = useState<number | null>(null);
   const [prefilledAiPrompt, setPrefilledAiPrompt] = useState('');
@@ -611,6 +691,23 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     useState<GuestMergeSummary | null>(null);
   const pendingCloudSnapshotRef = useRef<UserAccountSnapshot | null>(null);
 
+  const [announcementStates, setAnnouncementStates] = useState<
+    Record<string, AnnouncementUserRecord>
+  >({});
+  const announcementStatesRef = useRef<Record<string, AnnouncementUserRecord>>({});
+  const [announcementDeferrals, setAnnouncementDeferrals] = useState<
+    Record<string, AnnouncementDeferralRecord>
+  >({});
+  const announcementDeferralsRef = useRef<Record<string, AnnouncementDeferralRecord>>({});
+  const [sessionDeferredIds, setSessionDeferredIds] = useState<Set<string>>(() =>
+    readSessionDeferredIds('guest')
+  );
+  const [sessionPopupSettled, setSessionPopupSettled] = useState<boolean>(false);
+  const [activeWalkthrough, setActiveWalkthrough] = useState<{
+    announcement: AppAnnouncement;
+    stepIndex: number;
+  } | null>(null);
+
   const stateSnapshotRef = useRef<UserAccountSnapshot>({
     preferences: FALLBACK_PREFS,
     bookmarks: [],
@@ -620,6 +717,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     tasbih: DEFAULT_TASBIH_LOCAL,
     quizAttempts: [],
     learningProgress: createDefaultLearningProgress(),
+    announcementStates: {},
   });
 
   useEffect(() => {
@@ -633,6 +731,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       quizAttempts,
       learningProgress,
       conversations,
+      announcementStates,
     };
   }, [
     preferences,
@@ -644,10 +743,23 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     quizAttempts,
     learningProgress,
     conversations,
+    announcementStates,
   ]);
 
   useEffect(() => {
     authUserRef.current = authUser;
+    const scope = authUser ? `user:${authUser.id}` : 'guest';
+    setSessionDeferredIds(readSessionDeferredIds(scope));
+    let active = true;
+    void offlineDb.getAnnouncementDeferrals(scope).then((stored) => {
+      if (!active) return;
+      const norm = normalizeAnnouncementDeferrals(stored);
+      announcementDeferralsRef.current = norm;
+      setAnnouncementDeferrals(norm);
+    });
+    return () => {
+      active = false;
+    };
   }, [authUser]);
 
   useEffect(() => {
@@ -708,12 +820,16 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       if (Array.isArray(snapshot.conversations) && snapshot.conversations.length > 0) {
         setConversations(snapshot.conversations);
       }
+      const normAnnouncements = normalizeAnnouncementStates(snapshot.announcementStates);
+      announcementStatesRef.current = normAnnouncements;
+      setAnnouncementStates(normAnnouncements);
       stateSnapshotRef.current = {
         ...stateSnapshotRef.current,
         ...snapshot,
         preferences: nextPrefs,
         tasbih: nextTasbih,
         learningProgress: normLearning,
+        announcementStates: normAnnouncements,
       };
       if (nextPrefs.location.updatedAt) {
         setLocationLastUpdatedAt(nextPrefs.location.updatedAt);
@@ -962,6 +1078,11 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           quizAttempts: data.quizAttempts ?? [],
           learningProgress: normalizeLearningProgress(data.learningProgress),
           conversations: data.conversations ?? [],
+          announcementStates: normalizeAnnouncementStates(
+            data.announcementStates && Object.keys(data.announcementStates).length > 0
+              ? data.announcementStates
+              : stateSnapshotRef.current.announcementStates
+          ),
         });
         applySnapshotToState(serverSnap);
         const hydratedConvId = data.activeConversationId ?? 'conv-default';
@@ -1771,6 +1892,16 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       setPushLoading(false);
     }
   }, [updatePreferences]);
+
+  const openSettingsSection = useCallback((section: SettingsDeepLinkSection) => {
+    setRequestedSettingsSection(section);
+    setActiveTab('settings');
+  }, []);
+
+  const openWhatsNewCenter = useCallback(() => {
+    setRequestedSettingsSection('whats-new');
+    setActiveTab('settings');
+  }, []);
 
   const openNotificationSettings = useCallback(() => {
     setRequestedSettingsSection('notifications');
@@ -2635,8 +2766,11 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           tasbih: DEFAULT_TASBIH_LOCAL,
           quizAttempts: [],
           learningProgress: createDefaultLearningProgress(),
+          announcementStates: {},
         });
       }
+      setSessionPopupSettled(false);
+      setActiveWalkthrough(null);
       setSyncStatus(isOnline ? 'synced' : 'offline_local');
       setAuthLoading(false);
     }
@@ -2706,6 +2840,165 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     setRequestedSettingsSection(null);
   }, []);
 
+  const navigateAnnouncementRoute = useCallback(
+    (route: AnnouncementTargetRoute) => {
+      if (route.kind === 'tab') {
+        setActiveTab(route.tab);
+      } else if (route.kind === 'settings') {
+        openSettingsSection(route.section);
+      } else if (route.kind === 'tool') {
+        openTool(route.tool);
+      } else if (route.kind === 'quran') {
+        if (route.subView === 'printed') {
+          openPrintedQuran();
+        } else if (typeof route.surahNumber === 'number') {
+          openSurah(route.surahNumber);
+        } else {
+          openNobleQuran();
+        }
+      } else if (route.kind === 'assistant') {
+        if (route.prompt) {
+          askAiWithPrompt(route.prompt);
+        } else {
+          setActiveTab('assistant');
+        }
+      } else if (route.kind === 'install') {
+        navigateToInstallCenter();
+      }
+    },
+    [openSettingsSection, openTool, openPrintedQuran, openSurah, openNobleQuran, askAiWithPrompt]
+  );
+
+  const persistAnnouncementStatesMap = useCallback(
+    async (nextMap: Record<string, AnnouncementUserRecord>) => {
+      announcementStatesRef.current = nextMap;
+      setAnnouncementStates(nextMap);
+      const nextSnapshot: UserAccountSnapshot = {
+        ...stateSnapshotRef.current,
+        announcementStates: nextMap,
+      };
+      stateSnapshotRef.current = nextSnapshot;
+      await persistSnapshotLocally(nextSnapshot, Boolean(authUserRef.current));
+      if (authUserRef.current) {
+        await syncAccountToCloudIfSignedIn(nextSnapshot);
+      }
+    },
+    [persistSnapshotLocally, syncAccountToCloudIfSignedIn]
+  );
+
+  const exploreWhatsNewAnnouncement = useCallback(
+    async (announcement: AppAnnouncement, options?: { fromPopup?: boolean }) => {
+      if (options?.fromPopup) {
+        setSessionPopupSettled(true);
+      }
+      const nextMap = applyAnnouncementAction(
+        announcementStatesRef.current,
+        announcement.id,
+        'explored'
+      );
+      await persistAnnouncementStatesMap(nextMap);
+      navigateAnnouncementRoute(announcement.targetRoute);
+      if (announcement.walkthroughSteps && announcement.walkthroughSteps.length > 0) {
+        setActiveWalkthrough({ announcement, stepIndex: 0 });
+      }
+    },
+    [persistAnnouncementStatesMap, navigateAnnouncementRoute]
+  );
+
+  const skipWhatsNewAnnouncement = useCallback(
+    async (announcementId: string) => {
+      setSessionPopupSettled(true);
+      const nextMap = applyAnnouncementAction(
+        announcementStatesRef.current,
+        announcementId,
+        'skipped'
+      );
+      await persistAnnouncementStatesMap(nextMap);
+    },
+    [persistAnnouncementStatesMap]
+  );
+
+  const deferWhatsNewAnnouncement = useCallback(async (announcementId: string) => {
+    setSessionPopupSettled(true);
+    const scope = authUserRef.current ? `user:${authUserRef.current.id}` : 'guest';
+    const nextSessionSet = writeSessionDeferredId(scope, announcementId);
+    setSessionDeferredIds(nextSessionSet);
+
+    const prev = announcementDeferralsRef.current;
+    const prevRec = prev[announcementId];
+    const nextDeferrals: Record<string, AnnouncementDeferralRecord> = {
+      ...prev,
+      [announcementId]: {
+        deferredAt: new Date().toISOString(),
+        deferCount: (prevRec?.deferCount ?? 0) + 1,
+      },
+    };
+    announcementDeferralsRef.current = nextDeferrals;
+    setAnnouncementDeferrals(nextDeferrals);
+    await offlineDb.saveAnnouncementDeferrals(scope, nextDeferrals);
+  }, []);
+
+  const markAllAnnouncementsSeen = useCallback(async () => {
+    const { nextStates, changed } = markAllAnnouncementsSeenInMap(
+      APP_ANNOUNCEMENTS,
+      announcementStatesRef.current
+    );
+    if (changed) {
+      await persistAnnouncementStatesMap(nextStates);
+    }
+  }, [persistAnnouncementStatesMap]);
+
+  const finishWalkthrough = useCallback(() => {
+    setActiveWalkthrough(null);
+  }, []);
+
+  const advanceWalkthroughStep = useCallback(() => {
+    const curr = activeWalkthrough;
+    if (!curr) return;
+    const steps = curr.announcement.walkthroughSteps ?? [];
+    const currentStep = steps[curr.stepIndex];
+    const nextIndex = curr.stepIndex + 1;
+    if (nextIndex >= steps.length) {
+      setActiveWalkthrough(null);
+      return;
+    }
+    const nextStep = steps[nextIndex];
+    if (nextStep?.actionRoute) {
+      navigateAnnouncementRoute(nextStep.actionRoute);
+    } else if (currentStep?.actionRoute) {
+      navigateAnnouncementRoute(currentStep.actionRoute);
+    }
+    setActiveWalkthrough({
+      ...curr,
+      stepIndex: nextIndex,
+    });
+  }, [activeWalkthrough, navigateAnnouncementRoute]);
+
+  const unreadAnnouncementsCount = useMemo(
+    () => getUnreadAnnouncementsCount(APP_ANNOUNCEMENTS, announcementStates),
+    [announcementStates]
+  );
+
+  const pendingPopupAnnouncement = useMemo(
+    () =>
+      loadingState
+        ? null
+        : selectNextPopupAnnouncement({
+            announcements: APP_ANNOUNCEMENTS,
+            states: announcementStates,
+            deferrals: announcementDeferrals,
+            sessionDeferredIds,
+            sessionPopupSettled,
+          }),
+    [
+      loadingState,
+      announcementStates,
+      announcementDeferrals,
+      sessionDeferredIds,
+      sessionPopupSettled,
+    ]
+  );
+
   const value = useMemo<NoorContextValue>(
     () => ({
       activeTab,
@@ -2759,8 +3052,22 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       clearRequestedDuaCategory,
       requestedSettingsSection,
       clearRequestedSettingsSection,
+      openSettingsSection,
+      openWhatsNewCenter,
       adhanPlayerState,
       updateAdhanSettings,
+      announcementStates,
+      announcementDeferrals,
+      unreadAnnouncementsCount,
+      pendingPopupAnnouncement,
+      activeWalkthrough,
+      exploreWhatsNewAnnouncement,
+      skipWhatsNewAnnouncement,
+      deferWhatsNewAnnouncement,
+      markAllAnnouncementsSeen,
+      advanceWalkthroughStep,
+      finishWalkthrough,
+      navigateAnnouncementRoute,
       bookmarks,
       toggleBookmark,
       isBookmarked,
@@ -2859,8 +3166,22 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       clearRequestedDuaCategory,
       requestedSettingsSection,
       clearRequestedSettingsSection,
+      openSettingsSection,
+      openWhatsNewCenter,
       adhanPlayerState,
       updateAdhanSettings,
+      announcementStates,
+      announcementDeferrals,
+      unreadAnnouncementsCount,
+      pendingPopupAnnouncement,
+      activeWalkthrough,
+      exploreWhatsNewAnnouncement,
+      skipWhatsNewAnnouncement,
+      deferWhatsNewAnnouncement,
+      markAllAnnouncementsSeen,
+      advanceWalkthroughStep,
+      finishWalkthrough,
+      navigateAnnouncementRoute,
       bookmarks,
       toggleBookmark,
       isBookmarked,

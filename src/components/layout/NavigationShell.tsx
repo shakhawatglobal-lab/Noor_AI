@@ -71,10 +71,15 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     toggleAppTheme,
     isOnline,
     authUser,
+    adhanPlayerState,
+    unreadAnnouncementsCount,
   } = useNoor();
   const t = getTranslations(preferences.language);
   const { swNeedsRefresh, applySwUpdate } = usePWAInstall();
   const isPremium3D = preferences.appTheme === 'premium-3d';
+  const isHomeTab = activeTab === 'home';
+  const hasTopBanners = !isOnline || swNeedsRefresh || adhanPlayerState.status !== 'idle';
+  const isAtmosphericHome = isPremium3D && isHomeTab && !hasTopBanners;
 
   const navItems: Array<{
     id: MainTab;
@@ -105,9 +110,11 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
       {/* Desktop Top Navigation */}
       <header
         className={
-          isPremium3D
-            ? 'hidden lg:block sticky top-0 z-40 pt-safe px-safe noor-p3d-header'
-            : 'hidden lg:block sticky top-0 z-40 pt-safe px-safe bg-white/85 dark:bg-[#09152B]/88 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15 shadow-[0_6px_24px_-16px_rgba(2,132,199,0.22)]'
+          isAtmosphericHome
+            ? 'hidden lg:block fixed top-0 left-0 right-0 z-40 pt-safe px-safe noor-p3d-header-sky'
+            : isPremium3D
+              ? 'hidden lg:block sticky top-0 z-40 pt-safe px-safe noor-p3d-header'
+              : 'hidden lg:block sticky top-0 z-40 pt-safe px-safe bg-white/85 dark:bg-[#09152B]/88 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15 shadow-[0_6px_24px_-16px_rgba(2,132,199,0.22)]'
         }
       >
         <div className="mx-auto max-w-7xl px-6 h-16 flex items-center justify-between gap-8">
@@ -159,6 +166,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                   <button
                     key={item.id}
                     type="button"
+                    data-walkthrough-id={item.id === 'home' ? 'nav-home-link' : undefined}
                     onClick={() => handleNavClick(item.id)}
                     className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       isActive
@@ -175,6 +183,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                 <button
                   key={item.id}
                   type="button"
+                  data-walkthrough-id={item.id === 'home' ? 'nav-home-link' : undefined}
                   onClick={() => handleNavClick(item.id)}
                   className={`relative py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     isActive
@@ -270,12 +279,12 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               title={t.nav.openSettings}
               className={
                 isPremium3D
-                  ? `inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  ? `relative inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                       activeTab === 'settings'
                         ? 'border-transparent bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-[0_8px_18px_-6px_rgba(14,165,233,0.65)]'
                         : 'border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 text-[#0C1E38] dark:text-sky-100 shadow-[0_6px_16px_-6px_rgba(14,116,184,0.35),inset_0_1px_0_rgba(255,255,255,0.95)] hover:border-sky-400'
                     }`
-                  : `inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  : `relative inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                       activeTab === 'settings'
                         ? 'border-transparent bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-md shadow-sky-500/30'
                         : 'border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] text-[#0C1E38] dark:text-sky-100 hover:border-sky-400'
@@ -288,6 +297,14 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                 }`}
               />
               <span className="hidden xl:inline">{t.nav.settings}</span>
+              {unreadAnnouncementsCount > 0 && (
+                <span
+                  aria-label={`${unreadAnnouncementsCount} unread updates`}
+                  className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-white tabular-nums"
+                >
+                  {unreadAnnouncementsCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -296,9 +313,11 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Compact Top App Bar */}
       <header
         className={
-          isPremium3D
-            ? 'lg:hidden sticky top-0 z-40 pt-safe px-safe noor-p3d-header'
-            : 'lg:hidden sticky top-0 z-40 pt-safe px-safe bg-white/88 dark:bg-[#09152B]/90 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15'
+          isAtmosphericHome
+            ? 'lg:hidden fixed top-0 left-0 right-0 z-40 pt-safe px-safe noor-p3d-header-sky'
+            : isPremium3D
+              ? 'lg:hidden sticky top-0 z-40 pt-safe px-safe noor-p3d-header'
+              : 'lg:hidden sticky top-0 z-40 pt-safe px-safe bg-white/88 dark:bg-[#09152B]/90 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15'
         }
       >
         <div className="h-[54px] px-4 flex items-center justify-between gap-2">
@@ -391,12 +410,12 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               title={t.nav.openSettings}
               className={
                 isPremium3D
-                  ? `h-[38px] w-[38px] flex items-center justify-center rounded-full border transition-all cursor-pointer ${
+                  ? `relative h-[38px] w-[38px] flex items-center justify-center rounded-full border transition-all cursor-pointer ${
                       activeTab === 'settings'
                         ? 'border-transparent bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-[0_6px_16px_-4px_rgba(14,165,233,0.65)]'
                         : 'border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 text-sky-600 dark:text-sky-300 shadow-[0_6px_14px_-6px_rgba(14,116,184,0.35),inset_0_1px_0_rgba(255,255,255,0.95)]'
                     }`
-                  : `min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
+                  : `relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
                       activeTab === 'settings'
                         ? 'border-transparent bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-md'
                         : 'border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15'
@@ -404,6 +423,11 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               }
             >
               <Settings className="h-[18px] w-[18px]" />
+              {unreadAnnouncementsCount > 0 && (
+                <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-emerald-500 text-[9px] font-bold text-white flex items-center justify-center tabular-nums shadow">
+                  {unreadAnnouncementsCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -441,8 +465,20 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Main Content Canvas */}
-      <main className="relative z-10 flex-1 w-full mx-auto max-w-7xl px-safe">
-        <div className="px-4 sm:px-6 pt-5 pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:py-8">
+      <main
+        className={
+          isPremium3D && isHomeTab
+            ? 'relative z-10 flex-1 w-full px-safe'
+            : 'relative z-10 flex-1 w-full mx-auto max-w-7xl px-safe'
+        }
+      >
+        <div
+          className={
+            isPremium3D && isHomeTab
+              ? 'pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:pb-10'
+              : 'px-4 sm:px-6 pt-5 pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:py-8'
+          }
+        >
           {children}
         </div>
       </main>

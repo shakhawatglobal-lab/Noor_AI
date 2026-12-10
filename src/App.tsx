@@ -9,6 +9,8 @@ import { ProfileModule } from './components/profile/ProfileModule';
 import { QuranModule } from './components/quran/QuranModule';
 import { SettingsModule } from './components/settings/SettingsModule';
 import { IslamicToolsHub } from './components/tools/IslamicToolsHub';
+import { FeatureWalkthroughBanner } from './components/updates/FeatureWalkthroughBanner';
+import { WhatsNewModal } from './components/updates/WhatsNewModal';
 import { LoadingState } from './components/ui/CommonUI';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { NoorProvider, useNoor } from './context/NoorContext';
@@ -136,6 +138,8 @@ function NoorContent() {
         </ErrorBoundary>
       )}
       <NotificationOnboardingModal />
+      <WhatsNewModal />
+      <FeatureWalkthroughBanner />
     </NavigationShell>
   );
 }

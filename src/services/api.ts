@@ -1,6 +1,7 @@
 import type {
   AIChatMessage,
   AIConversation,
+  AnnouncementUserRecord,
   AppLanguage,
   AuthConfigResponse,
   AuthMergeStrategy,
@@ -58,6 +59,7 @@ export interface HydratedState {
   chatMessages: AIChatMessage[];
   quizAttempts: QuizAttempt[];
   learningProgress: LearningProgressState;
+  announcementStates?: Record<string, AnnouncementUserRecord>;
 }
 
 export function resolveApiUrl(path: string): string {
