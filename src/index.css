@@ -666,14 +666,14 @@
     0 1px 0 rgba(56, 189, 248, 0.08);
 }
 
-:root[data-app-theme='premium-3d'] [role='dialog'] > div {
+:root[data-app-theme='premium-3d'] [role='dialog']:not([data-noor-splash='true']) > div {
   box-shadow:
     0 28px 68px -20px rgba(7, 32, 74, 0.5),
     0 0 38px -12px rgba(56, 189, 248, 0.28),
     inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
-.dark[data-app-theme='premium-3d'] [role='dialog'] > div {
+.dark[data-app-theme='premium-3d'] [role='dialog']:not([data-noor-splash='true']) > div {
   background: linear-gradient(165deg, rgba(16, 37, 76, 0.96) 0%, rgba(9, 21, 48, 0.98) 100%);
   border-color: rgba(56, 189, 248, 0.34);
   box-shadow:

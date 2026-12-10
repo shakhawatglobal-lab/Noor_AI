@@ -290,6 +290,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Noor AI — Your Islamic Companion"
+      data-noor-splash="true"
       data-testid="noor-living-splash"
       onClick={handleUserDismiss}
       className={`fixed inset-0 z-50 w-full overflow-hidden flex flex-col justify-between select-none cursor-pointer transition-opacity duration-500 ease-out ${
@@ -337,7 +338,13 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
          ===================================================================== */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-[21%] sm:top-[18%] h-[32%] overflow-hidden"
+        className="pointer-events-none absolute inset-x-0 top-[20%] sm:top-[17%] h-[34%] overflow-hidden"
+        style={{
+          maskImage:
+            'linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)',
+          WebkitMaskImage:
+            'linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)',
+        }}
       >
         {/* Back Cloud Ribbon */}
         <div className="noor-splash-cloud-back absolute -inset-x-[14%] top-0 h-full opacity-45">
@@ -390,7 +397,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
          ===================================================================== */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-[29%] sm:top-[23%] bottom-[2%]"
+        className="pointer-events-none absolute inset-x-0 top-[26%] sm:top-[20%] bottom-0"
       >
         {/* Warm Left-Horizon Golden Sunrise Bloom */}
         <div
@@ -401,12 +408,16 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           }}
         />
 
-        {/* Gentle Sunbeams Emanating Across Sky */}
+        {/* Gentle Sunbeams Emanating Across Sky (radially feathered so zero box edges ever appear) */}
         <div
           className="noor-splash-rays absolute inset-0"
           style={{
             background:
-              'conic-gradient(from 25deg at 24% 48%, rgba(254, 240, 138, 0.26) 0deg, transparent 22deg, rgba(253, 186, 116, 0.2) 38deg, transparent 62deg, rgba(254, 243, 199, 0.22) 84deg, transparent 118deg, transparent 360deg)',
+              'conic-gradient(from 20deg at 24% 48%, transparent 0deg, rgba(254, 240, 138, 0.26) 14deg, transparent 34deg, rgba(253, 186, 116, 0.2) 52deg, transparent 74deg, rgba(254, 243, 199, 0.22) 96deg, transparent 122deg, transparent 360deg)',
+            maskImage:
+              'radial-gradient(ellipse 74% 62% at 24% 48%, black 0%, rgba(0,0,0,0.6) 44%, transparent 78%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 74% 62% at 24% 48%, black 0%, rgba(0,0,0,0.6) 44%, transparent 78%)',
           }}
         />
 
@@ -415,9 +426,9 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           className="relative h-full w-full"
           style={{
             maskImage:
-              'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 14%, black 29%, black 80%, transparent 100%)',
+              'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.08) 8%, rgba(0,0,0,0.34) 17%, rgba(0,0,0,0.74) 26%, rgba(0,0,0,0.95) 33%, black 39%, black 75%, rgba(0,0,0,0.88) 82%, rgba(0,0,0,0.52) 90%, rgba(0,0,0,0.16) 96%, transparent 100%)',
             WebkitMaskImage:
-              'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.45) 14%, black 29%, black 80%, transparent 100%)',
+              'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.08) 8%, rgba(0,0,0,0.34) 17%, rgba(0,0,0,0.74) 26%, rgba(0,0,0,0.95) 33%, black 39%, black 75%, rgba(0,0,0,0.88) 82%, rgba(0,0,0,0.52) 90%, rgba(0,0,0,0.16) 96%, transparent 100%)',
           }}
         >
           <img
@@ -429,32 +440,32 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
               filter: 'brightness(1.03) saturate(1.12) contrast(1.02)',
             }}
           />
-
-          {/* Subtle Golden Sanctuary Entrance & Arcade Light Shimmer */}
-          <div
-            className="noor-hero-lantern-glow absolute top-[45%] inset-x-0 mx-auto h-24 sm:h-32 w-64 sm:w-80 rounded-full blur-2xl"
-            style={{
-              background:
-                'radial-gradient(ellipse 65% 58% at 50% 50%, rgba(253, 224, 71, 0.42) 0%, rgba(245, 158, 11, 0.2) 52%, transparent 76%)',
-            }}
-          />
-
-          {/* Subtle Shimmering Water Reflection Columns */}
-          <div
-            className="noor-splash-water-a absolute bottom-[14%] inset-x-0 mx-auto h-24 sm:h-28 w-[76%] rounded-full blur-lg"
-            style={{
-              background:
-                'radial-gradient(ellipse 62% 48% at 50% 50%, rgba(253, 224, 130, 0.34) 0%, rgba(56, 189, 248, 0.2) 55%, transparent 80%)',
-            }}
-          />
-          <div
-            className="noor-splash-water-b absolute bottom-[22%] inset-x-0 mx-auto h-16 sm:h-20 w-[56%] rounded-full blur-md"
-            style={{
-              background:
-                'radial-gradient(ellipse 60% 44% at 50% 50%, rgba(254, 243, 199, 0.3) 0%, rgba(45, 212, 191, 0.16) 58%, transparent 80%)',
-            }}
-          />
         </div>
+
+        {/* Subtle Golden Sanctuary Entrance & Arcade Light Shimmer (kept outside masked surface to avoid GPU tile seams) */}
+        <div
+          className="noor-hero-lantern-glow absolute top-[45%] inset-x-0 mx-auto h-24 sm:h-32 w-64 sm:w-80 rounded-full blur-2xl"
+          style={{
+            background:
+              'radial-gradient(ellipse 65% 58% at 50% 50%, rgba(253, 224, 71, 0.42) 0%, rgba(245, 158, 11, 0.2) 52%, transparent 76%)',
+          }}
+        />
+
+        {/* Subtle Shimmering Water Reflection Columns */}
+        <div
+          className="noor-splash-water-a absolute bottom-[15%] inset-x-0 mx-auto h-24 sm:h-28 w-[76%] rounded-full blur-lg"
+          style={{
+            background:
+              'radial-gradient(ellipse 62% 48% at 50% 50%, rgba(253, 224, 130, 0.34) 0%, rgba(56, 189, 248, 0.2) 55%, transparent 80%)',
+          }}
+        />
+        <div
+          className="noor-splash-water-b absolute bottom-[23%] inset-x-0 mx-auto h-16 sm:h-20 w-[56%] rounded-full blur-md"
+          style={{
+            background:
+              'radial-gradient(ellipse 60% 44% at 50% 50%, rgba(254, 243, 199, 0.3) 0%, rgba(45, 212, 191, 0.16) 58%, transparent 80%)',
+          }}
+        />
       </div>
 
       {/* =====================================================================
