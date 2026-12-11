@@ -68,6 +68,8 @@ export interface UserLocation {
 
 export type FontScale = 'sm' | 'md' | 'lg' | 'xl';
 export type QuranLayoutMode = 'comfortable' | 'compact';
+export type QuranReadingMode = 'verse' | 'mushaf';
+export type MushafTranslationMode = 'bn' | 'en' | 'both' | 'none';
 
 export type ObligatoryPrayerKey = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 
@@ -155,6 +157,8 @@ export interface UserPreferences {
   quranEnglishSize: 'sm' | 'md' | 'lg';
   quranTranslitSize: 'sm' | 'md' | 'lg';
   quranLayout: QuranLayoutMode;
+  quranReadingMode?: QuranReadingMode;
+  mushafTranslationMode?: MushafTranslationMode;
   arabicStyle?: ArabicDisplayStyle;
   hijriAdjustment?: -1 | 0 | 1;
 }

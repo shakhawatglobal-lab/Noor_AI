@@ -31,7 +31,12 @@ import {
   searchQuranOffline,
 } from '../../services/offlineQuran';
 import { verifyOnlineConnectivity } from '../../services/pwa';
-import type { AyahItem, SurahDetail, SurahMeta } from '../../types/noor';
+import type {
+  AyahItem,
+  QuranReadingMode,
+  SurahDetail,
+  SurahMeta,
+} from '../../types/noor';
 import {
   EmptyState,
   ErrorState,
@@ -40,6 +45,7 @@ import {
   SurfaceCard,
 } from '../ui/CommonUI';
 import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
+import { MushafSurahView } from './MushafSurahView';
 import { PrintedQuranGallery } from './PrintedQuranGallery';
 import { QuranReadingSettingsPanel } from './QuranReadingSettingsPanel';
 
@@ -155,6 +161,48 @@ export function QuranModule() {
       setActiveSurahNumber(null);
     }
   }, [selectedSurahToOpen, setQuranSubView]);
+
+  const readingMode: QuranReadingMode =
+    preferences.quranReadingMode === 'mushaf' ? 'mushaf' : 'verse';
+  const lastRestoredKeyRef = useRef<string | null>(null);
+
+  // Restore saved last reading position when Surah finishes loading or reading mode toggles
+  useEffect(() => {
+    if (!surahDetail || loadingSurah) return;
+    if (
+      readingProgress.surahNumber !== surahDetail.meta.number ||
+      readingProgress.ayahNumber <= 1
+    ) {
+      return;
+    }
+    const restoreKey = `${surahDetail.meta.number}:${readingMode}`;
+    if (lastRestoredKeyRef.current === restoreKey) return;
+    lastRestoredKeyRef.current = restoreKey;
+
+    const targetId =
+      readingMode === 'mushaf'
+        ? `mushaf-ayah-${readingProgress.ayahNumber}`
+        : `ayah-${readingProgress.ayahNumber}`;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [
+    surahDetail,
+    loadingSurah,
+    readingMode,
+    readingProgress.surahNumber,
+    readingProgress.ayahNumber,
+  ]);
+
+  useEffect(() => {
+    if (activeSurahNumber === null) {
+      lastRestoredKeyRef.current = null;
+    }
+  }, [activeSurahNumber]);
 
   // Load Surah via Offline-First IndexedDB -> Server -> Bundled Fallback
   useEffect(() => {
@@ -583,7 +631,9 @@ export function QuranModule() {
     e.preventDefault();
     const num = Number(jumpAyah);
     if (!num || !surahDetail) return;
-    const el = document.getElementById(`ayah-${num}`);
+    const targetId =
+      readingMode === 'mushaf' ? `mushaf-ayah-${num}` : `ayah-${num}`;
+    const el = document.getElementById(targetId);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -642,19 +692,63 @@ export function QuranModule() {
           onClose={() => setSettingsOpen(false)}
         />
 
-        {/* Top Reader Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveSurahNumber(null);
-              openNobleQuran();
-            }}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white/95 dark:bg-[#0E1E3A] px-3.5 py-2 text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400 cursor-pointer transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
-            <span>{t.quran.surahsTab}</span>
-          </button>
+        {/* Top Reader Bar with Reading Mode Selector */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveSurahNumber(null);
+                openNobleQuran();
+              }}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white/95 dark:bg-[#0E1E3A] px-3.5 py-2 text-sm font-medium text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400 cursor-pointer transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+              <span>{t.quran.surahsTab}</span>
+            </button>
+
+            {/* Dual Quran Reading Mode Segmented Control */}
+            <div
+              role="tablist"
+              aria-label="Quran reading experience mode"
+              className="inline-grid grid-cols-2 gap-1 p-1 rounded-2xl bg-sky-100/80 dark:bg-[#0D1E3A] border border-sky-200 dark:border-sky-400/20"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={readingMode === 'verse'}
+                onClick={() => void updatePreferences({ quranReadingMode: 'verse' })}
+                className={`min-h-[38px] px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                  readingMode === 'verse'
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
+                    : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
+                }`}
+              >
+                {preferences.language === 'bn'
+                  ? 'আয়াত অনুযায়ী'
+                  : preferences.language === 'ar'
+                    ? 'آية بآية'
+                    : 'Verse by Verse'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={readingMode === 'mushaf'}
+                onClick={() => void updatePreferences({ quranReadingMode: 'mushaf' })}
+                className={`min-h-[38px] px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                  readingMode === 'mushaf'
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
+                    : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
+                }`}
+              >
+                {preferences.language === 'bn'
+                  ? 'মুসহাফ ভিউ'
+                  : preferences.language === 'ar'
+                    ? 'عرض المصحف'
+                    : 'Mushaf View'}
+              </button>
+            </div>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -691,6 +785,42 @@ export function QuranModule() {
           </div>
         </div>
 
+        {/* Mushaf Continuous Reading Mode OR Preserved Verse-by-Verse Mode */}
+        {readingMode === 'mushaf' && meta ? (
+          <MushafSurahView
+            meta={meta}
+            surahDetail={surahDetail}
+            loadingSurah={loadingSurah}
+            surahError={surahError}
+            onRetryLoad={() => setSurahRetryCount((c) => c + 1)}
+            preferences={preferences}
+            updatePreferences={updatePreferences}
+            readingProgress={readingProgress}
+            updateReadingProgress={updateReadingProgress}
+            isBookmarked={isBookmarked}
+            toggleBookmark={toggleBookmark}
+            playingAyahNumber={playingAyahNumber}
+            loadingAyahNumber={loadingAyahNumber}
+            isAudioPlaying={isAudioPlaying}
+            onPlayAyah={playAyah}
+            onSelectSurah={(num) => setActiveSurahNumber(num)}
+            isSurahOfflineSaved={isSurahOfflineSaved}
+            isAudioOfflineSaved={isAudioOfflineSaved}
+            savingTextOffline={savingTextOffline}
+            onSaveTextOffline={handleSaveTextOffline}
+            audioCacheProgress={audioCacheProgress}
+            onDownloadSurahAudio={handleDownloadSurahAudio}
+            loadedFromCache={loadedFromCache}
+            isOnline={isOnline}
+            offlineNotice={offlineNotice}
+            audioError={audioError}
+            jumpAyah={jumpAyah}
+            onJumpAyahChange={setJumpAyah}
+            onJumpToAyah={handleJumpToAyah}
+            t={t}
+          />
+        ) : (
+          <>
         {/* Surah Header Card */}
         {meta && (
           <SurfaceCard accent="emerald" className="p-4 sm:p-8 islamic-lattice relative overflow-hidden">
@@ -1168,6 +1298,8 @@ export function QuranModule() {
             </p>
           </div>
         )}
+          </>
+        )}
       </div>
     );
   }
@@ -1260,11 +1392,53 @@ export function QuranModule() {
         </div>
 
         {quranSubView === 'digital' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
-              {preferences.language === 'bn' ? 'আরবি ফন্ট:' : 'Arabic Style:'}
-            </span>
-            <ArabicStyleSelector compact />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div
+              role="tablist"
+              aria-label="Quran reading experience mode"
+              className="inline-grid grid-cols-2 gap-1 p-1 rounded-2xl bg-sky-100/80 dark:bg-[#0D1E3A] border border-sky-200 dark:border-sky-400/20"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={readingMode === 'verse'}
+                onClick={() => void updatePreferences({ quranReadingMode: 'verse' })}
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                  readingMode === 'verse'
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
+                    : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
+                }`}
+              >
+                {preferences.language === 'bn'
+                  ? 'আয়াত অনুযায়ী'
+                  : preferences.language === 'ar'
+                    ? 'آية بآية'
+                    : 'Verse by Verse'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={readingMode === 'mushaf'}
+                onClick={() => void updatePreferences({ quranReadingMode: 'mushaf' })}
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                  readingMode === 'mushaf'
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
+                    : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
+                }`}
+              >
+                {preferences.language === 'bn'
+                  ? 'মুসহাফ ভিউ'
+                  : preferences.language === 'ar'
+                    ? 'عرض المصحف'
+                    : 'Mushaf View'}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
+                {preferences.language === 'bn' ? 'আরবি ফন্ট:' : 'Arabic Style:'}
+              </span>
+              <ArabicStyleSelector compact />
+            </div>
           </div>
         )}
       </div>

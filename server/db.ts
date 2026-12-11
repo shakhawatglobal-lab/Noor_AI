@@ -324,6 +324,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   quranEnglishSize: 'md',
   quranTranslitSize: 'md',
   quranLayout: 'comfortable',
+  quranReadingMode: 'verse',
+  mushafTranslationMode: 'bn',
   hijriAdjustment: 0,
 };
 

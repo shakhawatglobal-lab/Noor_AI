@@ -239,6 +239,8 @@ const FALLBACK_PREFS: UserPreferences = {
   quranEnglishSize: 'md',
   quranTranslitSize: 'md',
   quranLayout: 'comfortable',
+  quranReadingMode: 'verse',
+  mushafTranslationMode: 'bn',
   arabicStyle: 'nurani',
   hijriAdjustment: 0,
 };
@@ -320,6 +322,13 @@ function sanitizePreferences(raw?: Partial<UserPreferences>): UserPreferences {
     ...(raw ?? {}),
     appTheme: normalizeAppTheme(raw?.appTheme),
     locationAutoMode: raw?.locationAutoMode !== false,
+    quranReadingMode: raw?.quranReadingMode === 'mushaf' ? 'mushaf' : 'verse',
+    mushafTranslationMode:
+      raw?.mushafTranslationMode === 'en' ||
+      raw?.mushafTranslationMode === 'both' ||
+      raw?.mushafTranslationMode === 'none'
+        ? raw.mushafTranslationMode
+        : 'bn',
     arabicStyle: raw?.arabicStyle === 'standard' ? 'standard' : 'nurani',
     location: mergedLocation,
     calculationMethod: effectivePrayer.calculationMethod,
