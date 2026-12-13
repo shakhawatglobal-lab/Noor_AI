@@ -1,13 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   Bell,
   BookOpen,
   Check,
   Cloud,
   Database,
+  FileText,
   Globe,
   HardDrive,
+  HelpCircle,
   Info,
+  Languages,
   MapPin,
   Moon,
   Navigation,
@@ -15,11 +19,13 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
-  Settings,
+  Share2,
   ShieldCheck,
+  Sparkles,
   Square,
   Sun,
   Trash2,
+  Type,
   User,
   Volume2,
   VolumeX,
@@ -31,6 +37,7 @@ import {
   getAdhanTrackById,
   normalizeAdhanSettings,
 } from '../../data/adhanCatalog';
+import { CURRENT_APP_VERSION } from '../../data/appUpdates';
 import { PRESET_LOCATIONS } from '../../data/islamicEvents';
 import { getPrintedQuranEditionById } from '../../data/printedQuranEditions';
 import { getTranslations } from '../../i18n/translations';
@@ -44,7 +51,10 @@ import {
   getAudioCachedSurahNumbers,
   getOfflineSurahNumbers,
 } from '../../services/offlineQuran';
-import { previewGentleChime, triggerPrayerAudioAndNotification } from '../../services/prayerNotifications';
+import {
+  previewGentleChime,
+  triggerPrayerAudioAndNotification,
+} from '../../services/prayerNotifications';
 import {
   clearAllPrintedQuranDownloads,
   deleteEditionDownload,
@@ -61,31 +71,41 @@ import type {
   MadhabId,
   ObligatoryPrayerKey,
   QuranLayoutMode,
+  SettingsDeepLinkSection,
 } from '../../types/noor';
+import { resolvePublicAsset } from '../../utils/assetUrl';
+import { navigateToInstallCenter } from '../../utils/installRoute';
 import {
   CALCULATION_METHOD_OPTIONS,
   getAsrMadhabLabel,
   getCalculationMethodLabel,
   resolvePrayerDefaultsForLocation,
 } from '../../utils/prayerMethodResolver';
-import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
-import { ArabicStyleSelector } from './ArabicStyleSelector';
-import { NotificationSettingsSection } from './NotificationSettingsSection';
-import { ThemeSelectorCard } from './ThemeSelectorCard';
+import { SurfaceCard } from '../ui/CommonUI';
 import { WhatsNewCenterSection } from '../updates/WhatsNewCenterSection';
+import { ArabicStyleSelector } from './ArabicStyleSelector';
+import {
+  DetailSubpageHeader,
+  MenuCategoryGroup,
+  MenuListRow,
+} from './MenuListUI';
+import { NotificationSettingsSection } from './NotificationSettingsSection';
+import { QalbInfoSubpage } from './QalbInfoSubpages';
+import { ThemeSelectorCard } from './ThemeSelectorCard';
 
-type SectionKey =
-  | 'all'
-  | 'whats-new'
-  | 'appearance'
-  | 'language'
-  | 'location'
-  | 'quran'
-  | 'audio'
-  | 'notifications'
-  | 'account'
-  | 'storage'
-  | 'about';
+type SettingsScreen = 'index' | SettingsDeepLinkSection;
+
+interface SettingsRowDef {
+  id: SettingsDeepLinkSection;
+  category: 'preferences' | 'prayer' | 'quran' | 'data' | 'about';
+  label: string;
+  subtitle?: string;
+  valueHint?: string;
+  badgeCount?: number;
+  keywords: string;
+  icon: React.ReactNode;
+  testId?: string;
+}
 
 export function SettingsModule() {
   const {
@@ -95,6 +115,8 @@ export function SettingsModule() {
     toggleTheme,
     prayerTimes,
     readingProgress,
+    learningProgress,
+    quizAttempts,
     openSurah,
     openPrintedQuran,
     openTool,
@@ -115,14 +137,15 @@ export function SettingsModule() {
   const lang = preferences.language;
   const adhan = normalizeAdhanSettings(preferences.adhanSettings, preferences.notifications);
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSection, setSelectedSection] = useState<SectionKey>(() =>
-    requestedSettingsSection ?? 'all'
+  const [selectedScreen, setSelectedScreen] = useState<SettingsScreen>(() =>
+    requestedSettingsSection ?? 'index'
   );
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     if (requestedSettingsSection) {
-      setSelectedSection(requestedSettingsSection);
+      setSelectedScreen(requestedSettingsSection);
       clearRequestedSettingsSection();
     }
   }, [requestedSettingsSection, clearRequestedSettingsSection]);
@@ -164,83 +187,6 @@ export function SettingsModule() {
     () => Object.values(pdfRecords).filter((r) => r.status === 'completed' || r.downloadedBytes > 0),
     [pdfRecords]
   );
-
-  const sectionDefs: Array<{
-    id: Exclude<SectionKey, 'all'>;
-    label: string;
-    keywords: string;
-  }> = [
-    {
-      id: 'whats-new',
-      label:
-        lang === 'bn'
-          ? 'নতুন কী এসেছে'
-          : lang === 'ar'
-            ? 'ما الجديد'
-            : "What's New",
-      keywords:
-        'whats new update updates release changelog features announcements version',
-    },
-    {
-      id: 'appearance',
-      label: lang === 'bn' ? 'অ্যাপিয়ারেন্স ও থিম' : lang === 'ar' ? 'المظهر والثيمات' : 'Appearance & Themes',
-      keywords: 'theme themes 3d classic premium noor dark light arabic font style nurani standard typography size layout',
-    },
-    {
-      id: 'language',
-      label: lang === 'bn' ? 'ভাষা ও অঞ্চল' : 'Language & Region',
-      keywords: 'language english bengali bangla arabic rtl ltr region',
-    },
-    {
-      id: 'location',
-      label: lang === 'bn' ? 'অবস্থান ও নামাজ' : 'Location & Prayer',
-      keywords: 'gps location city preset calculation method hanafi shafi madhab hijri adjustment',
-    },
-    {
-      id: 'quran',
-      label: lang === 'bn' ? 'কুরআন ও পাঠ' : 'Quran & Reading',
-      keywords: 'quran arabic bengali english transliteration layers printed pdf mushaf script',
-    },
-    {
-      id: 'audio',
-      label: lang === 'bn' ? 'আযান ও অডিও' : 'Audio',
-      keywords: 'adhan volume mute sound chime silent test recording track',
-    },
-    {
-      id: 'notifications',
-      label: lang === 'bn' ? 'বিজ্ঞপ্তি ও সতর্কতা' : 'Notifications & Alerts',
-      keywords:
-        'notification push browser alert dua morning evening night pre-prayer 5 min fajr dhuhr asr maghrib isha reminder ios android',
-    },
-    {
-      id: 'account',
-      label: lang === 'bn' ? 'অ্যাকাউন্ট ও গোপনীয়তা' : 'Account & Privacy',
-      keywords: 'account sign in google guest sync privacy reset defaults',
-    },
-    {
-      id: 'storage',
-      label: lang === 'bn' ? 'স্টোরেজ ও ডাউনলোড' : 'Storage & Downloads',
-      keywords: 'storage quota offline cache pdf download clear delete surah audio',
-    },
-    {
-      id: 'about',
-      label: lang === 'bn' ? 'তথ্য ও সহায়তা' : 'About & Support',
-      keywords: 'about version verified sources king fahd quran attribution offline support',
-    },
-  ];
-
-  const visibleSections = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return new Set(
-      sectionDefs
-        .filter((s) => {
-          if (selectedSection !== 'all' && s.id !== selectedSection) return false;
-          if (!q) return true;
-          return s.label.toLowerCase().includes(q) || s.keywords.includes(q);
-        })
-        .map((s) => s.id)
-    );
-  }, [searchQuery, selectedSection]);
 
   const handleTestAdhan = () => {
     if (adhan.playbackMode === 'chime') {
@@ -331,613 +277,834 @@ export function SettingsModule() {
     locationStatus === 'detecting' || locationStatus === 'geocoding';
   const locDisplay = formatLocationLabel(preferences.location);
 
-  return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-10">
-      <FeatureHeroBanner
-        accent="sky"
-        arabicTitle="الإِعْدَادَاتُ"
-        title={lang === 'bn' ? 'কেন্দ্রীভূত সেটিংস' : 'Application Settings'}
-        subtitle={
+  const hijriOffsetVal = preferences.hijriAdjustment ?? 0;
+  const hijriLabel =
+    hijriOffsetVal === 0 ? '0 days' : hijriOffsetVal > 0 ? `+${hijriOffsetVal} day` : `${hijriOffsetVal} day`;
+  const languageLabel =
+    lang === 'bn' ? 'বাংলা (LTR)' : lang === 'ar' ? 'العربية (RTL)' : 'English (LTR)';
+  const themeLabel =
+    preferences.appTheme === 'premium-3d' ? 'QALB Premium 3D' : 'Classic QALB';
+  const playbackModeLabel =
+    adhan.playbackMode === 'full_adhan'
+      ? 'Full Adhan'
+      : adhan.playbackMode === 'chime'
+        ? 'Soft Chime'
+        : 'Silent';
+
+  const translationCount = [
+    preferences.quranShowBengali,
+    preferences.quranShowEnglish,
+  ].filter(Boolean).length;
+
+  const pronunciationCount = [
+    preferences.quranShowBengaliTranslit,
+    preferences.quranShowEnglishTranslit,
+  ].filter(Boolean).length;
+
+  const menuRows: SettingsRowDef[] = useMemo(
+    () => [
+      // PREFERENCES
+      {
+        id: 'appearance',
+        category: 'preferences',
+        label: lang === 'bn' ? 'থিম ও অ্যাপের ধরন' : lang === 'ar' ? 'المظهر والثيم' : 'Theme',
+        valueHint: `${themeLabel} · ${preferences.theme === 'dark' ? 'Dark' : 'Light'}`,
+        keywords: 'theme themes appearance classic premium 3d dark light color mode',
+        icon: <Palette className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-appearance',
+      },
+      {
+        id: 'language',
+        category: 'preferences',
+        label: lang === 'bn' ? 'ভাষা ও অঞ্চল' : lang === 'ar' ? 'اللغة' : 'Language',
+        valueHint: languageLabel,
+        keywords: 'language english bengali bangla arabic rtl ltr region',
+        icon: <Globe className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-language',
+      },
+
+      // PRAYER & LOCATION
+      {
+        id: 'location',
+        category: 'prayer',
+        label:
           lang === 'bn'
-            ? 'QALB-এর থিম, আরবি ফন্ট, নামাজের হিসাব, অডিও, অফলাইন স্টোরেজ ও গোপনীয়তা এক জায়গায় নিয়ন্ত্রণ করুন'
-            : 'All visual, Arabic typography, prayer calculation, Quran, audio, notification, and offline storage preferences in one organized place'
-        }
-        icon={<Settings className="h-6 w-6 text-white" />}
-      />
+            ? 'অবস্থান ও হিসাবের পদ্ধতি'
+            : lang === 'ar'
+              ? 'الموقع وطريقة الحساب'
+              : 'Location & Calculation Method',
+        valueHint: `${preferences.location.city} · ${preferences.madhab}`,
+        keywords: 'gps location city preset calculation method hanafi shafi madhab asr',
+        icon: <MapPin className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-location',
+      },
+      {
+        id: 'audio',
+        category: 'prayer',
+        label:
+          lang === 'bn'
+            ? 'নামাজের সময় ও আযান অডিও'
+            : lang === 'ar'
+              ? 'أوقات الصلاة والأذان'
+              : 'Prayer Time Settings',
+        valueHint: playbackModeLabel,
+        keywords: 'prayer time adhan audio volume mute sound chime silent reciter test',
+        icon: <Volume2 className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-audio',
+      },
+      {
+        id: 'notifications',
+        category: 'prayer',
+        label:
+          lang === 'bn'
+            ? 'আযান ও নোটিফিকেশন'
+            : lang === 'ar'
+              ? 'الإشعارات والتنبيهات'
+              : 'Adhan & Notifications',
+        valueHint:
+          preferences.notifications.browserEnabled ? 'Enabled' : 'Open-app Alerts',
+        keywords: 'adhan notification push alert dua morning evening night pre-prayer reminder',
+        icon: <Bell className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-notifications',
+      },
+      {
+        id: 'hijri',
+        category: 'prayer',
+        label:
+          lang === 'bn'
+            ? 'হিজরি তারিখ সমন্বয়'
+            : lang === 'ar'
+              ? 'تعديل التاريخ الهجري'
+              : 'Hijri Adjustment',
+        valueHint: hijriLabel,
+        keywords: 'hijri moon calendar sighting offset adjustment day',
+        icon: <Moon className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-hijri',
+      },
 
-      {/* Search & Category Filter Bar */}
-      <SurfaceCard accent="sky" className="p-4 space-y-3">
-        <div className="relative">
-          <Search className="h-4 w-4 text-[#5C7896] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              lang === 'bn'
-                ? 'সেটিংস খুঁজুন (যেমন: আরবি ফন্ট, GPS, আযান, PDF, থিম)...'
-                : 'Search settings (e.g. Arabic style, GPS, Adhan, PDF, theme, Hijri)...'
-            }
-            aria-label="Search settings"
-            className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] ltr:pl-10 ltr:pr-10 rtl:pr-10 rtl:pl-10 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+      // QURAN & LEARNING
+      {
+        id: 'quran-style',
+        category: 'quran',
+        label:
+          lang === 'bn'
+            ? 'কুরআন ও আরবি ফন্ট পছন্দ'
+            : lang === 'ar'
+              ? 'تفضيلات القرآن والخط'
+              : 'Quran Preferences',
+        valueHint: `${preferences.arabicStyle === 'standard' ? 'Standard' : 'Nurani'} · ${preferences.quranLayout}`,
+        keywords: 'quran arabic style nurani standard typography size layout density mushaf',
+        icon: <BookOpen className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-quran-style',
+      },
+      {
+        id: 'quran-translation',
+        category: 'quran',
+        label:
+          lang === 'bn'
+            ? 'অনুবাদ সেটিংস'
+            : lang === 'ar'
+              ? 'إعدادات الترجمة'
+              : 'Translation Settings',
+        valueHint: `${translationCount} active`,
+        keywords: 'translation bangla bengali english size scale quran layers',
+        icon: <Languages className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-quran-translation',
+      },
+      {
+        id: 'quran-pronunciation',
+        category: 'quran',
+        label:
+          lang === 'bn'
+            ? 'উচ্চারণ ও তাজবিদ নির্দেশিকা'
+            : lang === 'ar'
+              ? 'إعدادات النطق الصوتي'
+              : 'Pronunciation Settings',
+        valueHint: `${pronunciationCount} active`,
+        keywords: 'pronunciation transliteration bangla english size scale',
+        icon: <Type className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-quran-pronunciation',
+      },
+      {
+        id: 'learning',
+        category: 'quran',
+        label:
+          lang === 'bn'
+            ? 'ইসলামিক শিক্ষা ও কুইজ'
+            : lang === 'ar'
+              ? 'تفضيلات التعلم والاختبارات'
+              : 'Learning Preferences',
+        valueHint: `${learningProgress.completedTopicIds.length}/27 · ${quizAttempts.length} quizzes`,
+        keywords: 'learning topics quiz progress education',
+        icon: <Award className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-learning',
+      },
+
+      // APP & DATA
+      {
+        id: 'account',
+        category: 'data',
+        label:
+          lang === 'bn'
+            ? 'ব্যাকআপ ও ক্লাউড সিঙ্ক'
+            : lang === 'ar'
+              ? 'النسخ الاحتياطي والمزامنة'
+              : 'Backup & Restore',
+        valueHint: authUser ? 'Cloud Synced' : 'Local Sanctuary',
+        keywords: 'backup restore cloud sync account guest reset defaults',
+        icon: <Cloud className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-account',
+      },
+      {
+        id: 'storage',
+        category: 'data',
+        label:
+          lang === 'bn'
+            ? 'স্টোরেজ ও অফলাইন ডেটা'
+            : lang === 'ar'
+              ? 'إدارة التخزين والتنزيلات'
+              : 'Data Management & Offline Storage',
+        valueHint: `${offlineSurahCount} Surahs · ${downloadedPdfs.length} PDFs`,
+        keywords: 'storage data export cache clear delete pdf offline download quota',
+        icon: <HardDrive className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-storage',
+      },
+
+      // ABOUT & SUPPORT
+      {
+        id: 'about',
+        category: 'about',
+        label: lang === 'bn' ? 'QALB সম্পর্কে' : lang === 'ar' ? 'عن قلب' : 'About QALB',
+        valueHint: `v${CURRENT_APP_VERSION}`,
+        keywords: 'about qalb version sources attribution',
+        icon: <Info className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-about',
+      },
+      {
+        id: 'whats-new',
+        category: 'about',
+        label: lang === 'bn' ? 'নতুন কী এসেছে' : lang === 'ar' ? 'ما الجديد' : "What's New",
+        badgeCount: unreadAnnouncementsCount,
+        keywords: 'whats new updates changelog releases features announcements',
+        icon: <Sparkles className="h-[18px] w-[18px]" />,
+        testId: 'settings-section-tab-whats-new',
+      },
+      {
+        id: 'help',
+        category: 'about',
+        label: lang === 'bn' ? 'সহায়তা ও গাইড' : lang === 'ar' ? 'المساعدة والدعم' : 'Help & Support',
+        keywords: 'help support guide troubleshoot push notifications pwa offline',
+        icon: <HelpCircle className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-help',
+      },
+      {
+        id: 'privacy',
+        category: 'about',
+        label: lang === 'bn' ? 'গোপনীয়তা নীতি' : lang === 'ar' ? 'سياسة الخصوصية' : 'Privacy Policy',
+        keywords: 'privacy policy local data gps security',
+        icon: <ShieldCheck className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-privacy',
+      },
+      {
+        id: 'terms',
+        category: 'about',
+        label:
+          lang === 'bn'
+            ? 'শর্তাবলী ও উৎস'
+            : lang === 'ar'
+              ? 'الشروط والأحكام'
+              : 'Terms & Conditions',
+        keywords: 'terms conditions licensing sources king fahd quran',
+        icon: <FileText className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-terms',
+      },
+    ],
+    [
+      lang,
+      themeLabel,
+      preferences.theme,
+      languageLabel,
+      preferences.location.city,
+      preferences.madhab,
+      playbackModeLabel,
+      preferences.notifications.browserEnabled,
+      hijriLabel,
+      preferences.arabicStyle,
+      preferences.quranLayout,
+      translationCount,
+      pronunciationCount,
+      learningProgress.completedTopicIds.length,
+      quizAttempts.length,
+      authUser,
+      offlineSurahCount,
+      downloadedPdfs.length,
+      unreadAnnouncementsCount,
+    ]
+  );
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return menuRows;
+    return menuRows.filter(
+      (r) =>
+        r.label.toLowerCase().includes(q) ||
+        r.keywords.includes(q) ||
+        (r.valueHint?.toLowerCase().includes(q) ?? false)
+    );
+  }, [menuRows, searchQuery]);
+
+  const categories: Array<{
+    key: SettingsRowDef['category'];
+    title: string;
+  }> = [
+    {
+      key: 'preferences',
+      title: lang === 'bn' ? 'পছন্দসমূহ' : lang === 'ar' ? 'التفضيلات' : 'Preferences',
+    },
+    {
+      key: 'prayer',
+      title:
+        lang === 'bn'
+          ? 'নামাজ ও অবস্থান'
+          : lang === 'ar'
+            ? 'الصلاة والموقع'
+            : 'Prayer & Location',
+    },
+    {
+      key: 'quran',
+      title:
+        lang === 'bn'
+          ? 'কুরআন ও শিক্ষা'
+          : lang === 'ar'
+            ? 'القرآن والتعلم'
+            : 'Quran & Learning',
+    },
+    {
+      key: 'data',
+      title: lang === 'bn' ? 'অ্যাপ ও ডেটা' : lang === 'ar' ? 'التطبيق والبيانات' : 'App & Data',
+    },
+    {
+      key: 'about',
+      title:
+        lang === 'bn'
+          ? 'তথ্য ও সহায়তা'
+          : lang === 'ar'
+            ? 'حول التطبيق والدعم'
+            : 'About & Support',
+    },
+  ];
+
+  const backLabel =
+    lang === 'bn' ? 'সেটিংস' : lang === 'ar' ? 'الإعدادات' : 'Settings';
+
+  const getDetailTitle = (screen: SettingsDeepLinkSection): { title: string; subtitle: string } => {
+    switch (screen) {
+      case 'appearance':
+        return {
+          title: 'Theme & Appearance',
+          subtitle: 'Choose Classic QALB or QALB Premium 3D, plus Light or Dark mode',
+        };
+      case 'language':
+        return {
+          title: 'Language & Region',
+          subtitle: 'Switch interface language and text direction (LTR / RTL)',
+        };
+      case 'location':
+        return {
+          title: 'Location & Calculation Method',
+          subtitle: 'GPS detection, city presets, calculation authority, and Asr madhab',
+        };
+      case 'hijri':
+        return {
+          title: 'Hijri Adjustment',
+          subtitle: 'Align Hijri calendar dates with local moon sighting (-1 / 0 / +1 day)',
+        };
+      case 'audio':
+        return {
+          title: 'Prayer Time Settings & Audio',
+          subtitle: 'Adhan playback mode, reciter choice, and in-app volume',
+        };
+      case 'notifications':
+        return {
+          title: 'Adhan & Notifications',
+          subtitle: 'Background Web Push, pre-prayer reminders, and Daily Dua alerts',
+        };
+      case 'quran':
+        return {
+          title: 'Quran & Reading Settings',
+          subtitle: 'Arabic typography, translations, pronunciation guides, and layout',
+        };
+      case 'quran-style':
+        return {
+          title: 'Quran Preferences',
+          subtitle: 'Arabic script style, text size, layout density, and reading shortcuts',
+        };
+      case 'quran-translation':
+        return {
+          title: 'Translation Settings',
+          subtitle: 'Show or hide Bengali & English translations and adjust text scale',
+        };
+      case 'quran-pronunciation':
+        return {
+          title: 'Pronunciation Settings',
+          subtitle: 'Show or hide Bengali & English transliteration guides and size',
+        };
+      case 'learning':
+        return {
+          title: 'Learning Preferences',
+          subtitle: 'Islamic Learning & Quiz progress overview and quick resume',
+        };
+      case 'account':
+        return {
+          title: 'Backup & Restore',
+          subtitle: 'Cloud synchronization status, account management, and default restore',
+        };
+      case 'storage':
+        return {
+          title: 'Data Management & Offline Storage',
+          subtitle: 'Manage downloaded Printed Quran PDFs, cached Surahs, and audio',
+        };
+      case 'whats-new':
+        return {
+          title: "What's New in QALB",
+          subtitle: 'Recent feature updates, release notes, and guided walkthroughs',
+        };
+      case 'about':
+        return {
+          title: 'About QALB',
+          subtitle: 'Official brand mission, version info, and verified Islamic engines',
+        };
+      case 'privacy':
+        return {
+          title: 'Privacy Policy',
+          subtitle: 'Local-first IndexedDB protection and transparent permission usage',
+        };
+      case 'terms':
+        return {
+          title: 'Terms & Conditions',
+          subtitle: 'Verified Quran/Hadith attribution, open licensing, and advisories',
+        };
+      case 'help':
+        return {
+          title: 'Help & Support',
+          subtitle: 'Offline PWA usage, push notification setup, and prayer calculation tips',
+        };
+    }
+  };
+
+  if (selectedScreen !== 'index') {
+    const meta = getDetailTitle(selectedScreen);
+    return (
+      <div className="max-w-3xl mx-auto pb-12">
+        <div className="rounded-[28px] bg-[#FDFBF7]/96 dark:bg-[#08152C]/92 border border-[#E5E9F0] dark:border-sky-400/18 p-4 sm:p-6 shadow-[0_14px_38px_-24px_rgba(9,43,103,0.16)] space-y-5">
+          <DetailSubpageHeader
+            title={meta.title}
+            subtitle={meta.subtitle}
+            backLabel={backLabel}
+            onBack={() => setSelectedScreen('index')}
+            testId="settings-back-btn"
           />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear settings search"
-              className="absolute ltr:right-2 rtl:left-2 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#5C7896] cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedSection('all')}
-            className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
-              selectedSection === 'all'
-                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white border-transparent shadow-sm'
-                : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
-            }`}
-          >
-            All Categories
-          </button>
-          {sectionDefs.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              data-testid={`settings-section-tab-${s.id}`}
-              onClick={() => setSelectedSection(s.id)}
-              className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all inline-flex items-center gap-1.5 ${
-                selectedSection === s.id
-                  ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white border-transparent shadow-sm'
-                  : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4] hover:border-sky-400/60'
-              }`}
-            >
-              <span>{s.label}</span>
-              {s.id === 'whats-new' && unreadAnnouncementsCount > 0 && (
-                <span
-                  data-testid="settings-whats-new-badge"
-                  className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
-                    selectedSection === 'whats-new'
-                      ? 'bg-white/25 text-white'
-                      : 'bg-emerald-500 text-white'
-                  }`}
-                >
-                  {unreadAnnouncementsCount}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </SurfaceCard>
-
-      {selectedSection === 'all' && unreadAnnouncementsCount > 0 && (
-        <div className="rounded-2xl border border-emerald-400/35 bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-sky-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Bell className="h-4 w-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
-            <p className="text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
-              {lang === 'bn'
-                ? `${unreadAnnouncementsCount}টি নতুন ফিচার ও আপডেট যুক্ত হয়েছে`
-                : lang === 'ar'
-                  ? `يوجد ${unreadAnnouncementsCount} تحديثات وميزات جديدة بانتظارك`
-                  : `${unreadAnnouncementsCount} new QALB update${unreadAnnouncementsCount === 1 ? '' : 's'} ready to explore`}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSelectedSection('whats-new')}
-            className="min-h-[36px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer shrink-0"
-          >
-            {lang === 'bn' ? 'আপডেট দেখুন' : lang === 'ar' ? 'عرض التحديثات' : "View What's New"}
-          </button>
-        </div>
-      )}
-
-      {statusNote && (
-        <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/12 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
-          <span>{statusNote}</span>
-          <button
-            type="button"
-            onClick={() => setStatusNote(null)}
-            className="underline cursor-pointer shrink-0"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* A. Appearance & Display */}
-      {visibleSections.has('appearance') && (
-        <SurfaceCard accent="violet" className="p-4 sm:p-6 space-y-5">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shadow-violet-500/25 flex items-center justify-center shrink-0">
-              <Palette className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                Appearance &amp; Themes
-              </h3>
-              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                App visual theme, light/dark color mode, Arabic typography, and reading scale
-              </p>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
-            <ThemeSelectorCard />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
-            <div>
-              <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                App Color Theme
-              </p>
-              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                Switch between Midnight Sapphire dark and Sunlit Sky light mode
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="min-h-[42px] px-4 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] inline-flex items-center gap-2 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400/60 cursor-pointer"
-            >
-              {preferences.theme === 'dark' ? (
-                <>
-                  <Sun className="h-4 w-4 text-amber-400" />
-                  <span>{t.profile.lightMode}</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="h-4 w-4 text-indigo-600" />
-                  <span>{t.profile.darkMode}</span>
-                </>
-              )}
-            </button>
-          </div>
-
-          <div className="space-y-2.5 pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
-            <div>
-              <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                Global Arabic Display Style
-              </p>
-              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                Applies across Digital Quran, Duas, Hadiths, Bookmarks, and Arabic cards (never alters Downloaded Printed PDF pages)
-              </p>
-            </div>
-            <ArabicStyleSelector />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
-            <ScaleOptionRow
-              label="Arabic Text Scale"
-              options={['sm', 'md', 'lg', 'xl']}
-              value={preferences.quranArabicSize}
-              onChange={(v) => void updatePreferences({ quranArabicSize: v as FontScale })}
-            />
-            <ScaleOptionRow
-              label="Reading Layout Density"
-              options={['comfortable', 'compact']}
-              value={preferences.quranLayout}
-              onChange={(v) =>
-                void updatePreferences({ quranLayout: v as QuranLayoutMode })
-              }
-            />
-          </div>
-        </SurfaceCard>
-      )}
-
-      {/* B. Language & Region */}
-      {visibleSections.has('language') && (
-        <SurfaceCard accent="turquoise" className="p-4 sm:p-6 space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-cyan-400 to-teal-600 text-white shadow-md shadow-teal-500/25 flex items-center justify-center shrink-0">
-              <Globe className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                Language &amp; Region
-              </h3>
-              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                Changes interface copy and switches document direction (LTR / RTL) cleanly
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/45 dark:border-sky-400/20">
-            {(
-              [
-                { id: 'en', label: 'English (LTR)' },
-                { id: 'bn', label: 'বাংলা (LTR)' },
-                { id: 'ar', label: 'العربية (RTL)' },
-              ] as Array<{ id: AppLanguage; label: string }>
-            ).map((opt) => (
+          {statusNote && (
+            <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/12 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+              <span>{statusNote}</span>
               <button
-                key={opt.id}
                 type="button"
-                onClick={() => void updatePreferences({ language: opt.id })}
-                className={`min-h-[42px] px-1.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-sm font-semibold leading-tight text-center cursor-pointer transition-all ${
-                  preferences.language === opt.id
-                    ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
-                    : 'text-[#496584] dark:text-[#98B4D4]'
-                }`}
+                onClick={() => setStatusNote(null)}
+                className="underline cursor-pointer shrink-0"
               >
-                {opt.label}
+                Dismiss
               </button>
-            ))}
-          </div>
-        </SurfaceCard>
-      )}
-
-      {/* C. Location & Prayer */}
-      {visibleSections.has('location') && (
-        <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-5">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
-                <MapPin className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                  Location &amp; Prayer Calculation
-                </h3>
-                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                  Automatic GPS detection, calculation convention, Asr madhab &amp; Hijri offset
-                </p>
-              </div>
             </div>
+          )}
 
-            <button
-              type="button"
-              onClick={() => void refreshAutoLocation({ userInitiated: true })}
-              disabled={isDetectingLocation}
-              className="noor-btn-3d min-h-[40px] px-3.5 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
-            >
-              <Navigation
-                className={`h-3.5 w-3.5 ${isDetectingLocation ? 'animate-pulse' : ''}`}
-              />
-              <span>{isDetectingLocation ? 'Detecting GPS...' : 'Detect GPS Location'}</span>
-            </button>
-          </div>
+          {/* THEME & APPEARANCE */}
+          {selectedScreen === 'appearance' && (
+            <div className="space-y-5">
+              <ThemeSelectorCard />
 
-          <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div>
-              <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                Active: {locDisplay.displayFull}
-              </p>
-              <p className="text-[#496584] dark:text-[#98B4D4] font-mono-num">
-                {preferences.location.latitude.toFixed(4)}°,{' '}
-                {preferences.location.longitude.toFixed(4)}° ·{' '}
-                {preferences.location.timezone ?? 'Local'} ({preferences.location.source ?? 'preset'})
-              </p>
-            </div>
-            <label className="inline-flex items-center gap-2 font-semibold text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={preferences.locationAutoMode !== false}
-                onChange={(e) =>
-                  void updatePreferences({ locationAutoMode: e.target.checked })
-                }
-                className="h-4 w-4 accent-sky-600"
-              />
-              <span>Auto GPS Detection</span>
-            </label>
-          </div>
-
-          {(() => {
-            const locationRecommendation = resolvePrayerDefaultsForLocation(preferences.location);
-            const calcAuto = preferences.calculationMethodAutoMode !== false;
-            const madhabAuto = preferences.madhabAutoMode !== false;
-
-            return (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="settings-city-select"
-                    className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5"
+              <SurfaceCard accent="sky" className="p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+                      Color Mode (Light / Dark)
+                    </p>
+                    <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                      Switch independently between Midnight Sapphire Dark and Warm Milky Light
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="settings-toggle-light-dark-btn"
+                    onClick={toggleTheme}
+                    className="min-h-[42px] px-4 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] inline-flex items-center gap-2 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400/60 cursor-pointer"
                   >
-                    Manual City Preset
-                  </label>
-                  <select
-                    id="settings-city-select"
-                    value={
-                      preferences.location.source === 'preset' &&
-                      PRESET_LOCATIONS.some((l) => l.city === preferences.location.city)
-                        ? preferences.location.city
-                        : 'custom'
-                    }
-                    onChange={(e) => {
-                      const chosen = PRESET_LOCATIONS.find((l) => l.city === e.target.value);
-                      if (chosen) {
-                        void updatePreferences({ location: chosen, locationAutoMode: false });
-                      }
-                    }}
-                    className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
-                  >
-                    {preferences.location.source !== 'preset' && (
-                      <option value="custom">{locDisplay.displayFull}</option>
+                    {preferences.theme === 'dark' ? (
+                      <>
+                        <Sun className="h-4 w-4 text-amber-400" />
+                        <span>{t.profile.lightMode}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Moon className="h-4 w-4 text-indigo-600" />
+                        <span>{t.profile.darkMode}</span>
+                      </>
                     )}
-                    {PRESET_LOCATIONS.map((loc) => (
-                      <option key={loc.city} value={loc.city}>
-                        {loc.city}, {loc.country}
-                      </option>
-                    ))}
-                  </select>
+                  </button>
                 </div>
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="settings-method-select"
-                      className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]"
-                    >
-                      Prayer Calculation Method
-                    </label>
-                    <div className="inline-flex rounded-lg bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20 p-0.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void updatePreferences({ calculationMethodAutoMode: true })
-                        }
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-all ${
-                          calcAuto
-                            ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
-                            : 'text-[#496584] dark:text-[#98B4D4]'
-                        }`}
-                      >
-                        Auto
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void updatePreferences({ calculationMethodAutoMode: false })
-                        }
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-all ${
-                          !calcAuto
-                            ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
-                            : 'text-[#496584] dark:text-[#98B4D4]'
-                        }`}
-                      >
-                        Manual
-                      </button>
-                    </div>
-                  </div>
-                  <select
-                    id="settings-method-select"
-                    value={preferences.calculationMethod}
-                    onChange={(e) =>
-                      void updatePreferences({
-                        calculationMethod: e.target.value as CalculationMethodId,
-                        calculationMethodAutoMode: false,
-                      })
-                    }
-                    className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
+                  <p className="text-xs text-[#5C7896] dark:text-[#8FB0D4]">
+                    Restore default typography and display settings without affecting bookmarks or prayer logs.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleResetDisplayDefaults()}
+                    className="min-h-[38px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/25 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 hover:border-sky-400 cursor-pointer"
                   >
-                    {CALCULATION_METHOD_OPTIONS.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-                    {calcAuto
-                      ? `Auto for ${locationRecommendation.regionLabel} · ${getCalculationMethodLabel(
-                          preferences.calculationMethod
-                        )}`
-                      : `Manual · Recommended for ${locationRecommendation.regionLabel}: ${getCalculationMethodLabel(
-                          locationRecommendation.method
-                        )}`}
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Reset Display Defaults</span>
+                  </button>
+                </div>
+              </SurfaceCard>
+            </div>
+          )}
+
+          {/* LANGUAGE */}
+          {selectedScreen === 'language' && (
+            <SurfaceCard accent="turquoise" className="p-4 sm:p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-cyan-400 to-teal-600 text-white flex items-center justify-center shrink-0">
+                  <Globe className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                    App Language &amp; Document Direction
+                  </h3>
+                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                    Updates interface navigation, headings, and LTR / RTL layout direction immediately
                   </p>
                 </div>
+              </div>
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
-                      Asr Shadow Convention (Asr only)
-                    </span>
-                    <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
-                      {madhabAuto ? 'Auto' : 'Manual'}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
+              <div className="space-y-2">
+                {(
+                  [
+                    {
+                      id: 'en',
+                      label: 'English (LTR)',
+                      desc: 'Left-to-right English interface with verified translations',
+                    },
+                    {
+                      id: 'bn',
+                      label: 'বাংলা (LTR)',
+                      desc: 'বাংলা ইন্টারফেস ও সহজপাঠ্য কুরআন-হাদিস নির্দেশিকা',
+                    },
+                    {
+                      id: 'ar',
+                      label: 'العربية (RTL)',
+                      desc: 'واجهة عربية كاملة باتجاه من اليمين إلى اليسار',
+                    },
+                  ] as Array<{ id: AppLanguage; label: string; desc: string }>
+                ).map((opt) => {
+                  const selected = preferences.language === opt.id;
+                  return (
                     <button
+                      key={opt.id}
                       type="button"
-                      onClick={() => void updatePreferences({ madhabAutoMode: true })}
-                      className={`min-h-[38px] px-1 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs font-semibold leading-tight text-center cursor-pointer transition-all ${
-                        madhabAuto
-                          ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
-                          : 'text-[#496584] dark:text-[#98B4D4]'
+                      data-testid={`settings-lang-${opt.id}`}
+                      onClick={() => void updatePreferences({ language: opt.id })}
+                      className={`w-full min-h-[56px] rounded-2xl border px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer transition-all ${
+                        selected
+                          ? 'border-[#0D9488] bg-teal-500/10 dark:border-cyan-400 dark:bg-cyan-500/12'
+                          : 'border-[#E5E9F0] dark:border-sky-400/20 bg-[#F1F3F6] dark:bg-[#0D1E3A]'
                       }`}
                     >
-                      Auto
+                      <div>
+                        <p className="text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                          {opt.label}
+                        </p>
+                        <p className="text-xs text-[#5C7896] dark:text-[#8FB0D4]">{opt.desc}</p>
+                      </div>
+                      {selected && <Check className="h-5 w-5 text-[#0D9488] dark:text-cyan-300 shrink-0" />}
                     </button>
-                    {(['Shafi', 'Hanafi'] as MadhabId[]).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() =>
-                          void updatePreferences({ madhab: m, madhabAutoMode: false })
-                        }
-                        className={`min-h-[38px] px-1 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs font-semibold leading-tight text-center cursor-pointer transition-all ${
-                          !madhabAuto && preferences.madhab === m
-                            ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
-                            : 'text-[#496584] dark:text-[#98B4D4]'
-                        }`}
-                      >
-                        {m === 'Shafi' ? 'Standard (1×)' : 'Hanafi (2×)'}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-                    Active: {getAsrMadhabLabel(preferences.madhab)} ·{' '}
-                    {madhabAuto
-                      ? `Auto for ${locationRecommendation.regionLabel}`
-                      : `Manual override (Recommended: ${getAsrMadhabLabel(
-                          locationRecommendation.madhab
-                        )})`}
+                  );
+                })}
+              </div>
+            </SurfaceCard>
+          )}
+
+          {/* LOCATION & CALCULATION METHOD */}
+          {selectedScreen === 'location' && (
+            <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                    Active: {locDisplay.displayFull}
+                  </p>
+                  <p className="text-xs text-[#496584] dark:text-[#98B4D4] font-mono-num">
+                    {preferences.location.latitude.toFixed(4)}°,{' '}
+                    {preferences.location.longitude.toFixed(4)}° ·{' '}
+                    {preferences.location.timezone ?? 'Local'} ({preferences.location.source ?? 'preset'})
                   </p>
                 </div>
 
-                <div>
-                  <span className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5">
-                    Hijri Calendar Sighting Offset
-                  </span>
-                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
-                    {([-1, 0, 1] as const).map((offset) => (
-                      <button
-                        key={offset}
-                        type="button"
-                        onClick={() => void updatePreferences({ hijriAdjustment: offset })}
-                        className={`min-h-[38px] px-1 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs font-mono-num font-semibold leading-tight text-center cursor-pointer transition-all ${
-                          (preferences.hijriAdjustment ?? 0) === offset
-                            ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
-                            : 'text-[#496584] dark:text-[#98B4D4]'
-                        }`}
+                <button
+                  type="button"
+                  onClick={() => void refreshAutoLocation({ userInitiated: true })}
+                  disabled={isDetectingLocation}
+                  className="noor-btn-3d min-h-[40px] px-3.5 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  <Navigation className={`h-3.5 w-3.5 ${isDetectingLocation ? 'animate-pulse' : ''}`} />
+                  <span>{isDetectingLocation ? 'Detecting GPS...' : 'Detect GPS Location'}</span>
+                </button>
+              </div>
+
+              <label className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-4 py-3 flex items-center justify-between gap-3 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer">
+                <span>Automatic GPS Location Detection</span>
+                <input
+                  type="checkbox"
+                  checked={preferences.locationAutoMode !== false}
+                  onChange={(e) =>
+                    void updatePreferences({ locationAutoMode: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-sky-600"
+                />
+              </label>
+
+              {(() => {
+                const locationRecommendation = resolvePrayerDefaultsForLocation(
+                  preferences.location
+                );
+                const calcAuto = preferences.calculationMethodAutoMode !== false;
+                const madhabAuto = preferences.madhabAutoMode !== false;
+
+                return (
+                  <div className="grid grid-cols-1 gap-4">
+                    <div>
+                      <label
+                        htmlFor="settings-city-select"
+                        className="block text-xs font-semibold text-[#496584] dark:text-[#98B4D4] mb-1.5"
                       >
-                        {offset === 0 ? '0 days' : offset > 0 ? `+${offset} day` : `${offset} day`}
-                      </button>
-                    ))}
+                        Manual City Preset
+                      </label>
+                      <select
+                        id="settings-city-select"
+                        value={
+                          preferences.location.source === 'preset' &&
+                          PRESET_LOCATIONS.some((l) => l.city === preferences.location.city)
+                            ? preferences.location.city
+                            : 'custom'
+                        }
+                        onChange={(e) => {
+                          const chosen = PRESET_LOCATIONS.find(
+                            (l) => l.city === e.target.value
+                          );
+                          if (chosen) {
+                            void updatePreferences({
+                              location: chosen,
+                              locationAutoMode: false,
+                            });
+                          }
+                        }}
+                        className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+                      >
+                        {preferences.location.source !== 'preset' && (
+                          <option value="custom">{locDisplay.displayFull}</option>
+                        )}
+                        {PRESET_LOCATIONS.map((loc) => (
+                          <option key={loc.city} value={loc.city}>
+                            {loc.city}, {loc.country}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="settings-method-select"
+                          className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]"
+                        >
+                          Prayer Calculation Method
+                        </label>
+                        <div className="inline-flex rounded-lg bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20 p-0.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void updatePreferences({ calculationMethodAutoMode: true })
+                            }
+                            className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-all ${
+                              calcAuto
+                                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                                : 'text-[#496584] dark:text-[#98B4D4]'
+                            }`}
+                          >
+                            Auto
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void updatePreferences({ calculationMethodAutoMode: false })
+                            }
+                            className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-all ${
+                              !calcAuto
+                                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                                : 'text-[#496584] dark:text-[#98B4D4]'
+                            }`}
+                          >
+                            Manual
+                          </button>
+                        </div>
+                      </div>
+                      <select
+                        id="settings-method-select"
+                        value={preferences.calculationMethod}
+                        onChange={(e) =>
+                          void updatePreferences({
+                            calculationMethod: e.target.value as CalculationMethodId,
+                            calculationMethodAutoMode: false,
+                          })
+                        }
+                        className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+                      >
+                        {CALCULATION_METHOD_OPTIONS.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
+                        {calcAuto
+                          ? `Auto for ${locationRecommendation.regionLabel} · ${getCalculationMethodLabel(
+                              preferences.calculationMethod
+                            )}`
+                          : `Manual · Recommended: ${getCalculationMethodLabel(
+                              locationRecommendation.method
+                            )}`}
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
+                          Asr Shadow Convention (Asr only)
+                        </span>
+                        <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                          {madhabAuto ? 'Auto' : 'Manual'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
+                        <button
+                          type="button"
+                          onClick={() => void updatePreferences({ madhabAutoMode: true })}
+                          className={`min-h-[40px] px-2 py-1 rounded-lg text-xs font-semibold text-center cursor-pointer transition-all ${
+                            madhabAuto
+                              ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                              : 'text-[#496584] dark:text-[#98B4D4]'
+                          }`}
+                        >
+                          Auto
+                        </button>
+                        {(['Shafi', 'Hanafi'] as MadhabId[]).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() =>
+                              void updatePreferences({ madhab: m, madhabAutoMode: false })
+                            }
+                            className={`min-h-[40px] px-2 py-1 rounded-lg text-xs font-semibold text-center cursor-pointer transition-all ${
+                              !madhabAuto && preferences.madhab === m
+                                ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                                : 'text-[#496584] dark:text-[#98B4D4]'
+                            }`}
+                          >
+                            {m === 'Shafi' ? 'Standard (1×)' : 'Hanafi (2×)'}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
+                        Active: {getAsrMadhabLabel(preferences.madhab)}
+                      </p>
+                    </div>
                   </div>
+                );
+              })()}
+            </SurfaceCard>
+          )}
+
+          {/* HIJRI ADJUSTMENT */}
+          {selectedScreen === 'hijri' && (
+            <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-5">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-[#092B67] to-[#0D9488] text-white flex items-center justify-center shrink-0">
+                  <Moon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                    Hijri Calendar Sighting Offset
+                  </h3>
+                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                    Adjust Hijri dates across Home and Islamic Calendar to match your local crescent announcement
+                  </p>
                 </div>
               </div>
-            );
-          })()}
-        </SurfaceCard>
-      )}
 
-      {/* D. Quran & Reading */}
-      {visibleSections.has('quran') && (
-        <SurfaceCard accent="emerald" className="p-4 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-500/25 flex items-center justify-center shrink-0">
-                <BookOpen className="h-5 w-5" />
+              <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
+                {([-1, 0, 1] as const).map((offset) => (
+                  <button
+                    key={offset}
+                    type="button"
+                    data-testid={`settings-hijri-${offset}`}
+                    onClick={() => void updatePreferences({ hijriAdjustment: offset })}
+                    className={`min-h-[44px] px-2 py-1 rounded-lg text-xs sm:text-sm font-mono-num font-semibold text-center cursor-pointer transition-all ${
+                      hijriOffsetVal === offset
+                        ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
+                        : 'text-[#496584] dark:text-[#98B4D4]'
+                    }`}
+                  >
+                    {offset === 0 ? '0 days' : offset > 0 ? `+${offset} day` : `${offset} day`}
+                  </button>
+                ))}
               </div>
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                  Quran &amp; Reading
-                </h3>
-                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                  Independent verse layers, text scales, and Printed Quran Library access
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
+                <p className="text-xs text-[#5C7896] dark:text-[#8FB0D4]">
+                  Current adjustment: <strong>{hijriLabel}</strong>
                 </p>
+                <button
+                  type="button"
+                  onClick={() => openTool('calendar')}
+                  className="min-h-[40px] px-4 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer"
+                >
+                  Open Hijri &amp; Moon Calendar
+                </button>
               </div>
-            </div>
+            </SurfaceCard>
+          )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openSurah(readingProgress.surahNumber)}
-                className="min-h-[38px] px-3.5 rounded-xl border border-emerald-400/40 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 cursor-pointer"
-              >
-                Resume {readingProgress.surahNameEnglish}
-              </button>
-              <button
-                type="button"
-                onClick={openPrintedQuran}
-                className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-semibold shadow-sm cursor-pointer"
-              >
-                Open Printed Quran PDFs
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {(
-              [
-                { key: 'quranShowArabic', label: 'Arabic Text', val: preferences.quranShowArabic },
-                { key: 'quranShowBengali', label: 'বাংলা অনুবাদ', val: preferences.quranShowBengali },
-                { key: 'quranShowEnglish', label: 'English Translation', val: preferences.quranShowEnglish },
-                {
-                  key: 'quranShowBengaliTranslit',
-                  label: 'বাংলা উচ্চারণ',
-                  val: preferences.quranShowBengaliTranslit,
-                },
-                {
-                  key: 'quranShowEnglishTranslit',
-                  label: 'English Transliteration',
-                  val: preferences.quranShowEnglishTranslit,
-                },
-              ] as const
-            ).map((layer) => (
-              <button
-                key={layer.key}
-                type="button"
-                aria-pressed={layer.val}
-                onClick={() => void updatePreferences({ [layer.key]: !layer.val })}
-                className={`min-h-[44px] px-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold cursor-pointer transition-all ${
-                  layer.val
-                    ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
-                    : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
-                }`}
-              >
-                <span>{layer.label}</span>
-                {layer.val && <Check className="h-4 w-4 text-emerald-500" />}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-            <ScaleOptionRow
-              label="বাংলা অনুবাদ Size"
-              options={['sm', 'md', 'lg']}
-              value={preferences.quranBengaliSize}
-              onChange={(v) =>
-                void updatePreferences({ quranBengaliSize: v as 'sm' | 'md' | 'lg' })
-              }
-            />
-            <ScaleOptionRow
-              label="English Size"
-              options={['sm', 'md', 'lg']}
-              value={preferences.quranEnglishSize}
-              onChange={(v) =>
-                void updatePreferences({ quranEnglishSize: v as 'sm' | 'md' | 'lg' })
-              }
-            />
-            <ScaleOptionRow
-              label="Pronunciation Size"
-              options={['sm', 'md', 'lg']}
-              value={preferences.quranTranslitSize}
-              onChange={(v) =>
-                void updatePreferences({ quranTranslitSize: v as 'sm' | 'md' | 'lg' })
-              }
-            />
-          </div>
-        </SurfaceCard>
-      )}
-
-      {/* E. Audio (Adhan) */}
-      {visibleSections.has('audio') && (
-        <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0">
-                <Volume2 className="h-5 w-5" />
+          {/* AUDIO / PRAYER TIME SETTINGS */}
+          {selectedScreen === 'audio' && (
+            <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-base font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                    Adhan &amp; Prayer Time Audio
+                  </h3>
+                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                    Global Adhan playback mode, default reciter, and in-app volume
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openTool('prayer-times')}
+                  className="min-h-[38px] px-3.5 rounded-xl border border-indigo-400/35 bg-indigo-500/10 text-xs font-semibold text-indigo-700 dark:text-sky-300 cursor-pointer"
+                >
+                  Per-Prayer Adhan Matrix
+                </button>
               </div>
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                  Adhan &amp; Audio
-                </h3>
-                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                  Prayer time audio mode, recording choice, and in-app playback volume
-                </p>
-              </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => openTool('prayer-times')}
-              className="min-h-[38px] px-3.5 rounded-xl border border-indigo-400/35 bg-indigo-500/10 text-xs font-semibold text-indigo-700 dark:text-sky-300 cursor-pointer"
-            >
-              Per-Prayer Adhan Matrix
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-300/45 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] px-4 py-3">
                 <span className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
                   Play Adhan at Prayer Time
                 </span>
@@ -974,7 +1141,7 @@ export function SettingsModule() {
                       key={m.id}
                       type="button"
                       onClick={() => void updateAdhanSettings({ playbackMode: m.id })}
-                      className={`min-h-[36px] px-1 sm:px-2 py-1 rounded-lg text-[11px] sm:text-xs font-semibold leading-tight text-center cursor-pointer transition-all ${
+                      className={`min-h-[38px] px-2 py-1 rounded-lg text-xs font-semibold text-center cursor-pointer transition-all ${
                         adhan.playbackMode === m.id
                           ? 'bg-gradient-to-r from-sky-500 to-teal-500 text-white shadow-sm'
                           : 'text-[#496584] dark:text-[#98B4D4]'
@@ -985,9 +1152,7 @@ export function SettingsModule() {
                   ))}
                 </div>
               </div>
-            </div>
 
-            <div className="space-y-3">
               <div>
                 <label
                   htmlFor="settings-adhan-track"
@@ -1001,7 +1166,7 @@ export function SettingsModule() {
                   onChange={(e) =>
                     void updateAdhanSettings({ defaultTrackId: e.target.value })
                   }
-                  className="w-full min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                  className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs sm:text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
                 >
                   {ADHAN_TRACKS.map((track) => (
                     <option key={track.id} value={track.id}>
@@ -1011,12 +1176,12 @@ export function SettingsModule() {
                 </select>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => void updateAdhanSettings({ muted: !adhan.muted })}
                   aria-label={adhan.muted ? 'Unmute Adhan' : 'Mute Adhan'}
-                  className="min-h-[38px] min-w-[38px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] flex items-center justify-center cursor-pointer shrink-0"
+                  className="min-h-[40px] min-w-[40px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] flex items-center justify-center cursor-pointer shrink-0"
                 >
                   {adhan.muted ? (
                     <VolumeX className="h-4 w-4 text-rose-500" />
@@ -1033,7 +1198,7 @@ export function SettingsModule() {
                     void updateAdhanSettings({ volume: Number(e.target.value) })
                   }
                   aria-label="In-app Adhan volume"
-                  className="flex-1 min-w-[110px] accent-sky-600"
+                  className="flex-1 min-w-[120px] accent-sky-600"
                 />
                 <span className="w-10 text-right font-mono-num text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] shrink-0">
                   {adhan.volume}%
@@ -1043,7 +1208,7 @@ export function SettingsModule() {
                   <button
                     type="button"
                     onClick={() => adhanPlayer.stop()}
-                    className="min-h-[38px] px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    className="min-h-[40px] px-3.5 rounded-xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <Square className="h-3 w-3" />
                     <span>Stop</span>
@@ -1052,244 +1217,601 @@ export function SettingsModule() {
                   <button
                     type="button"
                     onClick={handleTestAdhan}
-                    className="min-h-[38px] px-3.5 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-800 dark:text-sky-200 cursor-pointer shrink-0"
+                    className="min-h-[40px] px-4 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-800 dark:text-sky-200 cursor-pointer shrink-0"
                   >
-                    Test
+                    Test Adhan
                   </button>
                 )}
               </div>
-            </div>
-          </div>
-        </SurfaceCard>
-      )}
+            </SurfaceCard>
+          )}
 
-      {/* F. Notifications & Alerts */}
-      {visibleSections.has('notifications') && <NotificationSettingsSection />}
+          {/* NOTIFICATIONS */}
+          {selectedScreen === 'notifications' && <NotificationSettingsSection />}
 
-      {/* G. Account & Privacy */}
-      {visibleSections.has('account') && (
-        <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                Account &amp; Privacy
-              </h3>
-              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                Sync status, account access, and local-first privacy guarantees
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-0.5 text-xs">
-              <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                {authUser ? `${authUser.name} (${authUser.email})` : 'Local Guest Mode Active'}
-              </p>
-              <p className="text-[#496584] dark:text-[#98B4D4]">
-                {authUser
-                  ? `Cloud sync status: ${syncStatus}${lastSyncedAt ? ` · Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}` : ''}`
-                  : 'Bookmarks, prayer logs, and settings stay stored locally in IndexedDB on this device.'}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {authUser && isOnline && (
-                <button
-                  type="button"
-                  onClick={() => void syncNow()}
-                  className="min-h-[38px] px-3 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-700 dark:text-sky-200 inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Sync Now</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setActiveTab('profile')}
-                className="noor-btn-3d min-h-[38px] px-3.5 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <User className="h-3.5 w-3.5" />
-                <span>Manage Account in Profile</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
-            <p className="text-xs text-[#496584] dark:text-[#98B4D4] max-w-xl">
-              Your GPS location coordinates and prayer calculations run locally in your browser without ads or analytics trackers. Resetting display defaults never deletes your bookmarks, prayer logs, or offline PDFs.
-            </p>
-            <button
-              type="button"
-              onClick={() => void handleResetDisplayDefaults()}
-              className="min-h-[40px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/25 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 hover:border-sky-400/60 cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Display Defaults</span>
-            </button>
-          </div>
-        </SurfaceCard>
-      )}
-
-      {/* H. Storage & Downloads */}
-      {visibleSections.has('storage') && (
-        <SurfaceCard accent="emerald" className="p-4 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-600 text-white shadow-md shadow-emerald-500/25 flex items-center justify-center shrink-0">
-                <Database className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                  Storage &amp; Offline Downloads
-                </h3>
-                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                  Manage Printed Quran PDFs, cached Surahs, Ayah audio, and browser storage quota
-                </p>
-              </div>
-            </div>
-
-            {storageEst.supported && storageEst.quotaBytes > 0 && (
-              <span className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs font-mono-num text-sky-800 dark:text-sky-200">
-                Used: {formatBytes(storageEst.usedBytes)} / {formatBytes(storageEst.quotaBytes)}
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 text-center">
-            <div className="rounded-xl border border-emerald-400/20 p-2 sm:p-3 bg-emerald-50/50 dark:bg-[#09182D]">
-              <p className="font-mono-num text-lg sm:text-xl font-bold text-emerald-700 dark:text-emerald-300">
-                {downloadedPdfs.length}
-              </p>
-              <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">Printed PDFs</p>
-            </div>
-            <div className="rounded-xl border border-sky-400/20 p-2 sm:p-3 bg-sky-50/50 dark:bg-[#09182D]">
-              <p className="font-mono-num text-lg sm:text-xl font-bold text-sky-700 dark:text-sky-300">
-                {offlineSurahCount}
-              </p>
-              <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">Cached Surahs</p>
-            </div>
-            <div className="rounded-xl border border-indigo-400/20 p-2 sm:p-3 bg-indigo-50/50 dark:bg-[#09182D]">
-              <p className="font-mono-num text-lg sm:text-xl font-bold text-indigo-700 dark:text-indigo-300">
-                {audioSurahCount} · {cachedAdhanCount}
-              </p>
-              <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
-                Audio · Adhans
-              </p>
-            </div>
-          </div>
-
-          {downloadedPdfs.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
-                Saved Printed Quran Editions on Device
-              </p>
-              <div className="divide-y divide-sky-200/60 dark:divide-sky-400/15 rounded-xl border border-sky-300/45 dark:border-sky-400/20 overflow-hidden">
-                {downloadedPdfs.map((rec) => {
-                  const ed = getPrintedQuranEditionById(rec.editionId);
-                  return (
-                    <div
-                      key={rec.editionId}
-                      className="px-4 py-3 flex items-center justify-between gap-3 text-xs bg-white/60 dark:bg-[#09152B]"
+          {/* QURAN STYLE / PREFERENCES (and combined legacy 'quran' deep link) */}
+          {(selectedScreen === 'quran-style' || selectedScreen === 'quran') && (
+            <div className="space-y-4">
+              <SurfaceCard accent="emerald" className="p-4 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                      Arabic Display Script &amp; Layout
+                    </h3>
+                    <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                      Applies across Digital Quran, Duas, Hadiths, and Bookmarks
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openSurah(readingProgress.surahNumber)}
+                      className="min-h-[38px] px-3.5 rounded-xl border border-emerald-400/40 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 cursor-pointer"
                     >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
-                          {ed ? ed.titleEnglish : rec.editionId}
-                        </p>
-                        <p className="text-[11px] text-[#496584] dark:text-[#98B4D4] font-mono-num">
-                          {formatBytes(rec.downloadedBytes)} · {rec.status}
-                          {rec.lastPage > 1 ? ` · Page ${rec.lastPage}` : ''}
-                        </p>
-                      </div>
+                      Resume {readingProgress.surahNameEnglish}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openPrintedQuran}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-semibold shadow-sm cursor-pointer"
+                    >
+                      Printed Quran PDFs
+                    </button>
+                  </div>
+                </div>
+
+                <ArabicStyleSelector />
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
+                  <ScaleOptionRow
+                    label="Arabic Text Scale"
+                    options={['sm', 'md', 'lg', 'xl']}
+                    value={preferences.quranArabicSize}
+                    onChange={(v) =>
+                      void updatePreferences({ quranArabicSize: v as FontScale })
+                    }
+                  />
+                  <ScaleOptionRow
+                    label="Reading Layout Density"
+                    options={['comfortable', 'compact']}
+                    value={preferences.quranLayout}
+                    onChange={(v) =>
+                      void updatePreferences({ quranLayout: v as QuranLayoutMode })
+                    }
+                  />
+                </div>
+              </SurfaceCard>
+
+              {selectedScreen === 'quran' && (
+                <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-4">
+                  <h3 className="font-display text-base font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                    Translation &amp; Pronunciation Layers
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {(
+                      [
+                        { key: 'quranShowArabic', label: 'Arabic Text', val: preferences.quranShowArabic },
+                        { key: 'quranShowBengali', label: 'বাংলা অনুবাদ', val: preferences.quranShowBengali },
+                        { key: 'quranShowEnglish', label: 'English Translation', val: preferences.quranShowEnglish },
+                        {
+                          key: 'quranShowBengaliTranslit',
+                          label: 'বাংলা উচ্চারণ',
+                          val: preferences.quranShowBengaliTranslit,
+                        },
+                        {
+                          key: 'quranShowEnglishTranslit',
+                          label: 'English Transliteration',
+                          val: preferences.quranShowEnglishTranslit,
+                        },
+                      ] as const
+                    ).map((layer) => (
                       <button
+                        key={layer.key}
                         type="button"
-                        onClick={() => void deleteEditionDownload(rec.editionId)}
-                        aria-label={`Remove ${ed?.titleEnglish ?? rec.editionId}`}
-                        className="min-h-[36px] px-2.5 rounded-lg border border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-300 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        aria-pressed={layer.val}
+                        onClick={() => void updatePreferences({ [layer.key]: !layer.val })}
+                        className={`min-h-[44px] px-3.5 rounded-xl border flex items-center justify-between text-xs font-semibold cursor-pointer transition-all ${
+                          layer.val
+                            ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                            : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
+                        }`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>Delete</span>
+                        <span>{layer.label}</span>
+                        {layer.val && <Check className="h-4 w-4 text-emerald-500" />}
                       </button>
-                    </div>
-                  );
-                })}
-              </div>
+                    ))}
+                  </div>
+                </SurfaceCard>
+              )}
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
-            <button
-              type="button"
-              onClick={openPrintedQuran}
-              className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <HardDrive className="h-3.5 w-3.5" />
-              <span>Manage in Printed Quran Library</span>
-            </button>
+          {/* TRANSLATION SETTINGS */}
+          {selectedScreen === 'quran-translation' && (
+            <SurfaceCard accent="emerald" className="p-4 sm:p-6 space-y-4">
+              <div className="space-y-2.5">
+                {(
+                  [
+                    { key: 'quranShowArabic', label: 'Show Arabic Ayah Text', val: preferences.quranShowArabic },
+                    { key: 'quranShowBengali', label: 'Show বাংলা অনুবাদ (Muhiuddin Khan)', val: preferences.quranShowBengali },
+                    { key: 'quranShowEnglish', label: 'Show English Translation (Saheeh International)', val: preferences.quranShowEnglish },
+                  ] as const
+                ).map((layer) => (
+                  <button
+                    key={layer.key}
+                    type="button"
+                    aria-pressed={layer.val}
+                    onClick={() => void updatePreferences({ [layer.key]: !layer.val })}
+                    className={`w-full min-h-[48px] px-4 rounded-xl border flex items-center justify-between text-xs sm:text-sm font-semibold cursor-pointer transition-all ${
+                      layer.val
+                        ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                        : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
+                    }`}
+                  >
+                    <span>{layer.label}</span>
+                    {layer.val && <Check className="h-4 w-4 text-emerald-500" />}
+                  </button>
+                ))}
+              </div>
 
-            <button
-              type="button"
-              disabled={clearingKey !== null}
-              onClick={() => void handleClearQuranCache()}
-              className="min-h-[40px] px-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs font-semibold text-amber-800 dark:text-amber-200 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear Cached Surahs &amp; Ayah Audio</span>
-            </button>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
+                <ScaleOptionRow
+                  label="বাংলা অনুবাদ Size"
+                  options={['sm', 'md', 'lg']}
+                  value={preferences.quranBengaliSize}
+                  onChange={(v) =>
+                    void updatePreferences({ quranBengaliSize: v as 'sm' | 'md' | 'lg' })
+                  }
+                />
+                <ScaleOptionRow
+                  label="English Size"
+                  options={['sm', 'md', 'lg']}
+                  value={preferences.quranEnglishSize}
+                  onChange={(v) =>
+                    void updatePreferences({ quranEnglishSize: v as 'sm' | 'md' | 'lg' })
+                  }
+                />
+              </div>
+            </SurfaceCard>
+          )}
 
-            {downloadedPdfs.length > 0 && (
+          {/* PRONUNCIATION SETTINGS */}
+          {selectedScreen === 'quran-pronunciation' && (
+            <SurfaceCard accent="emerald" className="p-4 sm:p-6 space-y-4">
+              <div className="space-y-2.5">
+                {(
+                  [
+                    {
+                      key: 'quranShowBengaliTranslit',
+                      label: 'Show বাংলা উচ্চারণ (Bengali Transliteration)',
+                      val: preferences.quranShowBengaliTranslit,
+                    },
+                    {
+                      key: 'quranShowEnglishTranslit',
+                      label: 'Show English Transliteration',
+                      val: preferences.quranShowEnglishTranslit,
+                    },
+                  ] as const
+                ).map((layer) => (
+                  <button
+                    key={layer.key}
+                    type="button"
+                    aria-pressed={layer.val}
+                    onClick={() => void updatePreferences({ [layer.key]: !layer.val })}
+                    className={`w-full min-h-[48px] px-4 rounded-xl border flex items-center justify-between text-xs sm:text-sm font-semibold cursor-pointer transition-all ${
+                      layer.val
+                        ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                        : 'border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
+                    }`}
+                  >
+                    <span>{layer.label}</span>
+                    {layer.val && <Check className="h-4 w-4 text-emerald-500" />}
+                  </button>
+                ))}
+              </div>
+
+              <div className="pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
+                <ScaleOptionRow
+                  label="Pronunciation Text Scale"
+                  options={['sm', 'md', 'lg']}
+                  value={preferences.quranTranslitSize}
+                  onChange={(v) =>
+                    void updatePreferences({ quranTranslitSize: v as 'sm' | 'md' | 'lg' })
+                  }
+                />
+              </div>
+            </SurfaceCard>
+          )}
+
+          {/* LEARNING PREFERENCES */}
+          {selectedScreen === 'learning' && (
+            <SurfaceCard accent="amber" className="p-4 sm:p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-center">
+                <div className="rounded-xl border border-amber-400/25 p-3.5 bg-amber-50/50 dark:bg-[#09182D]">
+                  <p className="font-mono-num text-xl font-bold text-amber-700 dark:text-amber-300">
+                    {learningProgress.completedTopicIds.length} / 27
+                  </p>
+                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">Lessons Completed</p>
+                </div>
+                <div className="rounded-xl border border-sky-400/25 p-3.5 bg-sky-50/50 dark:bg-[#09182D]">
+                  <p className="font-mono-num text-xl font-bold text-sky-700 dark:text-sky-300">
+                    {quizAttempts.length}
+                  </p>
+                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">Quiz Attempts</p>
+                </div>
+              </div>
+
+              <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
+                Learning guides and quiz explanations automatically display in your selected app language ({languageLabel}) and Arabic display style ({preferences.arabicStyle === 'standard' ? 'Standard' : 'Nurani'}).
+              </p>
+
               <button
                 type="button"
-                disabled={clearingKey !== null}
-                onClick={() => void handleClearPrintedPdfs()}
-                className="min-h-[40px] px-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                onClick={() => openTool('quiz')}
+                className="noor-btn-3d min-h-[44px] w-full sm:w-auto px-5 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete All Downloaded PDFs</span>
+                Open Islamic Learning &amp; Quizzes
               </button>
-            )}
-          </div>
-        </SurfaceCard>
-      )}
+            </SurfaceCard>
+          )}
 
-      {/* I. About & Support */}
-      {visibleSections.has('about') && (
-        <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-sky-400 to-teal-500 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
-              <Info className="h-5 w-5" />
+          {/* BACKUP & RESTORE */}
+          {selectedScreen === 'account' && (
+            <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-4">
+              <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 text-xs">
+                  <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+                    {authUser ? `${authUser.name} (${authUser.email})` : 'Local Guest Mode Active'}
+                  </p>
+                  <p className="text-[#496584] dark:text-[#98B4D4]">
+                    {authUser
+                      ? `Cloud sync status: ${syncStatus}${lastSyncedAt ? ` · Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}` : ''}`
+                      : 'Bookmarks, prayer logs, and settings stay saved locally in IndexedDB on this device.'}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {authUser && isOnline && (
+                    <button
+                      type="button"
+                      onClick={() => void syncNow()}
+                      className="min-h-[38px] px-3 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-700 dark:text-sky-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Sync Now</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('profile')}
+                    className="noor-btn-3d min-h-[38px] px-3.5 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <User className="h-3.5 w-3.5" />
+                    <span>Manage Account in Profile</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
+                <p className="text-xs text-[#496584] dark:text-[#98B4D4] max-w-xl">
+                  Resetting display defaults restores default typography, theme, and reading layers without deleting bookmarks, prayer logs, or offline PDFs.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleResetDisplayDefaults()}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/25 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 hover:border-sky-400/60 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset Display Defaults</span>
+                </button>
+              </div>
+            </SurfaceCard>
+          )}
+
+          {/* STORAGE & OFFLINE DOWNLOADS */}
+          {selectedScreen === 'storage' && (
+            <SurfaceCard accent="emerald" className="p-4 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-600 text-white flex items-center justify-center shrink-0">
+                    <Database className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-base font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                      Device Offline Storage
+                    </h3>
+                    <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                      Printed Quran PDFs, cached Surahs, Ayah audio, and Adhan tracks
+                    </p>
+                  </div>
+                </div>
+
+                {storageEst.supported && storageEst.quotaBytes > 0 && (
+                  <span className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs font-mono-num text-sky-800 dark:text-sky-200">
+                    Used: {formatBytes(storageEst.usedBytes)} / {formatBytes(storageEst.quotaBytes)}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 text-center">
+                <div className="rounded-xl border border-emerald-400/20 p-2 sm:p-3 bg-emerald-50/50 dark:bg-[#09182D]">
+                  <p className="font-mono-num text-lg sm:text-xl font-bold text-emerald-700 dark:text-emerald-300">
+                    {downloadedPdfs.length}
+                  </p>
+                  <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
+                    Printed PDFs
+                  </p>
+                </div>
+                <div className="rounded-xl border border-sky-400/20 p-2 sm:p-3 bg-sky-50/50 dark:bg-[#09182D]">
+                  <p className="font-mono-num text-lg sm:text-xl font-bold text-sky-700 dark:text-sky-300">
+                    {offlineSurahCount}
+                  </p>
+                  <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
+                    Cached Surahs
+                  </p>
+                </div>
+                <div className="rounded-xl border border-indigo-400/20 p-2 sm:p-3 bg-indigo-50/50 dark:bg-[#09182D]">
+                  <p className="font-mono-num text-lg sm:text-xl font-bold text-indigo-700 dark:text-indigo-300">
+                    {audioSurahCount} · {cachedAdhanCount}
+                  </p>
+                  <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
+                    Audio · Adhans
+                  </p>
+                </div>
+              </div>
+
+              {downloadedPdfs.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
+                    Saved Printed Quran Editions on Device
+                  </p>
+                  <div className="divide-y divide-sky-200/60 dark:divide-sky-400/15 rounded-xl border border-sky-300/45 dark:border-sky-400/20 overflow-hidden">
+                    {downloadedPdfs.map((rec) => {
+                      const ed = getPrintedQuranEditionById(rec.editionId);
+                      return (
+                        <div
+                          key={rec.editionId}
+                          className="px-4 py-3 flex items-center justify-between gap-3 text-xs bg-white/60 dark:bg-[#09152B]"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
+                              {ed ? ed.titleEnglish : rec.editionId}
+                            </p>
+                            <p className="text-[11px] text-[#496584] dark:text-[#98B4D4] font-mono-num">
+                              {formatBytes(rec.downloadedBytes)} · {rec.status}
+                              {rec.lastPage > 1 ? ` · Page ${rec.lastPage}` : ''}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void deleteEditionDownload(rec.editionId)}
+                            aria-label={`Remove ${ed?.titleEnglish ?? rec.editionId}`}
+                            className="min-h-[36px] px-2.5 rounded-lg border border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-300 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
+                <button
+                  type="button"
+                  onClick={openPrintedQuran}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <HardDrive className="h-3.5 w-3.5" />
+                  <span>Manage in Printed Quran Library</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={clearingKey !== null}
+                  onClick={() => void handleClearQuranCache()}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs font-semibold text-amber-800 dark:text-amber-200 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Clear Cached Surahs &amp; Ayah Audio</span>
+                </button>
+
+                {downloadedPdfs.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={clearingKey !== null}
+                    onClick={() => void handleClearPrintedPdfs()}
+                    className="min-h-[40px] px-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete All Downloaded PDFs</span>
+                  </button>
+                )}
+              </div>
+            </SurfaceCard>
+          )}
+
+          {/* WHAT'S NEW */}
+          {selectedScreen === 'whats-new' && <WhatsNewCenterSection />}
+
+          {/* ABOUT / PRIVACY / TERMS / HELP */}
+          {(selectedScreen === 'about' ||
+            selectedScreen === 'privacy' ||
+            selectedScreen === 'terms' ||
+            selectedScreen === 'help') && (
+            <QalbInfoSubpage
+              kind={selectedScreen}
+              onOpenWhatsNew={() => setSelectedScreen('whats-new')}
+              onResetDisplayDefaults={() => void handleResetDisplayDefaults()}
+              resetStatusNote={statusNote}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto pb-12">
+      <div className="rounded-[28px] bg-[#FDFBF7]/96 dark:bg-[#08152C]/92 border border-[#E5E9F0] dark:border-sky-400/18 p-4 sm:p-6 shadow-[0_14px_38px_-24px_rgba(9,43,103,0.16)] space-y-6">
+        {/* Centered QALB Header & 4 Quick Icon Actions matching layout reference */}
+        <header className="pt-2 pb-1 flex flex-col items-center text-center">
+          <div className="h-20 w-20 rounded-[22px] overflow-hidden border border-[#D99B2B]/45 bg-[#FDFBF7] p-1 shadow-[0_10px_28px_-12px_rgba(9,43,103,0.28)]">
+            <img
+              src={resolvePublicAsset('qalb-logo.jpg')}
+              alt="QALB (قلب)"
+              className="h-full w-full object-cover rounded-[16px]"
+            />
+          </div>
+
+          <h1 className="mt-3 font-display text-2xl font-bold tracking-[0.06em] text-[#092B67] dark:text-[#FDFBF7]">
+            QALB
+          </h1>
+          <p className="text-xs font-medium text-[#5C728A] dark:text-[#8FB0D4] mt-0.5">
+            {lang === 'bn'
+              ? 'অ্যাপ সেটিংস ও পছন্দসমূহ'
+              : lang === 'ar'
+                ? 'إعدادات تطبيق قلب'
+                : 'Settings · Connect Your Heart to Faith'}
+          </p>
+
+          {/* 4 Quick Working Action Circles */}
+          <div className="mt-4 flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={
+                preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
+              }
+              title={
+                preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
+              }
+              className="h-11 w-11 rounded-full bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E4E8EE] dark:border-sky-400/20 text-[#092B67] dark:text-amber-300 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              {preferences.theme === 'dark' ? (
+                <Sun className="h-[18px] w-[18px]" />
+              ) : (
+                <Moon className="h-[18px] w-[18px]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedScreen('whats-new')}
+              aria-label="What's New"
+              title="What's New"
+              className="relative h-11 w-11 rounded-full bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E4E8EE] dark:border-sky-400/20 text-[#0B6878] dark:text-cyan-300 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Bell className="h-[18px] w-[18px]" />
+              {unreadAnnouncementsCount > 0 && (
+                <span
+                  data-testid="settings-whats-new-badge"
+                  className="absolute -top-0.5 -right-0.5 h-4 min-w-[16px] rounded-full bg-emerald-600 px-1 text-[10px] font-bold text-white flex items-center justify-center tabular-nums"
+                >
+                  {unreadAnnouncementsCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={navigateToInstallCenter}
+              aria-label="Install and Share QALB"
+              title="Install and Share QALB"
+              className="h-11 w-11 rounded-full bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E4E8EE] dark:border-sky-400/20 text-[#092B67] dark:text-cyan-300 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Share2 className="h-[18px] w-[18px]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((v) => !v);
+                if (searchOpen) setSearchQuery('');
+              }}
+              aria-label="Search settings"
+              aria-expanded={searchOpen}
+              title="Search settings"
+              className={`h-11 w-11 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                searchOpen
+                  ? 'bg-[#092B67] border-[#092B67] text-white dark:bg-cyan-500 dark:border-cyan-400 dark:text-[#041023]'
+                  : 'bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border-[#E4E8EE] dark:border-sky-400/20 text-[#092B67] dark:text-sky-200'
+              }`}
+            >
+              <Search className="h-[18px] w-[18px]" />
+            </button>
+          </div>
+
+          {searchOpen && (
+            <div className="mt-4 w-full relative">
+              <Search className="h-4 w-4 text-[#5C7896] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  lang === 'bn'
+                    ? 'সেটিংস খুঁজুন (থিম, ভাষা, GPS, আযান, হিজরি)...'
+                    : 'Filter settings (e.g. Theme, Language, GPS, Hijri, PDF)...'
+                }
+                aria-label="Search settings"
+                className="w-full min-h-[44px] rounded-2xl border border-[#DCE3EC] dark:border-sky-400/25 bg-white dark:bg-[#09152B] ltr:pl-10 ltr:pr-10 rtl:pr-10 rtl:pl-10 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear settings search"
+                  className="absolute ltr:right-2 rtl:left-2 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#5C7896] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
-            <div>
-              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                About QALB &amp; Verified Sources
-              </h3>
-              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                Offline-First Islamic Companion · PWA Ready
+          )}
+        </header>
+
+        {/* Categorized Settings Rows */}
+        <div className="space-y-6">
+          {categories.map((cat) => {
+            const items = filteredRows.filter((r) => r.category === cat.key);
+            if (items.length === 0) return null;
+            return (
+              <MenuCategoryGroup key={cat.key} title={cat.title}>
+                {items.map((row) => (
+                  <MenuListRow
+                    key={row.id}
+                    testId={row.testId}
+                    icon={row.icon}
+                    label={row.label}
+                    valueHint={row.valueHint}
+                    badgeCount={row.badgeCount}
+                    onClick={() => setSelectedScreen(row.id)}
+                  />
+                ))}
+              </MenuCategoryGroup>
+            );
+          })}
+
+          {filteredRows.length === 0 && (
+            <div className="rounded-2xl border border-[#E5E9F0] dark:border-sky-400/20 bg-[#F1F3F6] dark:bg-[#0D1E3A] p-6 text-center space-y-2">
+              <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+                No settings matched &ldquo;{searchQuery}&rdquo;
               </p>
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="text-xs font-semibold text-[#0B6878] dark:text-cyan-300 underline cursor-pointer"
+              >
+                Show all settings
+              </button>
             </div>
-          </div>
-
-          <div className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4] space-y-2">
-            <p>
-              <strong>Digital Texts &amp; Prayers:</strong> Astronomical prayer calculations run locally via the Adhan engine. Quran text layers use verified Uthmani Arabic, Muhiuddin Khan Bengali translation, and Saheeh International English translation.
-            </p>
-            <p>
-              <strong>Printed Quran Library:</strong> Only open-licensed or authorized free distributions (King Fahd Complex Mushaf Madinah, Maktaba Yasin CC BY-NC-ND 3.0 15-Line Tajweedi Mushaf, Internet Archive open editions) are linked for direct download. Commercial print editions without an official free PDF (such as Emdadia Library Dhaka editions) are respectfully marked <em>Source Required / Coming Soon</em> with an option to import your own legal local PDF.
-            </p>
-            <p className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-300 font-semibold">
-              <Cloud className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                Web Note: Browser notifications &amp; automatic Adhan audio require the QALB tab or installed PWA to remain open or permitted by your OS.
-              </span>
-            </p>
-          </div>
-        </SurfaceCard>
-      )}
-
-      {/* J. What's New & Feature Updates */}
-      {visibleSections.has('whats-new') && <WhatsNewCenterSection />}
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -597,12 +597,23 @@ export type AnnouncementStatus = 'unseen' | 'seen' | 'skipped' | 'explored';
 
 export type SettingsDeepLinkSection =
   | 'appearance'
-  | 'notifications'
-  | 'whats-new'
-  | 'audio'
-  | 'quran'
+  | 'language'
   | 'location'
-  | 'storage';
+  | 'hijri'
+  | 'audio'
+  | 'notifications'
+  | 'quran'
+  | 'quran-style'
+  | 'quran-translation'
+  | 'quran-pronunciation'
+  | 'learning'
+  | 'account'
+  | 'storage'
+  | 'whats-new'
+  | 'about'
+  | 'privacy'
+  | 'terms'
+  | 'help';
 
 export type AnnouncementTargetRoute =
   | { kind: 'tab'; tab: MainTab }

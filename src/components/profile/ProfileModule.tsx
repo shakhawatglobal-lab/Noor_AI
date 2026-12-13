@@ -9,8 +9,11 @@ import {
   Cloud,
   Copy,
   Download,
+  FileText,
   HardDrive,
   Heart,
+  HelpCircle,
+  Info,
   KeyRound,
   LogIn,
   LogOut,
@@ -39,20 +42,38 @@ import {
 } from '../../services/offlineQuran';
 import { usePWAInstall } from '../../services/pwa';
 import type { BookmarkType } from '../../types/noor';
+import { resolvePublicAsset } from '../../utils/assetUrl';
 import { navigateToInstallCenter } from '../../utils/installRoute';
 import {
   copyToClipboard,
   formatSavedItemShareText,
   shareIslamicText,
 } from '../../utils/shareUtils';
-import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
-import { EmptyState, FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
+import {
+  DetailSubpageHeader,
+  MenuCategoryGroup,
+  MenuListRow,
+} from '../settings/MenuListUI';
+import { QalbInfoSubpage } from '../settings/QalbInfoSubpages';
+import { EmptyState, SurfaceCard } from '../ui/CommonUI';
+
+type ProfileSubView =
+  | 'index'
+  | 'account'
+  | 'backup'
+  | 'saved'
+  | 'install'
+  | 'about'
+  | 'privacy'
+  | 'terms'
+  | 'help';
 
 export function ProfileModule() {
   const {
     preferences,
     prayerTimes,
     setActiveTab,
+    openSettingsSection,
     bookmarks,
     toggleBookmark,
     favorites,
@@ -84,8 +105,10 @@ export function ProfileModule() {
     syncNow,
   } = useNoor();
   const t = getTranslations(preferences.language);
+  const lang = preferences.language;
   const { isStandalone, isIos, canPromptNative, promptInstall } = usePWAInstall();
 
+  const [subView, setSubView] = useState<ProfileSubView>('index');
   const [savedCollection, setSavedCollection] = useState<'bookmarks' | 'favorites'>('bookmarks');
   const [bookmarkFilter, setBookmarkFilter] = useState<'all' | BookmarkType>('all');
   const [savedSearch, setSavedSearch] = useState('');
@@ -107,6 +130,11 @@ export function ProfileModule() {
   const [currentPasswordInput, setCurrentPasswordInput] = useState('');
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [accountNotice, setAccountNotice] = useState<string | null>(null);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
+
+  useEffect(() => {
+    setAvatarLoadError(false);
+  }, [authUser?.avatarUrl]);
 
   useEffect(() => {
     let active = true;
@@ -269,361 +297,798 @@ export function ProfileModule() {
     }
   };
 
-  return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-10">
-      <FeatureHeroBanner
-        accent="royal"
-        arabicTitle="حِسَابِي وَمَكْتَبَتِي"
-        title={t.profile.title}
-        subtitle={t.profile.subtitle}
-        icon={<User className="h-6 w-6 text-white" />}
-        action={
-          <button
-            type="button"
-            onClick={() => setActiveTab('settings')}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 text-xs font-semibold text-white transition-colors cursor-pointer"
-          >
-            <Settings className="h-4 w-4" />
-            <span>Settings</span>
-          </button>
-        }
-      />
+  const backToProfileLabel =
+    lang === 'bn' ? 'প্রোফাইল' : lang === 'ar' ? 'الملف الشخصي' : 'Profile';
 
-      {/* What's New & App Updates Entry Card */}
-      <SurfaceCard
-        accent="emerald"
-        className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
-      >
-        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-          <span className="relative h-11 w-11 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-600 text-white shadow-md shadow-teal-500/25 flex items-center justify-center shrink-0">
-            <Bell className="h-5 w-5" />
-            {unreadAnnouncementsCount > 0 && (
-              <span
-                data-testid="profile-whats-new-badge"
-                className="absolute -top-1.5 -right-1.5 h-5 min-w-[20px] px-1 rounded-full bg-amber-400 text-[#09182D] text-[10px] font-extrabold tabular-nums flex items-center justify-center shadow"
-              >
-                {unreadAnnouncementsCount}
-              </span>
-            )}
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
-              <span className="font-bold text-[#0C1E38] dark:text-[#F0F7FF] text-sm">
-                {preferences.language === 'bn'
-                  ? 'QALB আপডেট ও নতুন ফিচার'
-                  : preferences.language === 'ar'
-                    ? 'تحديثات قلب (QALB) وما الجديد'
-                    : "What's New in QALB"}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">v{CURRENT_APP_VERSION}</span>
-              {unreadAnnouncementsCount > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                    {unreadAnnouncementsCount} new
-                  </span>
-                </>
-              )}
-            </div>
-            <p className="text-xs text-[#496584] dark:text-[#98B4D4] mt-0.5 truncate">
-              {preferences.language === 'bn'
-                ? 'প্রকৃতি-সংযুক্ত হোম থিম, 3D মুসহাফ পৃষ্ঠা উল্টানো ও নতুন ফিচার দেখুন'
-                : preferences.language === 'ar'
-                  ? 'استكشف المظهر الطبيعي وتقليب صفحات المصحف وتحديثات التطبيق'
-                  : 'Explore Nature-Integrated Home, 3D Mushaf page turning & recent releases'}
-            </p>
-          </div>
-        </div>
+  const getSubViewMeta = (
+    view: Exclude<ProfileSubView, 'index'>
+  ): { title: string; subtitle: string } => {
+    switch (view) {
+      case 'account':
+        return {
+          title: authUser ? 'Personal Information & Account' : 'Sign In or Create Account',
+          subtitle: authUser
+            ? `${authUser.email} · ${authUser.authProvider === 'google' ? 'Google Account' : 'Email Account'}`
+            : 'Optional cloud sync while keeping full local offline access',
+        };
+      case 'backup':
+        return {
+          title: 'Backup, Sync & Offline Sanctuary',
+          subtitle: 'Cloud account sync status and IndexedDB offline storage summary',
+        };
+      case 'saved':
+        return {
+          title: 'Saved Items & Bookmarks',
+          subtitle: `${bookmarks.length} Bookmarks · ${favorites.length} Favorites stored on device`,
+        };
+      case 'install':
+        return {
+          title: 'Install & Share QALB',
+          subtitle: 'Install QALB as an offline-ready app on iPhone, Android, or Desktop',
+        };
+      case 'about':
+        return {
+          title: 'About QALB',
+          subtitle: 'Official brand mission, version info, and verified Islamic engines',
+        };
+      case 'privacy':
+        return {
+          title: 'Privacy Policy',
+          subtitle: 'Local-first IndexedDB storage and zero analytics tracking',
+        };
+      case 'terms':
+        return {
+          title: 'Terms & Conditions',
+          subtitle: 'Verified Quran/Hadith attribution and open print licensing',
+        };
+      case 'help':
+        return {
+          title: 'Help & Support',
+          subtitle: 'Offline access, push alerts setup, and troubleshooting tips',
+        };
+    }
+  };
 
-        <button
-          type="button"
-          data-testid="profile-open-whats-new-btn"
-          onClick={openWhatsNewCenter}
-          className="min-h-[42px] px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-sky-600 text-white text-xs font-bold shadow-sm hover:brightness-105 transition-all cursor-pointer shrink-0"
-        >
-          {preferences.language === 'bn'
-            ? 'আপডেট কেন্দ্র খুলুন'
-            : preferences.language === 'ar'
-              ? 'افتح مركز التحديثات'
-              : "Open What's New"}
-        </button>
-      </SurfaceCard>
+  if (subView !== 'index') {
+    const meta = getSubViewMeta(subView);
+    return (
+      <div className="max-w-3xl mx-auto pb-12">
+        <div className="rounded-[28px] bg-[#FDFBF7]/96 dark:bg-[#08152C]/92 border border-[#E5E9F0] dark:border-sky-400/18 p-4 sm:p-6 shadow-[0_14px_38px_-24px_rgba(9,43,103,0.16)] space-y-5">
+          <DetailSubpageHeader
+            title={meta.title}
+            subtitle={meta.subtitle}
+            backLabel={backToProfileLabel}
+            onBack={() => setSubView('index')}
+            testId="profile-back-btn"
+          />
 
-      {/* Top Colorful Metrics Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <SurfaceCard accent="sky" className="p-4 sm:p-5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">Salah Today</p>
-            <span className="h-8 w-8 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shadow-sm">
-              <Sun className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="font-mono-num text-2xl sm:text-3xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-            {todayPrayersDone} / 5
-          </p>
-        </SurfaceCard>
+          {/* ACCOUNT / PERSONAL INFO SUBPAGE */}
+          {subView === 'account' && (
+            <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-[#092B67] to-[#0B6878] text-white flex items-center justify-center shrink-0">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                      {t.profile.accountTitle}
+                    </h3>
+                    <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                      {authUser
+                        ? `${authUser.name} (${authUser.email}) · ${authUser.authProvider === 'google' ? 'Google' : 'Email'}`
+                        : t.profile.guestBadge}
+                    </p>
+                  </div>
+                </div>
 
-        <SurfaceCard accent="emerald" className="p-4 sm:p-5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">Quran Progress</p>
-            <span className="h-8 w-8 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shadow-sm">
-              <BookOpen className="h-4 w-4" />
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => openSurah(readingProgress.surahNumber)}
-            className="text-start font-display text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer truncate block w-full"
-            title={`${readingProgress.surahNameEnglish} · ${readingProgress.ayahNumber}`}
-          >
-            {readingProgress.surahNameEnglish} · {readingProgress.ayahNumber}
-          </button>
-        </SurfaceCard>
-
-        <SurfaceCard accent="violet" className="p-4 sm:p-5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
-              {t.profile.lifetimeTasbih}
-            </p>
-            <span className="h-8 w-8 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center shadow-sm">
-              <Sparkles className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="font-mono-num text-2xl sm:text-3xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-            {totalTasbihLifetime.toLocaleString()}
-          </p>
-        </SurfaceCard>
-
-        <SurfaceCard accent="amber" className="p-4 sm:p-5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
-              Learning &amp; Quizzes
-            </p>
-            <span className="h-8 w-8 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-sm">
-              <Award className="h-4 w-4" />
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => openTool('quiz')}
-            className="text-start cursor-pointer group flex items-baseline justify-between gap-2"
-          >
-            <span className="font-mono-num text-2xl sm:text-3xl font-bold text-[#0C1E38] dark:text-[#F0F7FF] group-hover:text-amber-600 dark:group-hover:text-amber-300">
-              {learningProgress.completedTopicIds.length}/27
-            </span>
-            <span className="font-mono-num text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
-              {quizAttempts.length} quizzes
-            </span>
-          </button>
-        </SurfaceCard>
-      </div>
-
-      {/* Prominent "Get QALB / Install App" & Offline Storage Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        <SurfaceCard accent="sky" className="p-4 sm:p-6 islamic-lattice flex flex-col justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
-              <Smartphone className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                  {t.profile.installTitle}
-                </h3>
-                {isStandalone && (
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="h-3 w-3" />
-                    {t.profile.installedBadge}
-                  </span>
+                {authUser && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={authLoading}
+                      onClick={() => void syncNow()}
+                      className="min-h-[38px] px-3.5 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-700 dark:text-sky-200 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>{t.profile.syncNowBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void logoutAccount()}
+                      className="min-h-[38px] px-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>{t.profile.logoutBtn}</span>
+                    </button>
+                  </div>
                 )}
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
-                {t.profile.installSubtitle}
-              </p>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {!isStandalone && (
-              <button
-                type="button"
-                onClick={() => void handleInstallClick()}
-                className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Download className="h-4 w-4" />
-                <span>
-                  {canPromptNative
-                    ? t.profile.installButton
-                    : isIos
-                      ? t.profile.iosInstallTitle
-                      : t.profile.installButton}
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={navigateToInstallCenter}
-              className="min-h-[44px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Share2 className="h-4 w-4 shrink-0" />
-              <span>
-                {preferences.language === 'bn'
-                  ? 'ইনস্টল ও শেয়ার পেজ'
-                  : preferences.language === 'ar'
-                    ? 'مركز التثبيت والمشاركة'
-                    : 'Install & Share Center'}
-              </span>
-            </button>
-            <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-              Works offline after first visit · Prayer Times, Qibla, Tasbih &amp; Cached Quran
-            </span>
-          </div>
+              {(authError || accountNotice) && (
+                <div className="rounded-xl border border-sky-400/35 bg-sky-500/10 px-3.5 py-2.5 text-xs text-[#0C1E38] dark:text-sky-100 flex items-center justify-between gap-2">
+                  <span>{authError || accountNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearAuthError();
+                      setAccountNotice(null);
+                    }}
+                    className="text-xs underline cursor-pointer shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
 
-          {installHelpMode && (
-            <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3.5 text-xs space-y-1.5 text-[#0C1E38] dark:text-sky-100">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold">
-                  {installHelpMode === 'ios_instructions'
-                    ? t.profile.iosInstallTitle
-                    : t.profile.installTitle}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setInstallHelpMode(null)}
-                  className="text-xs underline cursor-pointer"
-                >
-                  Close
-                </button>
-              </div>
-              {installHelpMode === 'ios_instructions' ? (
-                <div className="space-y-1 text-[#35506E] dark:text-sky-100/80">
-                  <p>{t.profile.iosInstallStep1}</p>
-                  <p>{t.profile.iosInstallStep2}</p>
+              {authUser ? (
+                <div className="space-y-4 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] p-3">
+                      <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">Display Name</span>
+                      <p className="font-semibold text-sm text-[#0C1E38] dark:text-[#F0F7FF] mt-0.5">
+                        {authUser.name}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] p-3">
+                      <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">Account Email</span>
+                      <p className="font-semibold text-sm text-[#0C1E38] dark:text-[#F0F7FF] mt-0.5 truncate">
+                        {authUser.email}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
+                    <span>{t.profile.logoutNote}</span>
+                    {lastSyncedAt && (
+                      <span className="font-mono-num">
+                        Last synced: {new Date(lastSyncedAt).toLocaleTimeString()}
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowChangePassword((v) => !v)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-sky-300/60 dark:border-sky-400/25 px-3.5 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    <span>
+                      {authUser.hasPassword ? 'Change Account Password' : 'Set Local Password'}
+                    </span>
+                  </button>
+
+                  {showChangePassword && (
+                    <form
+                      onSubmit={(e) => void handleChangePassword(e)}
+                      className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1"
+                    >
+                      {authUser.hasPassword && (
+                        <input
+                          type="password"
+                          required
+                          value={currentPasswordInput}
+                          onChange={(e) => setCurrentPasswordInput(e.target.value)}
+                          placeholder="Current password"
+                          className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                        />
+                      )}
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        value={newPasswordInput}
+                        onChange={(e) => setNewPasswordInput(e.target.value)}
+                        placeholder="New password (8+ chars)"
+                        className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                      />
+                      <button
+                        type="submit"
+                        className="noor-btn-3d min-h-[42px] px-4 rounded-xl text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Save Password
+                      </button>
+                    </form>
+                  )}
                 </div>
               ) : (
-                <p className="text-[#35506E] dark:text-sky-100/80">
-                  {t.profile.manualInstallHint}
+                <div className="space-y-4">
+                  <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
+                    {t.profile.guestDescription}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
+                      <button
+                        type="button"
+                        onClick={() => setAuthTab('login')}
+                        className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                          authTab === 'login'
+                            ? 'bg-gradient-to-r from-[#092B67] to-[#0B6878] text-white shadow-sm'
+                            : 'text-[#496584] dark:text-[#98B4D4]'
+                        }`}
+                      >
+                        {t.profile.loginTab}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAuthTab('register')}
+                        className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                          authTab === 'register'
+                            ? 'bg-gradient-to-r from-[#092B67] to-[#0B6878] text-white shadow-sm'
+                            : 'text-[#496584] dark:text-[#98B4D4]'
+                        }`}
+                      >
+                        {t.profile.registerTab}
+                      </button>
+                    </div>
+
+                    {authConfig?.googleOAuthConfigured ? (
+                      <button
+                        type="button"
+                        disabled={authLoading}
+                        onClick={() => void loginWithGooglePopup()}
+                        className="w-full sm:w-auto min-h-[40px] px-4 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-white dark:bg-[#0D1E3A] text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400/60 disabled:opacity-50 cursor-pointer text-center"
+                      >
+                        {t.profile.continueGoogle}
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
+                        Google Sign-In requires GOOGLE_CLIENT_ID &amp; GOOGLE_CLIENT_SECRET
+                      </span>
+                    )}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => void handleAuthSubmit(e)}
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+                  >
+                    {authTab === 'register' && (
+                      <input
+                        type="text"
+                        required
+                        value={nameInput}
+                        onChange={(e) => setNameInput(e.target.value)}
+                        placeholder={t.profile.nameLabel}
+                        aria-label={t.profile.nameLabel}
+                        className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                      />
+                    )}
+                    <input
+                      type="email"
+                      required
+                      value={emailInput}
+                      onChange={(e) => setEmailInput(e.target.value)}
+                      placeholder={t.profile.emailLabel}
+                      aria-label={t.profile.emailLabel}
+                      className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                    />
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      value={passwordInput}
+                      onChange={(e) => setPasswordInput(e.target.value)}
+                      placeholder={t.profile.passwordLabel}
+                      aria-label={t.profile.passwordLabel}
+                      className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      className="noor-btn-3d min-h-[42px] px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      {authTab === 'login' ? (
+                        <>
+                          <LogIn className="h-3.5 w-3.5" />
+                          <span>{t.profile.signInBtn}</span>
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="h-3.5 w-3.5" />
+                          <span>{t.profile.createAccountBtn}</span>
+                        </>
+                      )}
+                    </button>
+                  </form>
+
+                  {authTab === 'login' && (
+                    <div className="flex items-center justify-between text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
+                      <button
+                        type="button"
+                        onClick={() => void handlePasswordResetCheck()}
+                        className="underline hover:text-sky-600 dark:hover:text-sky-300 cursor-pointer"
+                      >
+                        Forgot password?
+                      </button>
+                      {!isOnline && <span>Connect briefly to sign in or register.</span>}
+                    </div>
+                  )}
+                </div>
+              )}
+            </SurfaceCard>
+          )}
+
+          {/* BACKUP & OFFLINE SANCTUARY SUBPAGE */}
+          {subView === 'backup' && (
+            <SurfaceCard accent="emerald" className="p-4 sm:p-6 space-y-5">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-3">
+                  <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shrink-0">
+                    <HardDrive className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                      {t.profile.offlineDataTitle}
+                    </h3>
+                    <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                      IndexedDB local sanctuary ·{' '}
+                      {isOnline ? t.status.online : t.status.offline}
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                    isOnline
+                      ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {isOnline ? <Cloud className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+                  <span>
+                    {syncStatus === 'syncing'
+                      ? t.status.syncing
+                      : !isOnline
+                        ? t.status.offline
+                        : syncStatus === 'sync_error'
+                          ? 'Sync retry'
+                          : t.status.synced}
+                  </span>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="rounded-xl border border-emerald-400/20 p-3 bg-emerald-50/50 dark:bg-[#09182D]">
+                  <p className="font-mono-num text-lg font-bold text-emerald-700 dark:text-emerald-300">
+                    {offlineSurahCount}
+                  </p>
+                  <p className="text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
+                    {t.profile.cachedSurahsCount}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-sky-400/20 p-3 bg-sky-50/50 dark:bg-[#09182D]">
+                  <p className="font-mono-num text-lg font-bold text-sky-700 dark:text-sky-300">
+                    {audioSurahCount}
+                  </p>
+                  <p className="text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
+                    {t.profile.cachedAudioCount}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-indigo-400/20 p-3 bg-indigo-50/50 dark:bg-[#09182D]">
+                  <p className="font-mono-num text-lg font-bold text-indigo-700 dark:text-indigo-300">
+                    {Object.keys(prayerLogs).length}
+                  </p>
+                  <p className="text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
+                    {t.profile.salahDaysLogged}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                {authUser ? (
+                  <button
+                    type="button"
+                    disabled={authLoading}
+                    onClick={() => void syncNow()}
+                    className="noor-btn-3d min-h-[42px] px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>{t.profile.syncNowBtn}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSubView('account')}
+                    className="noor-btn-3d min-h-[42px] px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    <span>Sign In to Enable Cloud Sync</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => openSettingsSection('storage')}
+                  className="min-h-[42px] px-4 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer"
+                >
+                  Manage Offline Storage &amp; PDFs
+                </button>
+              </div>
+            </SurfaceCard>
+          )}
+
+          {/* INSTALL APP SUBPAGE */}
+          {subView === 'install' && (
+            <SurfaceCard accent="sky" className="p-4 sm:p-6 islamic-lattice space-y-4">
+              <div className="flex items-start gap-3.5">
+                <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-[#092B67] to-[#0D9488] text-white flex items-center justify-center shrink-0">
+                  <Smartphone className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                      {t.profile.installTitle}
+                    </h3>
+                    {isStandalone && (
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="h-3 w-3" />
+                        {t.profile.installedBadge}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
+                    {t.profile.installSubtitle}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {!isStandalone && (
+                  <button
+                    type="button"
+                    onClick={() => void handleInstallClick()}
+                    className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>
+                      {canPromptNative
+                        ? t.profile.installButton
+                        : isIos
+                          ? t.profile.iosInstallTitle
+                          : t.profile.installButton}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={navigateToInstallCenter}
+                  className="min-h-[44px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    {lang === 'bn'
+                      ? 'ইনস্টল ও শেয়ার পেজ'
+                      : lang === 'ar'
+                        ? 'مركز التثبيت والمشاركة'
+                        : 'Install & Share Center'}
+                  </span>
+                </button>
+              </div>
+
+              {installHelpMode && (
+                <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3.5 text-xs space-y-1.5 text-[#0C1E38] dark:text-sky-100">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold">
+                      {installHelpMode === 'ios_instructions'
+                        ? t.profile.iosInstallTitle
+                        : t.profile.installTitle}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setInstallHelpMode(null)}
+                      className="text-xs underline cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {installHelpMode === 'ios_instructions' ? (
+                    <div className="space-y-1 text-[#35506E] dark:text-sky-100/80">
+                      <p>{t.profile.iosInstallStep1}</p>
+                      <p>{t.profile.iosInstallStep2}</p>
+                    </div>
+                  ) : (
+                    <p className="text-[#35506E] dark:text-sky-100/80">
+                      {t.profile.manualInstallHint}
+                    </p>
+                  )}
+                </div>
+              )}
+            </SurfaceCard>
+          )}
+
+          {/* SAVED ITEMS / BOOKMARKS SUBPAGE */}
+          {subView === 'saved' && (
+            <section className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-[#5C7896] dark:text-[#86A4C4]">
+                  {authUser
+                    ? 'Stored locally in IndexedDB and synced to your personal account.'
+                    : 'Stored locally offline in IndexedDB and SQLite guest storage.'}
+                </p>
+
+                <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
+                  <button
+                    type="button"
+                    onClick={() => setSavedCollection('bookmarks')}
+                    className={`min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      savedCollection === 'bookmarks'
+                        ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
+                        : 'text-[#496584] dark:text-[#98B4D4]'
+                    }`}
+                  >
+                    <Bookmark className="h-3.5 w-3.5 shrink-0" />
+                    <span>Bookmarks ({bookmarks.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSavedCollection('favorites');
+                      if (bookmarkFilter === 'ai_answer') setBookmarkFilter('all');
+                    }}
+                    className={`min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      savedCollection === 'favorites'
+                        ? 'bg-gradient-to-r from-rose-500 to-orange-500 text-white shadow-sm'
+                        : 'text-[#496584] dark:text-[#98B4D4]'
+                    }`}
+                  >
+                    <Heart className="h-3.5 w-3.5 shrink-0" />
+                    <span>Favorites ({favorites.length})</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="relative flex-1">
+                  <Search className="h-4 w-4 text-[#5C7896] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={savedSearch}
+                    onChange={(e) => setSavedSearch(e.target.value)}
+                    placeholder={`Search saved ${savedCollection} in English, বাংলা, العربية, or reference...`}
+                    aria-label="Search saved library"
+                    className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] ltr:pl-10 ltr:pr-11 rtl:pr-10 rtl:pl-11 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+                  />
+                  {savedSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setSavedSearch('')}
+                      aria-label="Clear saved search"
+                      className="absolute ltr:right-1.5 rtl:left-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5C7896] cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'ayah', label: 'Quran' },
+                      { id: 'dua', label: 'Dua' },
+                      { id: 'hadith', label: 'Hadith' },
+                      ...(savedCollection === 'bookmarks'
+                        ? [{ id: 'ai_answer' as const, label: 'AI Answers' }]
+                        : []),
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setBookmarkFilter(tab.id)}
+                      className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                        bookmarkFilter === tab.id
+                          ? 'noor-btn-3d text-white'
+                          : 'bg-sky-100/80 dark:bg-[#09152B] text-[#496584] dark:text-[#98B4D4]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {shareNote && (
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  {shareNote}
                 </p>
               )}
-            </div>
+
+              {filteredSavedItems.length === 0 ? (
+                <EmptyState
+                  title={`No ${savedCollection} matched`}
+                  description={
+                    savedSearch
+                      ? 'Try clearing your search filter or switching tabs.'
+                      : 'Save Duas, Hadiths, Quran Ayahs, or QALB AI answers to keep them organized here.'
+                  }
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => openSurah(readingProgress.surahNumber)}
+                      className="noor-btn-3d inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      <BookOpen className="h-4 w-4" />
+                      <span>Open Quran</span>
+                    </button>
+                  }
+                />
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {filteredSavedItems.map((item) => (
+                    <SurfaceCard
+                      key={item.id}
+                      accent={savedCollection === 'bookmarks' ? 'amber' : 'orange'}
+                      className="p-4 sm:p-5 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                              {savedCollection === 'bookmarks' ? (
+                                <Bookmark className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                              ) : (
+                                <Heart className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                              )}
+                              <span className="truncate">{item.subtitle}</span>
+                            </p>
+                            <h4 className="mt-1 text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                              {item.title}
+                            </h4>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Remove from ${savedCollection}`}
+                            onClick={() => {
+                              if (savedCollection === 'bookmarks') {
+                                void toggleBookmark(item as (typeof bookmarks)[number]);
+                              } else {
+                                void toggleFavorite(item as (typeof favorites)[number]);
+                              }
+                            }}
+                            className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#5C7896] hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        {item.arabic && (
+                          <p
+                            dir="rtl"
+                            className="font-arabic text-xl text-right text-[#0C1E38] dark:text-[#F0F7FF]"
+                          >
+                            {item.arabic}
+                          </p>
+                        )}
+
+                        {item.translation && (
+                          <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4] whitespace-pre-line line-clamp-4">
+                            {item.translation}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="pt-2 border-t border-sky-200/60 dark:border-sky-400/15 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4] truncate max-w-full">
+                          {item.reference ?? ''}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void handleCopySaved(item)}
+                            aria-label={`Copy ${item.title}`}
+                            className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#496584] dark:text-[#98B4D4] hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
+                          >
+                            {copiedId === item.id ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            <span>{copiedId === item.id ? 'Copied' : 'Copy'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleShareSaved(item)}
+                            aria-label={`Share ${item.title}`}
+                            className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#496584] dark:text-[#98B4D4] hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
+                            <span>Share</span>
+                          </button>
+                        </div>
+                      </div>
+                    </SurfaceCard>
+                  ))}
+                </div>
+              )}
+            </section>
           )}
-        </SurfaceCard>
 
-        {/* Offline Storage Status Card */}
-        <SurfaceCard accent="emerald" className="p-4 sm:p-6 flex flex-col justify-between gap-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-500/25 flex items-center justify-center shrink-0">
-                <HardDrive className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                  {t.profile.offlineDataTitle}
-                </h3>
-                <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                  IndexedDB local sanctuary ·{' '}
-                  {isOnline ? t.status.online : t.status.offline}
-                </p>
-              </div>
-            </div>
-            <span
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                isOnline
-                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-              }`}
-            >
-              {isOnline ? <Cloud className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-              <span>
-                {syncStatus === 'syncing'
-                  ? t.status.syncing
-                  : !isOnline
-                    ? t.status.offline
-                    : syncStatus === 'sync_error'
-                      ? 'Sync retry'
-                      : t.status.synced}
-              </span>
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 sm:gap-2.5 text-center">
-            <div className="rounded-xl border border-emerald-400/20 dark:border-emerald-400/20 p-2 sm:p-3 bg-emerald-50/50 dark:bg-[#09182D]">
-              <p className="font-mono-num text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300">
-                {offlineSurahCount}
-              </p>
-              <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
-                {t.profile.cachedSurahsCount}
-              </p>
-            </div>
-            <div className="rounded-xl border border-sky-400/20 dark:border-sky-400/20 p-2 sm:p-3 bg-sky-50/50 dark:bg-[#09182D]">
-              <p className="font-mono-num text-base sm:text-lg font-bold text-sky-700 dark:text-sky-300">
-                {audioSurahCount}
-              </p>
-              <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
-                {t.profile.cachedAudioCount}
-              </p>
-            </div>
-            <div className="rounded-xl border border-indigo-400/20 dark:border-indigo-400/20 p-2 sm:p-3 bg-indigo-50/50 dark:bg-[#09182D]">
-              <p className="font-mono-num text-base sm:text-lg font-bold text-indigo-700 dark:text-indigo-300">
-                {Object.keys(prayerLogs).length}
-              </p>
-              <p className="text-[10px] sm:text-[11px] leading-tight text-[#496584] dark:text-[#98B4D4]">
-                {t.profile.salahDaysLogged}
-              </p>
-            </div>
-          </div>
-        </SurfaceCard>
-      </div>
-
-      {/* Optional Account, Guest Merge Prompt & Sync Card */}
-      <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                {t.profile.accountTitle}
-              </h3>
-              <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                {authUser
-                  ? `${authUser.name} (${authUser.email}) · ${authUser.authProvider === 'google' ? 'Google' : 'Email'}`
-                  : t.profile.guestBadge}
-              </p>
-            </div>
-          </div>
-
-          {authUser && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={authLoading}
-                onClick={() => void syncNow()}
-                className="min-h-[38px] px-3.5 rounded-xl border border-sky-400/35 bg-sky-500/12 text-xs font-semibold text-sky-700 dark:text-sky-200 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>{t.profile.syncNowBtn}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void logoutAccount()}
-                className="min-h-[38px] px-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs font-semibold text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>{t.profile.logoutBtn}</span>
-              </button>
-            </div>
+          {/* ABOUT / PRIVACY / TERMS / HELP */}
+          {(subView === 'about' ||
+            subView === 'privacy' ||
+            subView === 'terms' ||
+            subView === 'help') && (
+            <QalbInfoSubpage
+              kind={subView}
+              onOpenWhatsNew={openWhatsNewCenter}
+            />
           )}
         </div>
+      </div>
+    );
+  }
 
-        {/* Pending Guest -> Account Merge Confirmation */}
+  return (
+    <div className="max-w-3xl mx-auto pb-12">
+      <div className="rounded-[28px] bg-[#FDFBF7]/96 dark:bg-[#08152C]/92 border border-[#E5E9F0] dark:border-sky-400/18 p-4 sm:p-6 shadow-[0_14px_38px_-24px_rgba(9,43,103,0.16)] space-y-6">
+        {/* A. Profile Header */}
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E5E9F0] dark:border-sky-400/18">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="relative h-16 w-16 sm:h-[72px] sm:w-[72px] rounded-[22px] overflow-hidden border border-[#D99B2B]/45 bg-[#FDFBF7] p-1 shadow-[0_10px_24px_-12px_rgba(9,43,103,0.28)] shrink-0">
+              {authUser?.avatarUrl && !avatarLoadError ? (
+                <img
+                  src={authUser.avatarUrl}
+                  alt={authUser.name}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarLoadError(true)}
+                  className="h-full w-full object-cover rounded-[16px]"
+                />
+              ) : (
+                <img
+                  src={resolvePublicAsset('qalb-logo.jpg')}
+                  alt="QALB (قلب)"
+                  className="h-full w-full object-cover rounded-[16px]"
+                />
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold tracking-wide text-[#0B6878] dark:text-cyan-300">
+                QALB (قلب) · {authUser ? t.status.signedIn : t.status.guestMode}
+              </p>
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#092B67] dark:text-[#FDFBF7] truncate">
+                {authUser ? authUser.name : 'Guest Companion'}
+              </h1>
+              <p className="text-xs text-[#5C728A] dark:text-[#8FB0D4] truncate mt-0.5">
+                {authUser
+                  ? authUser.email
+                  : 'Local Sanctuary · Offline Ready'}
+                {isStandalone ? ` · ${t.profile.installedBadge}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="profile-edit-btn"
+              onClick={() => setSubView('account')}
+              className="min-h-[42px] px-4 rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E2E7EF] dark:border-sky-400/20 text-[#092B67] dark:text-[#F0F7FF] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <User className="h-3.5 w-3.5" />
+              <span>{authUser ? 'Edit Profile' : 'Sign In'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="profile-open-settings-btn"
+              onClick={() => setActiveTab('settings')}
+              className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-[#092B67] via-[#0B6878] to-[#0D9488] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-[0_8px_20px_-8px_rgba(11,104,120,0.55)] cursor-pointer transition-all hover:brightness-105"
+            >
+              <Settings className="h-3.5 w-3.5" />
+              <span>{t.nav.settings}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Pending Guest -> Account Merge Confirmation (only when active) */}
         {pendingMergeSummary && authUser && (
-          <div className="rounded-2xl border-2 border-sky-400/45 bg-sky-500/10 p-4 space-y-3">
-            <h4 className="text-sm font-semibold text-[#0C1E38] dark:text-sky-100">
+          <div className="rounded-2xl border border-sky-400/45 bg-sky-500/10 p-4 space-y-3">
+            <h3 className="text-sm font-semibold text-[#0C1E38] dark:text-sky-100">
               {t.profile.mergeTitle}
-            </h4>
+            </h3>
             <p className="text-xs leading-relaxed text-[#35506E] dark:text-sky-100/80">
               {t.profile.mergeBody}
             </p>
@@ -654,469 +1119,200 @@ export function ProfileModule() {
           </div>
         )}
 
-        {(authError || accountNotice) && (
-          <div className="rounded-xl border border-sky-400/35 bg-sky-500/10 px-3.5 py-2.5 text-xs text-[#0C1E38] dark:text-sky-100 flex items-center justify-between gap-2">
-            <span>{authError || accountNotice}</span>
-            <button
-              type="button"
-              onClick={() => {
-                clearAuthError();
-                setAccountNotice(null);
-              }}
-              className="text-xs underline cursor-pointer shrink-0"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {authUser ? (
-          <div className="space-y-3 pt-1">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
-              <span>{t.profile.logoutNote}</span>
-              {lastSyncedAt && (
-                <span className="font-mono-num">
-                  Last synced: {new Date(lastSyncedAt).toLocaleTimeString()}
-                </span>
-              )}
+        {/* Compact 4-Metric Journey Summary Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={() => openTool('prayer-times')}
+            className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
+              <span>Salah Today</span>
+              <Sun className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-300" />
             </div>
-
-            <button
-              type="button"
-              onClick={() => setShowChangePassword((v) => !v)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-sky-300/60 dark:border-sky-400/25 px-3 text-xs font-medium text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              <span>
-                {authUser.hasPassword ? 'Change Account Password' : 'Set Local Password'}
-              </span>
-            </button>
-
-            {showChangePassword && (
-              <form
-                onSubmit={(e) => void handleChangePassword(e)}
-                className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1"
-              >
-                {authUser.hasPassword && (
-                  <input
-                    type="password"
-                    required
-                    value={currentPasswordInput}
-                    onChange={(e) => setCurrentPasswordInput(e.target.value)}
-                    placeholder="Current password"
-                    className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
-                  />
-                )}
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={newPasswordInput}
-                  onChange={(e) => setNewPasswordInput(e.target.value)}
-                  placeholder="New password (8+ chars)"
-                  className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
-                />
-                <button
-                  type="submit"
-                  className="noor-btn-3d min-h-[42px] px-4 rounded-xl text-white text-xs font-semibold cursor-pointer"
-                >
-                  Save Password
-                </button>
-              </form>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
-              {t.profile.guestDescription}
+            <p className="mt-1 font-mono-num text-xl font-bold text-[#092B67] dark:text-[#F0F7FF]">
+              {todayPrayersDone} / 5
             </p>
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
-                <button
-                  type="button"
-                  onClick={() => setAuthTab('login')}
-                  className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
-                    authTab === 'login'
-                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
-                      : 'text-[#496584] dark:text-[#98B4D4]'
-                  }`}
-                >
-                  {t.profile.loginTab}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAuthTab('register')}
-                  className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
-                    authTab === 'register'
-                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
-                      : 'text-[#496584] dark:text-[#98B4D4]'
-                  }`}
-                >
-                  {t.profile.registerTab}
-                </button>
-              </div>
-
-              {authConfig?.googleOAuthConfigured ? (
-                <button
-                  type="button"
-                  disabled={authLoading}
-                  onClick={() => void loginWithGooglePopup()}
-                  className="w-full sm:w-auto min-h-[40px] px-4 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-white dark:bg-[#0D1E3A] text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400/60 disabled:opacity-50 cursor-pointer text-center"
-                >
-                  {t.profile.continueGoogle}
-                </button>
-              ) : (
-                <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-                  Google Sign-In requires GOOGLE_CLIENT_ID &amp; GOOGLE_CLIENT_SECRET
-                </span>
-              )}
-            </div>
-
-            <form
-              onSubmit={(e) => void handleAuthSubmit(e)}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
-            >
-              {authTab === 'register' && (
-                <input
-                  type="text"
-                  required
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder={t.profile.nameLabel}
-                  aria-label={t.profile.nameLabel}
-                  className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
-                />
-              )}
-              <input
-                type="email"
-                required
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                placeholder={t.profile.emailLabel}
-                aria-label={t.profile.emailLabel}
-                className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
-              />
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder={t.profile.passwordLabel}
-                aria-label={t.profile.passwordLabel}
-                className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
-              />
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="noor-btn-3d min-h-[42px] px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-              >
-                {authTab === 'login' ? (
-                  <>
-                    <LogIn className="h-3.5 w-3.5" />
-                    <span>{t.profile.signInBtn}</span>
-                  </>
-                ) : (
-                  <>
-                    <UserPlus className="h-3.5 w-3.5" />
-                    <span>{t.profile.createAccountBtn}</span>
-                  </>
-                )}
-              </button>
-            </form>
-
-            {authTab === 'login' && (
-              <div className="flex items-center justify-between text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-                <button
-                  type="button"
-                  onClick={() => void handlePasswordResetCheck()}
-                  className="underline hover:text-sky-600 dark:hover:text-sky-300 cursor-pointer"
-                >
-                  Forgot password?
-                </button>
-                {!isOnline && <span>Connect briefly to sign in or register.</span>}
-              </div>
-            )}
-          </div>
-        )}
-      </SurfaceCard>
-
-      {/* Global Arabic Display Style & Centralized Settings Hub Shortcut */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        <SurfaceCard accent="violet" className="p-4 sm:p-6 space-y-4">
-          <div>
-            <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-              {preferences.language === 'bn'
-                ? 'আরবি ফন্ট স্টাইল (গ্লোবাল)'
-                : 'Global Arabic Typography Style'}
-            </h3>
-            <p className="mt-1 text-xs text-[#496584] dark:text-[#98B4D4]">
-              {preferences.language === 'bn'
-                ? 'কুরআন, দোয়া, হাদিস ও বুকমার্কের আরবি লেখা নূরানী বা স্ট্যান্ডার্ড শৈলীতে দেখুন'
-                : 'Applies globally across Digital Quran, Duas, Hadiths & Bookmarks'}
-            </p>
-          </div>
-          <ArabicStyleSelector />
-        </SurfaceCard>
-
-        <SurfaceCard accent="sky" className="p-4 sm:p-6 flex flex-col justify-between gap-4 islamic-lattice">
-          <div className="flex items-start gap-3.5">
-            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-sky-400 to-teal-500 text-white shadow-md shadow-sky-500/25 flex items-center justify-center shrink-0">
-              <Settings className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                {preferences.language === 'bn'
-                  ? 'সব সেটিংস এক জায়গায়'
-                  : 'All App Preferences & Controls'}
-              </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
-                Theme, language, GPS &amp; prayer methods, Quran reading layers, Adhan audio, browser alerts, and offline PDF storage are now organized cleanly inside Settings.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 px-3 py-2.5 bg-sky-50/60 dark:bg-[#09152B]">
-              <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">Theme &amp; Language</span>
-              <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] capitalize">
-                {preferences.appTheme === 'premium-3d' ? 'QALB Premium 3D' : 'Classic QALB'} · {preferences.theme} · {preferences.language.toUpperCase()}
-              </p>
-            </div>
-            <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 px-3 py-2.5 bg-sky-50/60 dark:bg-[#09152B]">
-              <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">Location &amp; Method</span>
-              <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
-                {preferences.location.city} · {preferences.madhab}
-              </p>
-            </div>
-          </div>
+          </button>
 
           <button
             type="button"
-            onClick={() => setActiveTab('settings')}
-            className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+            onClick={() => openSurah(readingProgress.surahNumber)}
+            className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
           >
-            <Settings className="h-4 w-4" />
-            <span>
-              {preferences.language === 'bn' ? 'সেটিংস খুলুন' : 'Open Centralized Settings'}
-            </span>
-          </button>
-        </SurfaceCard>
-      </div>
-
-      {/* Saved Bookmarks & Favorites Library */}
-      <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="font-display text-xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-              Saved Library ({bookmarks.length} {t.profile.savedBookmarks} · {favorites.length}{' '}
-              {t.profile.savedFavorites})
-            </h3>
-            <p className="text-xs text-[#5C7896] dark:text-[#86A4C4] mt-0.5">
-              {authUser
-                ? 'Stored locally in IndexedDB and synced to your personal account.'
-                : 'Stored locally offline in IndexedDB and SQLite guest storage.'}
+            <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
+              <span>Last Surah</span>
+              <BookOpen className="h-3.5 w-3.5 text-[#0D9488] dark:text-emerald-300" />
+            </div>
+            <p className="mt-1 text-sm font-bold text-[#092B67] dark:text-[#F0F7FF] truncate">
+              {readingProgress.surahNameEnglish} · {readingProgress.ayahNumber}
             </p>
-          </div>
+          </button>
 
-          <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20">
-            <button
-              type="button"
-              onClick={() => setSavedCollection('bookmarks')}
-              className={`min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                savedCollection === 'bookmarks'
-                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
-                  : 'text-[#496584] dark:text-[#98B4D4]'
-              }`}
-            >
-              <Bookmark className="h-3.5 w-3.5 shrink-0" />
-              <span>Bookmarks ({bookmarks.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSavedCollection('favorites');
-                if (bookmarkFilter === 'ai_answer') setBookmarkFilter('all');
-              }}
-              className={`min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                savedCollection === 'favorites'
-                  ? 'bg-gradient-to-r from-rose-500 to-orange-500 text-white shadow-sm'
-                  : 'text-[#496584] dark:text-[#98B4D4]'
-              }`}
-            >
-              <Heart className="h-3.5 w-3.5 shrink-0" />
-              <span>Favorites ({favorites.length})</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => openTool('tasbih')}
+            className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
+              <span>{t.profile.lifetimeTasbih}</span>
+              <Sparkles className="h-3.5 w-3.5 text-[#B7791F] dark:text-amber-300" />
+            </div>
+            <p className="mt-1 font-mono-num text-xl font-bold text-[#092B67] dark:text-[#F0F7FF]">
+              {totalTasbihLifetime.toLocaleString()}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openTool('quiz')}
+            className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
+              <span>Learning</span>
+              <Award className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" />
+            </div>
+            <p className="mt-1 font-mono-num text-xl font-bold text-[#092B67] dark:text-[#F0F7FF]">
+              {learningProgress.completedTopicIds.length}/27
+            </p>
+          </button>
         </div>
 
-        {/* Search Saved Items + Type Tabs */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="relative flex-1">
-            <Search className="h-4 w-4 text-[#5C7896] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={savedSearch}
-              onChange={(e) => setSavedSearch(e.target.value)}
-              placeholder={`Search saved ${savedCollection} in English, বাংলা, العربية, or reference...`}
-              aria-label="Search saved library"
-              className="w-full min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] ltr:pl-10 ltr:pr-11 rtl:pr-10 rtl:pl-11 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
-            />
-            {savedSearch && (
-              <button
-                type="button"
-                onClick={() => setSavedSearch('')}
-                aria-label="Clear saved search"
-                className="absolute ltr:right-1.5 rtl:left-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#5C7896] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {(
-              [
-                { id: 'all', label: 'All' },
-                { id: 'ayah', label: 'Quran' },
-                { id: 'dua', label: 'Dua' },
-                { id: 'hadith', label: 'Hadith' },
-                ...(savedCollection === 'bookmarks'
-                  ? [{ id: 'ai_answer' as const, label: 'AI Answers' }]
-                  : []),
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setBookmarkFilter(tab.id)}
-                className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
-                  bookmarkFilter === tab.id
-                    ? 'noor-btn-3d text-white'
-                    : 'bg-sky-100/80 dark:bg-[#09152B] text-[#496584] dark:text-[#98B4D4]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {shareNote && (
-          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-            {shareNote}
-          </p>
-        )}
-
-        {filteredSavedItems.length === 0 ? (
-          <EmptyState
-            title={`No ${savedCollection} matched`}
-            description={
-              savedSearch
-                ? 'Try clearing your search filter or switching tabs.'
-                : 'Save Duas, Hadiths, Quran Ayahs, or QALB AI answers to keep them organized here.'
-            }
-            action={
-              <button
-                type="button"
-                onClick={() => openSurah(readingProgress.surahNumber)}
-                className="noor-btn-3d inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-              >
-                <BookOpen className="h-4 w-4" />
-                <span>Open Quran</span>
-              </button>
-            }
+        {/* B. Account Section */}
+        <MenuCategoryGroup
+          title={lang === 'bn' ? 'অ্যাকাউন্ট' : lang === 'ar' ? 'الحساب' : 'Account'}
+        >
+          <MenuListRow
+            testId="profile-row-personal-info"
+            icon={<User className="h-[18px] w-[18px]" />}
+            label="Personal Information"
+            valueHint={authUser ? authUser.name : 'Guest Companion'}
+            onClick={() => setSubView('account')}
           />
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredSavedItems.map((item) => (
-              <SurfaceCard
-                key={item.id}
-                accent={savedCollection === 'bookmarks' ? 'amber' : 'orange'}
-                className="p-4 sm:p-5 flex flex-col justify-between gap-3"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
-                        {savedCollection === 'bookmarks' ? (
-                          <Bookmark className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                        ) : (
-                          <Heart className="h-3.5 w-3.5 shrink-0 text-rose-500" />
-                        )}
-                        <span className="truncate">{item.subtitle}</span>
-                      </p>
-                      <h4 className="mt-1 text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                        {item.title}
-                      </h4>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Remove from ${savedCollection}`}
-                      onClick={() => {
-                        if (savedCollection === 'bookmarks') {
-                          void toggleBookmark(item as (typeof bookmarks)[number]);
-                        } else {
-                          void toggleFavorite(item as (typeof favorites)[number]);
-                        }
-                      }}
-                      className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#5C7896] hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
+          <MenuListRow
+            testId="profile-row-edit-profile"
+            icon={<KeyRound className="h-[18px] w-[18px]" />}
+            label="Edit Profile & Account"
+            valueHint={
+              authUser
+                ? authUser.hasPassword
+                  ? 'Password & Sync'
+                  : 'Set Password'
+                : 'Sign In / Register'
+            }
+            onClick={() => {
+              if (authUser) setShowChangePassword(true);
+              setSubView('account');
+            }}
+          />
+          <MenuListRow
+            testId="profile-row-account-preferences"
+            icon={<Settings className="h-[18px] w-[18px]" />}
+            label="Account Preferences"
+            valueHint={`${preferences.appTheme === 'premium-3d' ? 'QALB Premium 3D' : 'Classic QALB'} · ${preferences.language.toUpperCase()}`}
+            onClick={() => setActiveTab('settings')}
+          />
+          <MenuListRow
+            testId="profile-row-backup"
+            icon={<Cloud className="h-[18px] w-[18px]" />}
+            label="Backup & Restore"
+            valueHint={
+              authUser
+                ? isOnline
+                  ? 'Cloud Synced'
+                  : 'Offline'
+                : `${offlineSurahCount} Surahs Saved`
+            }
+            onClick={() => setSubView('backup')}
+          />
+        </MenuCategoryGroup>
 
-                  {item.arabic && (
-                    <p
-                      dir="rtl"
-                      className="font-arabic text-xl text-right text-[#0C1E38] dark:text-[#F0F7FF]"
-                    >
-                      {item.arabic}
-                    </p>
-                  )}
+        {/* C. Personal Islamic Journey */}
+        <MenuCategoryGroup
+          title={
+            lang === 'bn'
+              ? 'ব্যক্তিগত ইবাদত ও অগ্রগতি'
+              : lang === 'ar'
+                ? 'رحلتي الإسلامية'
+                : 'Personal Islamic Journey'
+          }
+        >
+          <MenuListRow
+            testId="profile-row-quran-progress"
+            icon={<BookOpen className="h-[18px] w-[18px]" />}
+            label="Quran Reading Progress"
+            valueHint={`${readingProgress.surahNameEnglish} · ${readingProgress.ayahNumber}`}
+            onClick={() => openSurah(readingProgress.surahNumber)}
+          />
+          <MenuListRow
+            testId="profile-row-learning-progress"
+            icon={<Award className="h-[18px] w-[18px]" />}
+            label="Learning Progress"
+            valueHint={`${learningProgress.completedTopicIds.length}/27 Topics · ${quizAttempts.length} Quizzes`}
+            onClick={() => openTool('quiz')}
+          />
+          <MenuListRow
+            testId="profile-row-tasbih-progress"
+            icon={<Sparkles className="h-[18px] w-[18px]" />}
+            label="Tasbih Progress"
+            valueHint={`${totalTasbihLifetime.toLocaleString()} Counts`}
+            onClick={() => openTool('tasbih')}
+          />
+          <MenuListRow
+            testId="profile-row-saved-items"
+            icon={<Bookmark className="h-[18px] w-[18px]" />}
+            label="Saved Items & Bookmarks"
+            valueHint={`${bookmarks.length} Bookmarks · ${favorites.length} Favorites`}
+            onClick={() => setSubView('saved')}
+          />
+        </MenuCategoryGroup>
 
-                  {item.translation && (
-                    <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4] whitespace-pre-line line-clamp-4">
-                      {item.translation}
-                    </p>
-                  )}
-                </div>
-
-                <div className="pt-2 border-t border-sky-200/60 dark:border-sky-400/15 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4] truncate max-w-full">
-                    {item.reference ?? ''}
-                  </span>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopySaved(item)}
-                      aria-label={`Copy ${item.title}`}
-                      className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#496584] dark:text-[#98B4D4] hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
-                    >
-                      {copiedId === item.id ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-500" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      <span>{copiedId === item.id ? 'Copied' : 'Copy'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleShareSaved(item)}
-                      aria-label={`Share ${item.title}`}
-                      className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[#496584] dark:text-[#98B4D4] hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
-                    >
-                      <Share2 className="h-3.5 w-3.5" />
-                      <span>Share</span>
-                    </button>
-                  </div>
-                </div>
-              </SurfaceCard>
-            ))}
-          </div>
-        )}
-      </section>
+        {/* D. Other */}
+        <MenuCategoryGroup
+          title={lang === 'bn' ? 'অন্যান্য' : lang === 'ar' ? 'أخرى' : 'Other'}
+        >
+          <MenuListRow
+            testId="profile-row-install"
+            icon={<Smartphone className="h-[18px] w-[18px]" />}
+            label={t.profile.installTitle}
+            valueHint={isStandalone ? t.profile.installedBadge : 'PWA Ready'}
+            onClick={() => setSubView('install')}
+          />
+          <MenuListRow
+            testId="profile-open-whats-new-btn"
+            icon={<Bell className="h-[18px] w-[18px]" />}
+            label="What's New in QALB"
+            valueHint={`v${CURRENT_APP_VERSION}`}
+            badgeCount={unreadAnnouncementsCount}
+            onClick={openWhatsNewCenter}
+          />
+          <MenuListRow
+            testId="profile-row-about"
+            icon={<Info className="h-[18px] w-[18px]" />}
+            label="About QALB"
+            valueHint={`v${CURRENT_APP_VERSION}`}
+            onClick={() => setSubView('about')}
+          />
+          <MenuListRow
+            testId="profile-row-privacy"
+            icon={<ShieldCheck className="h-[18px] w-[18px]" />}
+            label="Privacy Policy"
+            onClick={() => setSubView('privacy')}
+          />
+          <MenuListRow
+            testId="profile-row-terms"
+            icon={<FileText className="h-[18px] w-[18px]" />}
+            label="Terms & Conditions"
+            onClick={() => setSubView('terms')}
+          />
+          <MenuListRow
+            testId="profile-row-help"
+            icon={<HelpCircle className="h-[18px] w-[18px]" />}
+            label="Help & Support"
+            onClick={() => setSubView('help')}
+          />
+        </MenuCategoryGroup>
+      </div>
     </div>
   );
 }

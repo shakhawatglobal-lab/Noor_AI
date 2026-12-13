@@ -124,12 +124,23 @@ const VALID_TOOLS = new Set<ToolId>([
 
 const VALID_SETTINGS_SECTIONS = new Set<SettingsDeepLinkSection>([
   'appearance',
-  'notifications',
-  'whats-new',
-  'audio',
-  'quran',
+  'language',
   'location',
+  'hijri',
+  'audio',
+  'notifications',
+  'quran',
+  'quran-style',
+  'quran-translation',
+  'quran-pronunciation',
+  'learning',
+  'account',
   'storage',
+  'whats-new',
+  'about',
+  'privacy',
+  'terms',
+  'help',
 ]);
 
 function getInitialDeepLinkState(): {
