@@ -177,7 +177,7 @@ class AdhanAudioController {
         ms.metadata = new MediaMetadata({
           title: contextLabel || track.title,
           artist: track.reciter,
-          album: 'Noor AI Adhan',
+          album: 'QALB Adhan',
         });
       }
       ms.setActionHandler('play', () => {

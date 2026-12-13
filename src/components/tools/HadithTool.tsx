@@ -593,7 +593,7 @@ export function HadithTool() {
                 className="noor-btn-3d min-h-[40px] px-3.5 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Ask Noor AI</span>
+                <span>Ask QALB AI</span>
               </button>
             </div>
           </SurfaceCard>

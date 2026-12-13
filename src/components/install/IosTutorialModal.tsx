@@ -201,13 +201,13 @@ export function IosTutorialModal({
                 <div className="mx-auto max-w-[280px] rounded-2xl border border-white/20 bg-white/10 p-3 backdrop-blur-md space-y-3">
                   <div className="h-14 rounded-xl bg-gradient-to-r from-sky-500/20 to-cyan-500/20 border border-cyan-300/25 flex items-center px-3 gap-2.5">
                     <img
-                      src={resolvePublicAsset('icon.svg')}
-                      alt=""
-                      className="h-8 w-8 rounded-lg"
+                      src={resolvePublicAsset('qalb-logo.jpg')}
+                      alt="QALB"
+                      className="h-8 w-8 rounded-lg object-cover bg-[#FDFBF7]"
                     />
                     <div className="text-left">
-                      <p className="text-xs font-bold text-white">Noor AI</p>
-                      <p className="text-[10px] text-cyan-200">Install Noor AI</p>
+                      <p className="text-xs font-bold text-white">QALB</p>
+                      <p className="text-[10px] text-cyan-200">Install QALB</p>
                     </div>
                   </div>
                   {/* iPhone Safari Bottom Toolbar */}
@@ -233,7 +233,7 @@ export function IosTutorialModal({
                     className="h-9 w-9 rounded-xl shadow-sm"
                   />
                   <div className="min-w-0 text-left">
-                    <p className="text-xs font-bold truncate">Noor AI — Install Center</p>
+                    <p className="text-xs font-bold truncate">QALB — Install Center</p>
                     <p className="text-[10px] text-slate-500 truncate">
                       shakhawatglobal-lab.github.io
                     </p>
@@ -266,7 +266,7 @@ export function IosTutorialModal({
                     className="h-11 w-11 rounded-2xl shadow-md ring-1 ring-cyan-400/50"
                   />
                   <div className="text-left">
-                    <p className="text-sm font-bold text-[#0C1E38]">Noor AI</p>
+                    <p className="text-sm font-bold text-[#0C1E38]">QALB</p>
                     <p className="text-[10px] text-slate-500 font-mono-num">
                       shakhawatglobal-lab.github.io
                     </p>

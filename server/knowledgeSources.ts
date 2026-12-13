@@ -82,7 +82,7 @@ const SOURCE_REGISTRY: KnowledgeSourceMetadata[] = [
   {
     sourceId: 'src-hadith-curated',
     sourceType: 'hadith',
-    title: 'Noor AI Verified Hadith Corpus (Kutub as-Sittah & Riyad as-Salihin)',
+    title: 'QALB Verified Hadith Corpus (Kutub as-Sittah & Riyad as-Salihin)',
     authorOrCompiler:
       'Al-Bukhari, Muslim, At-Tirmidhi, Abu Dawud, An-Nasa’i, Ibn Majah & An-Nawawi',
     language: 'multilingual',
@@ -118,7 +118,7 @@ const SOURCE_REGISTRY: KnowledgeSourceMetadata[] = [
     sourceId: 'src-fiqh-reference',
     sourceType: 'fiqh',
     title: 'Comparative Sunni Fiqh & Seerah Reference Summaries',
-    authorOrCompiler: 'Noor AI Structured Reference Corpus',
+    authorOrCompiler: 'QALB Structured Reference Corpus',
     language: 'multilingual',
     editionOrVersion: 'v1.0-reviewed',
     sourceLocation: 'server/fiqhCorpus.ts',

@@ -191,7 +191,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
   useEffect(() => {
     let active = true;
     const mosquePrimary = resolvePublicAsset('assets/themes/noor-premium-mosque.webp');
-    const iconUrl = resolvePublicAsset('icon.svg');
+    const iconUrl = resolvePublicAsset('qalb-logo.jpg');
 
     // Warm secondary prayer environments quietly in background
     void preloadHeroAsset(resolvePublicAsset('assets/themes/noor-premium-mosque-day.webp'));
@@ -289,7 +289,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Noor AI — Your Islamic Companion"
+      aria-label="QALB — Your Complete Islamic Companion"
       data-noor-splash="true"
       data-testid="noor-living-splash"
       onClick={handleUserDismiss}
@@ -652,27 +652,27 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           </svg>
         </div>
 
-        {/* Noor AI Glowing Squircle App Icon */}
+        {/* Official Approved QALB Squircle App Logo */}
         <div className="relative mt-1.5 sm:mt-2 flex items-center justify-center">
           <div
             aria-hidden="true"
-            className="noor-hero-lantern-glow absolute -inset-2.5 rounded-[28px] bg-cyan-400/40 blur-lg"
+            className="noor-hero-lantern-glow absolute -inset-3 rounded-[28px] bg-amber-300/35 blur-xl"
           />
-          <div className="relative h-[68px] w-[68px] sm:h-[82px] sm:w-[82px] rounded-[20px] sm:rounded-[24px] overflow-hidden border-2 border-cyan-300/85 bg-[#04141E] shadow-[0_0_28px_rgba(34,211,238,0.65),0_12px_26px_rgba(2,12,27,0.65)]">
+          <div className="relative h-[76px] w-[76px] sm:h-[90px] sm:w-[90px] rounded-[22px] sm:rounded-[26px] overflow-hidden border-2 border-[#FDE68A]/90 bg-[#FDFBF7] shadow-[0_0_32px_rgba(234,179,8,0.42),0_12px_28px_rgba(2,12,27,0.68)]">
             <img
-              src={resolvePublicAsset('icon.svg')}
-              alt="Noor AI"
-              className="h-full w-full object-cover scale-[1.04]"
+              src={resolvePublicAsset('qalb-logo.jpg')}
+              alt="QALB (قلب)"
+              className="h-full w-full object-cover scale-[1.06]"
             />
           </div>
         </div>
 
-        {/* Main Title: Noor AI */}
-        <h1 className="mt-2.5 sm:mt-3 font-display text-[36px] sm:text-[46px] font-bold tracking-tight leading-none bg-gradient-to-b from-[#FFF9DC] via-[#F9D67A] to-[#D99B2B] bg-clip-text text-transparent drop-shadow-[0_3px_10px_rgba(3,18,40,0.68)]">
-          Noor AI
+        {/* Main Title: QALB */}
+        <h1 className="mt-2.5 sm:mt-3 font-display text-[36px] sm:text-[46px] font-bold tracking-[0.06em] leading-none bg-gradient-to-b from-[#FFFDF7] via-[#F9D67A] to-[#D99B2B] bg-clip-text text-transparent drop-shadow-[0_3px_10px_rgba(3,18,40,0.68)]">
+          QALB
         </h1>
 
-        {/* Arabic Branding: نور AI · بسم الله with flanking gold hairline rules */}
+        {/* Arabic Branding: قلب · بسم الله with flanking gold hairline rules */}
         <div className="mt-1.5 sm:mt-2 flex items-center justify-center gap-2.5 sm:gap-3.5 w-full max-w-[300px] sm:max-w-[340px]">
           <span
             aria-hidden="true"
@@ -685,7 +685,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
             dir="rtl"
             className="font-arabic text-base sm:text-xl font-medium text-white drop-shadow-[0_2px_6px_rgba(3,18,40,0.68)] whitespace-nowrap leading-none"
           >
-            نور AI · بسم الله
+            قلب · بسم الله
           </p>
           <span
             aria-hidden="true"
@@ -696,9 +696,9 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           </span>
         </div>
 
-        {/* Tagline: Your Islamic Companion */}
+        {/* Tagline: Connect Your Heart to Faith */}
         <p className="mt-1 font-display italic text-[14px] sm:text-[17px] text-white/95 tracking-wide drop-shadow-[0_2px_6px_rgba(3,18,40,0.65)]">
-          Your Islamic Companion
+          Connect Your Heart to Faith
         </p>
 
         {/* Delicate Golden Diamond Divider */}

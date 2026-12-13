@@ -169,7 +169,7 @@ function attachBengaliTransliteration(
     hasVerifiedBengaliTranslit: hasVerified,
     bengaliTranslitNote: hasVerified
       ? 'Reviewed Ayah-by-Ayah Bengali pronunciation guide (বাংলা উচ্চারণ). Pronunciation aids are not a translation and do not replace reciting the Arabic Quran.'
-      : 'A verified Ayah-by-Ayah Bengali pronunciation dataset is currently available for selected daily Surahs (Al-Fatihah, Al-Qadr, Al-Asr, and Al-Fil through An-Nas). To uphold Quranic integrity, Noor AI does not fabricate unverified Bengali transliterations for remaining Surahs—please use the Arabic text, verified English Transliteration, or Mishary Alafasy audio recitation.',
+      : 'A verified Ayah-by-Ayah Bengali pronunciation dataset is currently available for selected daily Surahs (Al-Fatihah, Al-Qadr, Al-Asr, and Al-Fil through An-Nas). To uphold Quranic integrity, QALB does not fabricate unverified Bengali transliterations for remaining Surahs—please use the Arabic text, verified English Transliteration, or Mishary Alafasy audio recitation.',
   };
 }
 

@@ -89,9 +89,12 @@ import {
 import { calculatePrayerTimesOffline } from '../utils/offlinePrayers';
 import { resolveEffectivePrayerSettings } from '../utils/prayerMethodResolver';
 import {
+  QALB_REBRANDING_ANNOUNCEMENT_ID,
   applyAnnouncementAction,
   getUnreadAnnouncementsCount,
+  hasSeenQalbRebrandingAnnouncement,
   markAllAnnouncementsSeenInMap,
+  markQalbRebrandingAnnouncementSeen,
   normalizeAnnouncementDeferrals,
   normalizeAnnouncementStates,
   selectNextPopupAnnouncement,
@@ -619,10 +622,13 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   const [prayerLogError, setPrayerLogError] = useState<string | null>(null);
   const [tasbihItems, setTasbihItems] = useState<TasbihItem[]>(DEFAULT_TASBIH_LOCAL);
   const tasbihItemsRef = useRef<TasbihItem[]>(DEFAULT_TASBIH_LOCAL);
+  const [qalbRebrandingSeen, setQalbRebrandingSeen] = useState<boolean>(() =>
+    hasSeenQalbRebrandingAnnouncement()
+  );
   const [conversations, setConversations] = useState<AIConversation[]>([
     {
       id: 'conv-default',
-      title: 'Noor AI Conversation',
+      title: 'QALB Conversation',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
@@ -1506,7 +1512,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         if (!active) return;
         setLocationStatus('permission_prompt');
         setLocationStatusMessage(
-          'Enable location access so Noor AI can automatically detect your area and calculate exact local Salah times.'
+          'Enable location access so QALB can automatically detect your area and calculate exact local Salah times.'
         );
         if (!alreadyPrompted) {
           await offlineDb.markGpsPromptAttempted();
@@ -1707,7 +1713,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         );
       } else if (result.reason === 'ios_needs_home_screen') {
         setPushMessage(
-          'On iPhone/iPad, tap Share → Add to Home Screen first, then open Noor AI from your Home Screen icon to enable Web Push.'
+          'On iPhone/iPad, tap Share → Add to Home Screen first, then open QALB from your Home Screen icon to enable Web Push.'
         );
       } else if (result.reason === 'ios_too_old') {
         setPushMessage('Web Push on iPhone/iPad requires iOS / iPadOS 16.4 or newer.');
@@ -1871,7 +1877,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         );
       } else if (result.reason === 'ios_needs_home_screen') {
         setPushMessage(
-          'On iPhone/iPad, tap Share → Add to Home Screen first, then open Noor AI from your Home Screen icon to enable notifications.'
+          'On iPhone/iPad, tap Share → Add to Home Screen first, then open QALB from your Home Screen icon to enable notifications.'
         );
       } else if (result.reason === 'ios_too_old') {
         setPushMessage('Web Push on iPhone/iPad requires iOS / iPadOS 16.4 or newer.');
@@ -2269,7 +2275,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
               const message =
                 err instanceof Error && err.message
                   ? err.message
-                  : 'Unable to reach Noor AI assistant right now. Please try again.';
+                  : 'Unable to reach QALB AI assistant right now. Please try again.';
               const failedItem: AIFailedPrompt = {
                 id: `fail-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
                 conversationId,
@@ -2897,6 +2903,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
   const exploreWhatsNewAnnouncement = useCallback(
     async (announcement: AppAnnouncement, options?: { fromPopup?: boolean }) => {
+      if (announcement.id === QALB_REBRANDING_ANNOUNCEMENT_ID) {
+        markQalbRebrandingAnnouncementSeen();
+        setQalbRebrandingSeen(true);
+      }
       if (options?.fromPopup) {
         setSessionPopupSettled(true);
       }
@@ -2998,6 +3008,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             deferrals: announcementDeferrals,
             sessionDeferredIds,
             sessionPopupSettled,
+            rebrandingSeen: qalbRebrandingSeen,
           }),
     [
       loadingState,
@@ -3005,6 +3016,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       announcementDeferrals,
       sessionDeferredIds,
       sessionPopupSettled,
+      qalbRebrandingSeen,
     ]
   );
 

@@ -72,7 +72,7 @@ const COPY = {
       'Authentic open-licensed Adhan styles, live preview player, offline downloads, and per-prayer audio schedules',
     masterAdhan: 'Master Adhan at Prayer Time',
     masterAdhanDesc:
-      'Play full Adhan audio or chime automatically when Noor AI is open at prayer time',
+      'Play full Adhan audio or chime automatically when QALB is open at prayer time',
     browserAlerts: 'Browser Notifications',
     playbackMode: 'Sound Mode',
     fullAdhan: 'Full Adhan',
@@ -80,7 +80,7 @@ const COPY = {
     silentMode: 'Silent',
     volumeLabel: 'In-App Adhan Volume',
     volumeNotice:
-      'Controls Noor AI’s in-app audio player volume (0–100%). Web browsers cannot adjust your device’s system/hardware volume.',
+      'Controls QALB’s in-app audio player volume (0–100%). Web browsers cannot adjust your device’s system/hardware volume.',
     testAdhan: 'Test Adhan Now',
     stopAdhan: 'Stop Adhan',
     recordingsHeading: 'Premium Adhan Audio Library',
@@ -100,7 +100,7 @@ const COPY = {
       'যাচাইকৃত বিভিন্ন শৈলীর আযান রেকর্ডিং, প্রিভিউ প্লেয়ার, অফলাইন ডাউনলোড এবং প্রতি ওয়াক্তের আলাদা সেটিংস',
     masterAdhan: 'নামাজের সময় আযান চালু রাখুন',
     masterAdhanDesc:
-      'নূর এআই খোলা থাকা অবস্থায় ওয়াক্ত হলে স্বয়ংক্রিয়ভাবে পূর্ণ আযান বা ধ্বনি বাজবে',
+      'QALB খোলা থাকা অবস্থায় ওয়াক্ত হলে স্বয়ংক্রিয়ভাবে পূর্ণ আযান বা ধ্বনি বাজবে',
     browserAlerts: 'ব্রাউজার নোটিফিকেশন',
     playbackMode: 'শব্দের ধরন',
     fullAdhan: 'পূর্ণ আযান',
@@ -1016,7 +1016,7 @@ export function AdhanSettingsPanel() {
               <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Background / minimized tab:</strong> Desktop browsers usually play audio; mobile Safari/Chrome may throttle suspended tabs.
             </li>
             <li>
-              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Screen locked / closed app:</strong> Web Push delivers notification banners &amp; text reminders; full spoken Adhan audio requires Noor AI to be open.
+              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Screen locked / closed app:</strong> Web Push delivers notification banners &amp; text reminders; full spoken Adhan audio requires QALB to be open.
             </li>
             <li>
               <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Offline audio:</strong> Works while open for any recording downloaded into browser Cache Storage.

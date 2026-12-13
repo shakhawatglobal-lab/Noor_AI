@@ -212,7 +212,7 @@ export function validateAndGroundCitations(
   // 3. Sensitive safety & disclaimer guard
   let disclaimer =
     raw.scholarlyDisclaimer?.trim() ||
-    'Noor AI provides educational Islamic knowledge grounded in available sources and is not a qualified Mufti. Consult a trusted local scholar for personal religious rulings.';
+    'QALB AI provides educational Islamic knowledge grounded in available sources and is not a qualified Mufti. Consult a trusted local scholar for personal religious rulings.';
 
   let finalAnswer = raw.answer ?? '';
   if (retrieval.sensitiveCategory === 'self_harm') {

@@ -1285,7 +1285,7 @@ export function QuranModule() {
                           Tafsir Study Architecture:{' '}
                         </span>
                         {ayah.tafsir ??
-                          `Verified Ayah ${surahDetail.meta.number}:${ayah.numberInSurah} (${surahDetail.meta.revelationType} revelation). Use the Noor AI Scholar for deeper contextual study referencing classical commentaries such as Tafsir Ibn Kathir.`}
+                          `Verified Ayah ${surahDetail.meta.number}:${ayah.numberInSurah} (${surahDetail.meta.revelationType} revelation). Use the QALB AI Scholar for deeper contextual study referencing classical commentaries such as Tafsir Ibn Kathir.`}
                       </div>
                     )}
                   </div>

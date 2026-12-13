@@ -259,15 +259,15 @@ export function InstallCenterPage() {
         {/* Reference Hero Lockup & Headline */}
         <div className="relative z-10 mx-auto max-w-5xl px-4 sm:px-6 pt-4 sm:pt-6">
           <div className="flex items-center justify-between gap-3">
-            {/* Noor AI App Icon + Brand Lockup */}
+            {/* QALB App Icon + Brand Lockup */}
             <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
               <div className="relative shrink-0">
-                <div className="absolute -inset-1.5 rounded-[22px] bg-gradient-to-tr from-cyan-400/75 via-emerald-400/50 to-sky-300/75 blur-md opacity-90" />
-                <div className="relative h-16 w-16 sm:h-20 sm:w-20 rounded-[20px] border-2 border-cyan-300/90 bg-[#04142B] p-1.5 shadow-[0_0_26px_rgba(34,211,238,0.55)] overflow-hidden">
+                <div className="absolute -inset-1.5 rounded-[22px] bg-gradient-to-tr from-[#FDE68A]/70 via-teal-400/50 to-amber-300/75 blur-md opacity-90" />
+                <div className="relative h-16 w-16 sm:h-20 sm:w-20 rounded-[20px] border-2 border-[#E9C46A]/90 bg-[#FDFBF7] p-0.5 shadow-[0_0_26px_rgba(234,179,8,0.4)] overflow-hidden">
                   <img
-                    src={resolvePublicAsset('icon.svg')}
+                    src={resolvePublicAsset('qalb-logo.jpg')}
                     alt={t.brandTitle}
-                    className="h-full w-full rounded-[14px] object-contain"
+                    className="h-full w-full rounded-[16px] object-cover"
                   />
                 </div>
               </div>
@@ -677,11 +677,11 @@ export function InstallCenterPage() {
                         </span>
                       )}
                       {idx === 3 && (
-                        <span className="h-12 w-12 rounded-xl border border-cyan-400/70 bg-[#051B3B] p-1 shadow-[0_0_16px_rgba(34,211,238,0.45)] flex items-center justify-center">
+                        <span className="h-12 w-12 rounded-xl border border-[#E9C46A]/85 bg-[#FDFBF7] p-0.5 shadow-[0_0_16px_rgba(234,179,8,0.4)] flex items-center justify-center overflow-hidden">
                           <img
-                            src={resolvePublicAsset('icon.svg')}
+                            src={resolvePublicAsset('qalb-logo.jpg')}
                             alt=""
-                            className="h-full w-full rounded-lg object-contain"
+                            className="h-full w-full rounded-[9px] object-cover"
                           />
                         </span>
                       )}

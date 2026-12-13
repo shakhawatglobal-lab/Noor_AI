@@ -19,9 +19,9 @@ export const APP_THEMES: AppThemeDefinition[] = [
   {
     id: 'classic',
     name: {
-      en: 'Classic Noor',
-      bn: 'ক্লাসিক নূর',
-      ar: 'نور الكلاسيكي',
+      en: 'Classic QALB',
+      bn: 'ক্লাসিক কলব (QALB)',
+      ar: 'قلب الكلاسيكي',
     },
     badge: {
       en: 'Original Default',
@@ -29,23 +29,23 @@ export const APP_THEMES: AppThemeDefinition[] = [
       ar: 'الافتراضي الأصلي',
     },
     tagline: {
-      en: 'Original sky & sapphire aesthetic',
+      en: 'Clean sanctuary & deep sapphire aesthetic',
       bn: 'মূল আসমানী ও নীলকান্তমণি ডিজাইন',
       ar: 'التصميم السماوي والياقوتي الأصلي',
     },
     description: {
-      en: 'Preserves Noor AI’s familiar cards, typography, icons, prayer strip, and clean navigation exactly as originally crafted.',
-      bn: 'নূর এআই-এর চিরচেনা কার্ড, ফন্ট, আইকন, নামাজের সময়সূচী ও নেভিগেশন সম্পূর্ণ অপরিবর্তিত রাখে।',
-      ar: 'يحافظ على البطاقات والخطوط والأيقونات وجدول الصلاة والتنقل الأصلي لتطبيق نور AI كما هو.',
+      en: 'Preserves the familiar cards, typography, icons, prayer strip, and clean navigation cleanly across every module of QALB.',
+      bn: 'QALB অ্যাপের চিরচেনা কার্ড, ফন্ট, আইকন, নামাজের সময়সূচী ও নেভিগেশন সম্পূর্ণ অপরিবর্তিত রাখে।',
+      ar: 'يحافظ على البطاقات والخطوط والأيقونات وجدول الصلاة والتنقل الأصلي لتطبيق قلب (QALB) كما هو.',
     },
-    accentSwatch: ['#0EA5E9', '#14B8A6', '#10264A'],
+    accentSwatch: ['#0D9488', '#092B67', '#D99B2B'],
   },
   {
     id: 'premium-3d',
     name: {
-      en: 'Noor Premium 3D',
-      bn: 'নূর প্রিমিয়াম 3D',
-      ar: 'نور بريميوم ثلاثي الأبعاد',
+      en: 'QALB Premium 3D',
+      bn: 'কলব প্রিমিয়াম 3D',
+      ar: 'قلب بريميوم ثلاثي الأبعاد',
     },
     badge: {
       en: 'New · 3D Glass',
@@ -53,16 +53,16 @@ export const APP_THEMES: AppThemeDefinition[] = [
       ar: 'جديد · زجاج 3D',
     },
     tagline: {
-      en: 'Layered frosted glass, sunset mosque & 3D depth',
-      bn: 'স্বচ্ছ গ্লাস, সূর্যাস্ত মসজিদ ও 3D গভীরতা',
-      ar: 'زجاج ضبابي متدرج ومسجد الغروب وعمق ثلاثي الأبعاد',
+      en: 'Layered frosted glass, living mosque & 3D depth',
+      bn: 'স্বচ্ছ গ্লাস, জীবন্ত মসজিদ ও 3D গভীরতা',
+      ar: 'زجاج ضبابي متدرج ومشهد مسجد حي وعمق ثلاثي الأبعاد',
     },
     description: {
-      en: 'Transforms the entire app with luminous sky-to-ocean frosted glass, dimensional 3D controls, emerald-teal & royal-blue gradients, and sunset mosque scenery.',
-      bn: 'সমস্ত অ্যাপকে উজ্জ্বল আকাশ-নীল স্বচ্ছ গ্লাস, 3D বাটন, পান্না-নীল গ্রেডিয়েন্ট ও সূর্যাস্ত মসজিদের দৃশ্যে রূপান্তর করে।',
-      ar: 'يحوّل التطبيق بالكامل ببطاقات زجاجية شفافة وأزرار ثلاثية الأبعاد وتدرجات فيروزية وملكية ومشهد مسجد الغروب.',
+      en: 'Transforms the entire app with luminous sky-to-ocean frosted glass, dimensional 3D controls, emerald-teal & royal-blue gradients, and living mosque scenery.',
+      bn: 'সমস্ত অ্যাপকে উজ্জ্বল আকাশ-নীল স্বচ্ছ গ্লাস, 3D বাটন, পান্না-নীল গ্রেডিয়েন্ট ও জীবন্ত মসজিদের দৃশ্যে রূপান্তর করে।',
+      ar: 'يحوّل التطبيق بالكامل ببطاقات زجاجية شفافة وأزرار ثلاثية الأبعاد وتدرجات فيروزية وملكية ومشهد مسجد حي.',
     },
-    accentSwatch: ['#2F84D6', '#10B981', '#0F2958'],
+    accentSwatch: ['#2F84D6', '#10B981', '#092B67'],
   },
 ];
 

@@ -1,55 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
   <defs>
-    <radialGradient id="bgGlow" cx="50%" cy="42%" r="60%">
-      <stop offset="0%" stop-color="#0D3B46" />
-      <stop offset="55%" stop-color="#06181F" />
-      <stop offset="100%" stop-color="#040B0E" />
-    </radialGradient>
-    <linearGradient id="neonRing" x1="16%" y1="14%" x2="84%" y2="86%">
-      <stop offset="0%" stop-color="#22D3EE" />
-      <stop offset="50%" stop-color="#14B8A6" />
-      <stop offset="100%" stop-color="#10B981" />
+    <linearGradient id="qalb-ivory-bg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFDF9"/>
+      <stop offset="100%" stop-color="#F7F1E5"/>
     </linearGradient>
-    <linearGradient id="crescentGrad" x1="25%" y1="20%" x2="80%" y2="85%">
-      <stop offset="0%" stop-color="#E0F7FA" />
-      <stop offset="45%" stop-color="#22D3EE" />
-      <stop offset="100%" stop-color="#10B981" />
+    <linearGradient id="qalb-gold" x1="20" y1="10" x2="100" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4D57A"/>
+      <stop offset="50%" stop-color="#D99B2B"/>
+      <stop offset="100%" stop-color="#B7791F"/>
     </linearGradient>
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="8" result="blur" />
-      <feMerge>
-        <feMergeNode in="blur" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
+    <linearGradient id="qalb-teal-blue" x1="24" y1="36" x2="96" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0D9488"/>
+      <stop offset="55%" stop-color="#0B5F7A"/>
+      <stop offset="100%" stop-color="#092B67"/>
+    </linearGradient>
   </defs>
-
-  <rect width="512" height="512" rx="112" fill="url(#bgGlow)" />
-
-  <!-- Outer subtle circuit ring -->
-  <circle cx="256" cy="256" r="204" stroke="url(#neonRing)" stroke-opacity="0.32" stroke-width="3" />
-  <circle cx="256" cy="256" r="184" stroke="#22D3EE" stroke-opacity="0.14" stroke-width="1.5" stroke-dasharray="10 10" />
-
-  <!-- Islamic 8-point Rub el Hizb geometric lattice -->
-  <g filter="url(#glow)" opacity="0.9">
-    <rect x="136" y="136" width="240" height="240" rx="18" stroke="url(#neonRing)" stroke-width="6" fill="none" />
-    <rect x="136" y="136" width="240" height="240" rx="18" transform="rotate(45 256 256)" stroke="url(#neonRing)" stroke-width="6" fill="none" />
-  </g>
-
-  <!-- Inner sanctuary disc -->
-  <circle cx="256" cy="256" r="112" fill="#041016" fill-opacity="0.92" stroke="#14B8A6" stroke-opacity="0.45" stroke-width="2.5" />
-
-  <!-- Crescent moon -->
-  <path
-    d="M276 174C231.8 174 196 209.8 196 254C196 298.2 231.8 334 276 334C295.6 334 313.5 326.9 327.4 315.2C318.8 318.4 309.5 320.2 299.8 320.2C258.4 320.2 224.8 286.6 224.8 245.2C224.8 208.3 251.5 177.6 286.6 171.4C283.1 171.1 279.6 174 276 174Z"
-    fill="url(#crescentGrad)"
-    filter="url(#glow)"
-  />
-
-  <!-- Orbital star -->
-  <polygon
-    points="318,210 324,225 339,231 324,237 318,252 312,237 297,231 312,225"
-    fill="#E0F7FA"
-    filter="url(#glow)"
-  />
+  <rect width="120" height="120" rx="28" fill="url(#qalb-ivory-bg)"/>
+  <rect x="3" y="3" width="114" height="114" rx="25" stroke="url(#qalb-gold)" stroke-opacity="0.35" stroke-width="1.5"/>
+  <!-- Cusped Islamic Arch -->
+  <path d="M22 60 C22 45 31 38 35 36 C38 25 49 18 60 12 C71 18 82 25 85 36 C89 38 98 45 98 60" stroke="url(#qalb-gold)" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Glowing Crescent -->
+  <path d="M62 21 A9.5 9.5 0 1 0 70.5 34.5 A7.5 7.5 0 1 1 62 21 Z" fill="url(#qalb-gold)"/>
+  <!-- Minimalist Mosque Dome Silhouette -->
+  <path d="M47 51 C47 41 73 41 73 51 H47 Z" fill="url(#qalb-gold)" fill-opacity="0.55"/>
+  <rect x="59.2" y="37" width="1.6" height="5" fill="url(#qalb-gold)"/>
+  <!-- Calligraphy Heart Crest (قلب inspired curve) -->
+  <path d="M30 62 C32 76 47 80 60 72 C73 80 88 76 90 62 C85 69 75 69 69 57 C66 51 64 46 61.5 41 C58.5 49 56 59 48 64 C41 68 34 67 30 62 Z" fill="url(#qalb-teal-blue)"/>
+  <path d="M29 63 C35 79 52 80 60 71" stroke="url(#qalb-gold)" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- QALB Wordmark -->
+  <text x="60" y="100" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="21" letter-spacing="2.2" fill="#092B67">QALB</text>
+  <path d="M26 107 H94" stroke="url(#qalb-gold)" stroke-width="1.2" stroke-opacity="0.75" stroke-linecap="round"/>
 </svg>

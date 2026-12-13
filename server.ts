@@ -667,7 +667,7 @@ async function startServer() {
       });
       const targetOrigin = safeJsonForInlineScript(verifiedState.origin);
       res.send(`<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;text-align:center;">
-        <h3>Noor AI — Sign-in verified</h3>
+        <h3>QALB — Sign-in verified</h3>
         <p>Connecting your account...</p>
         <script>
           (function () {
@@ -797,7 +797,7 @@ async function startServer() {
       const prayerLogs = getPrayerLogs();
       const tasbih = getTasbihItems();
 
-      ensureConversation('conv-default', 'Noor AI Conversation');
+      ensureConversation('conv-default', 'QALB Conversation');
       const conversations = listConversations();
       const activeConvId = conversations[0]?.id ?? 'conv-default';
       const storedMessages = getChatMessages(activeConvId);
@@ -1601,7 +1601,7 @@ async function startServer() {
       }
       let remaining = deleteConversation(convId);
       if (remaining.length === 0) {
-        ensureConversation('conv-default', 'Noor AI Conversation');
+        ensureConversation('conv-default', 'QALB Conversation');
         remaining = listConversations();
       }
       const nextConvId = remaining[0].id;
@@ -2155,7 +2155,7 @@ async function startServer() {
         const result = await sendWebPushNotification({
           subscription: { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
           payload: {
-            title: 'Noor AI — Notification Active',
+            title: 'QALB — Notification Active',
             body: 'Background Prayer, Azan & Daily Dua alerts are connected to this device.',
             tag: `noor-test-${Date.now()}`,
             url: '?tab=settings&section=notifications',
@@ -2242,7 +2242,7 @@ async function startServer() {
   pushSchedulerTimer.unref();
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Noor AI server running on http://0.0.0.0:${PORT}`);
+    console.log(`QALB server running on http://0.0.0.0:${PORT}`);
   });
 
   let shuttingDown = false;

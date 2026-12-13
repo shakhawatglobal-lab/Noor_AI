@@ -133,7 +133,7 @@ export function classifyGeminiError(err: unknown): ClassifiedAIError {
     return {
       status: 503,
       code: 'AUTH_OR_CONFIG_ERROR',
-      message: 'Noor AI service configuration is temporarily unavailable. Please try again shortly.',
+      message: 'QALB AI service configuration is temporarily unavailable. Please try again shortly.',
       retryable: false,
     };
   }
@@ -153,10 +153,10 @@ export function classifyGeminiError(err: unknown): ClassifiedAIError {
       status: 429,
       code: 'RATE_LIMITED',
       message: shortWait
-        ? `Noor AI is receiving high traffic. Please retry in about ${shortWait}s.`
+        ? `QALB AI is receiving high traffic. Please retry in about ${shortWait}s.`
         : retryAfterSec && retryAfterSec > 120
-          ? 'Noor AI has reached its current API quota limit. Please try again later.'
-          : 'Noor AI is receiving high traffic right now. Please wait a moment and retry.',
+          ? 'QALB AI has reached its current API quota limit. Please try again later.'
+          : 'QALB AI is receiving high traffic right now. Please wait a moment and retry.',
       retryable: true,
       retryAfterSec: shortWait ?? (retryAfterSec ? undefined : 5),
     };
@@ -170,7 +170,7 @@ export function classifyGeminiError(err: unknown): ClassifiedAIError {
     return {
       status: 504,
       code: 'UPSTREAM_TIMEOUT',
-      message: 'Noor AI took too long to respond. Please retry your question.',
+      message: 'QALB AI took too long to respond. Please retry your question.',
       retryable: true,
     };
   }
@@ -186,7 +186,7 @@ export function classifyGeminiError(err: unknown): ClassifiedAIError {
     return {
       status: 503,
       code: 'UPSTREAM_UNAVAILABLE',
-      message: 'Noor AI servers are temporarily busy. Please retry in a moment.',
+      message: 'QALB AI servers are temporarily busy. Please retry in a moment.',
       retryable: true,
       retryAfterSec,
     };
@@ -629,7 +629,7 @@ export const ASSISTANT_RESPONSE_SCHEMA: Schema = {
     scholarlyDisclaimer: {
       type: Type.STRING,
       description:
-        'Brief reminder that Noor AI provides educational guidance, not a formal fatwa.',
+        'Brief reminder that QALB AI provides educational guidance, not a formal fatwa.',
     },
     suggestedFollowUps: {
       type: Type.ARRAY,
@@ -684,7 +684,7 @@ export function buildAssistantPromptPayload(params: {
     ? `User profile notes ${params.preferredMadhab} school for prayer timings; when juristic differences exist, present recognized Sunni Madhab views (Hanafi, Maliki, Shafi'i, Hanbali) respectfully when reliably sourced.`
     : `When juristic differences exist among Hanafi, Maliki, Shafi'i, and Hanbali schools, explain respectfully without claiming false consensus.`;
 
-  const systemInstruction = `You are Noor AI, a source-grounded Islamic knowledge companion.
+  const systemInstruction = `You are QALB AI (قلب), a source-grounded Islamic knowledge companion.
 
 PRINCIPLES:
 1. Accuracy: Never rewrite/invent Quran verses, Hadith numbers, collections, narrators, or gradings. Never claim Ijma where legitimate scholarly difference exists.
@@ -695,7 +695,7 @@ PRINCIPLES:
 
   const historyContext = params.history
     .slice(-6)
-    .map((m) => `${m.role === 'user' ? 'User' : 'Noor AI'}: ${m.content.slice(0, 260)}`)
+    .map((m) => `${m.role === 'user' ? 'User' : 'QALB AI'}: ${m.content.slice(0, 260)}`)
     .join('\n');
 
   const prompt = `${params.ragContext}

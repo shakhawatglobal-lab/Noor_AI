@@ -205,8 +205,8 @@ export function NotificationSettingsSection() {
             <span>iPhone &amp; iPad Setup Required for Background Push</span>
           </p>
           <p className="leading-relaxed">
-            Apple iOS (16.4+) only supports Web Push when Noor AI is installed to your Home Screen:
-            tap <strong>Share</strong> in Safari, choose <strong>Add to Home Screen</strong>, open Noor AI from the Home Screen icon, and then tap <strong>Enable Notifications</strong>.
+            Apple iOS (16.4+) only supports Web Push when QALB is installed to your Home Screen:
+            tap <strong>Share</strong> in Safari, choose <strong>Add to Home Screen</strong>, open QALB from the Home Screen icon, and then tap <strong>Enable Notifications</strong>.
           </p>
         </div>
       )}
@@ -231,7 +231,7 @@ export function NotificationSettingsSection() {
 
       {pushPlatform.isAndroid && pushPlatform.readinessCode === 'ready' && (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-[11px] text-emerald-800 dark:text-emerald-200">
-          Android device detected: Web Push supports background Prayer &amp; Dua delivery in both Chrome and the installed Noor AI PWA even when closed.
+          Android device detected: Web Push supports background Prayer &amp; Dua delivery in both Chrome and the installed QALB PWA even when closed.
         </div>
       )}
 

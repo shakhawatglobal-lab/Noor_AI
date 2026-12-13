@@ -33,6 +33,7 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         injectRegister: false,
         includeAssets: [
+          'qalb-logo.jpg',
           'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
@@ -46,16 +47,16 @@ export default defineConfig(({ mode }) => {
         ],
         manifest: {
           id: basePath,
-          name: 'Noor AI — Islamic Companion & Verified Knowledge',
-          short_name: 'Noor AI',
+          name: 'QALB (قلب) — Your Complete Islamic Companion',
+          short_name: 'QALB',
           description:
-            'Offline-first futuristic Islamic companion for Prayer Times, Qibla, Digital Tasbih, Verified Quran, Dua, Hadith, Zakat, Hijri Calendar, and Gemini Islamic Assistant.',
+            'QALB — Connect Your Heart to Faith. Your Complete Islamic Companion for Prayer Times, Qibla, Digital Tasbih, Verified Quran, Dua, Hadith, Zakat, Hijri Calendar, and Islamic AI Scholar.',
           start_url: basePath,
           scope: basePath,
           display: 'standalone',
           orientation: 'portrait-primary',
-          theme_color: '#040B0E',
-          background_color: '#040B0E',
+          theme_color: '#092B67',
+          background_color: '#FDFBF7',
           categories: ['lifestyle', 'education', 'books'],
           icons: [
             {
@@ -166,6 +167,7 @@ export default defineConfig(({ mode }) => {
         transformIndexHtml(html: string) {
           if (basePath === '/') return html;
           return html
+            .replace('href="/pwa-192x192.png"', `href="${basePath}pwa-192x192.png"`)
             .replace('href="/icon.svg"', `href="${basePath}icon.svg"`)
             .replace('href="/apple-touch-icon.png"', `href="${basePath}apple-touch-icon.png"`);
         },
@@ -272,9 +274,9 @@ export default defineConfig(({ mode }) => {
             fs.copyFileSync(indexFile, notFoundFile);
 
             const rawHtml = fs.readFileSync(indexFile, 'utf8');
-            const installTitle = 'Install Noor AI — Universal App Installation Center';
+            const installTitle = 'Install QALB — Universal App Installation Center';
             const installDesc =
-              'Install Noor AI directly on Android, iPhone / iOS, or Windows PC for instant access to Quran, Prayer Times, Qibla compass, and offline Islamic companion tools.';
+              'Install QALB directly on Android, iPhone / iOS, or Windows PC for instant access to Quran, Prayer Times, Qibla compass, and your offline Islamic companion.';
             const canonicalInstallUrl = 'https://shakhawatglobal-lab.github.io/Noor_AI/install/';
 
             const installHtml = rawHtml

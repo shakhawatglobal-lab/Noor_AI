@@ -80,7 +80,7 @@ const COPY: Record<
     weightStdLabel: 'Nisab Weight Convention',
     pricesHeading: 'Manual Bullion Prices (User-Entered — Not Live Market Data)',
     manualPriceNotice:
-      'Noor AI does not fetch live bullion feeds. Enter your current local 24K Gold and 999 Silver rates per selected unit to calculate Nisab and precious metal value accurately.',
+      'QALB does not fetch live bullion feeds. Enter your current local 24K Gold and 999 Silver rates per selected unit to calculate Nisab and precious metal value accurately.',
     goldPriceLabel: '24K Gold Rate',
     silverPriceLabel: '999 Fine Silver Rate',
     assetsHeading: 'Eligible Zakatable Assets',
@@ -110,7 +110,7 @@ const COPY: Record<
     privacyHeading: 'Financial Privacy & Local Storage',
     saveLocalToggle: 'Remember entries locally in this browser',
     privacyBody:
-      'Your financial entries stay strictly on your device and are never sent to Noor AI’s server database or Gemini AI.',
+      'Your financial entries stay strictly on your device and are never sent to QALB’s server database or Gemini AI.',
   },
   bn: {
     title: 'যাকাত ক্যালকুলেটর',
@@ -123,7 +123,7 @@ const COPY: Record<
     weightStdLabel: 'নিসাব ওজনের মানদণ্ড',
     pricesHeading: 'স্বর্ণ ও রুপার ম্যানুয়াল বাজারদর (লাইভ দর নয়)',
     manualPriceNotice:
-      'নূর এআই স্বয়ংক্রিয়ভাবে লাইভ বাজারদর সংগ্রহ করে না। সঠিক নিসাব ও মূল্য হিসাবের জন্য আপনার এলাকার ২৪ ক্যারেট স্বর্ণ ও ৯৯৯ রুপার বর্তমান দর লিখুন।',
+      'QALB স্বয়ংক্রিয়ভাবে লাইভ বাজারদর সংগ্রহ করে না। সঠিক নিসাব ও মূল্য হিসাবের জন্য আপনার এলাকার ২৪ ক্যারেট স্বর্ণ ও ৯৯৯ রুপার বর্তমান দর লিখুন।',
     goldPriceLabel: '২৪ ক্যারেট স্বর্ণের দর',
     silverPriceLabel: 'খাঁটি রুপার দর',
     assetsHeading: 'যাকাতযোগ্য সম্পদসমূহ',

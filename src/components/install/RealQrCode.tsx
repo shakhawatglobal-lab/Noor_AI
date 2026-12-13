@@ -10,7 +10,7 @@ interface RealQrCodeProps {
 export function RealQrCode({
   value,
   size = 112,
-  label = 'QR Code for Noor AI Installation Center',
+  label = 'QR Code for QALB Installation Center',
 }: RealQrCodeProps) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
 

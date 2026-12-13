@@ -727,7 +727,7 @@ export const LEARNING_TOPICS: LearningTopic[] = [
         headingBn: 'যঈফ ও মাওযূ (জাল) বর্ণনার পার্থক্য',
         headingAr: 'الفرق بين الضعيف والموضوع',
         bodyEn:
-          'When a reliable scholar grades a narration "Grade Not Verified" or "Weak", Noor AI discloses the exact grade transparently rather than presenting uncertain narrations as Sahih.',
+          'When a reliable scholar grades a narration "Grade Not Verified" or "Weak", QALB discloses the exact grade transparently rather than presenting uncertain narrations as Sahih.',
         bodyBn:
           'কোনো হাদীসের মান দুর্বল বা অনির্ণীত হলে তা গোপন না করে সুস্পষ্টভাবে উল্লেখ করাই ইলমী আমানতদারি।',
         bodyAr:

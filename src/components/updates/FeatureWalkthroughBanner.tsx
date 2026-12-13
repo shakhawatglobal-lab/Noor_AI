@@ -166,7 +166,7 @@ export function FeatureWalkthroughBanner() {
             </button>
           ) : (
             <span className="text-[11px] font-medium text-[#5C7896] dark:text-[#86A4C4]">
-              Noor AI v{activeWalkthrough.announcement.version}
+              QALB v{activeWalkthrough.announcement.version}
             </span>
           )}
 

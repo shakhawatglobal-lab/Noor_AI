@@ -65,19 +65,19 @@ const MODAL_COPY: Record<AppLanguage, ModalCopy> = {
       'All 5 daily prayers, 5-minute pre-prayer alerts, Adhan playback, and Morning/Evening/Night Dua reminders are active and synced for background push.',
     openAppTitle: 'Open-App Alerts Enabled',
     openAppBodyVapid:
-      'Permission is granted and your 5 prayers, 5-minute reminders, and Dua schedules are active while Noor AI is open. Closed-app background push requires server VAPID keys.',
+      'Permission is granted and your 5 prayers, 5-minute reminders, and Dua schedules are active while QALB is open. Closed-app background push requires server VAPID keys.',
     openAppBodyUnsupported:
       'Permission is granted for active browser sessions, though background PushManager delivery is not supported in this browser.',
     iosTitle: 'Add to Home Screen Required on iOS',
     iosBody:
-      'Apple requires web apps to be added to your Home Screen before Web Push notifications can activate. Tap Share → Add to Home Screen, then reopen Noor AI from your Home Screen.',
+      'Apple requires web apps to be added to your Home Screen before Web Push notifications can activate. Tap Share → Add to Home Screen, then reopen QALB from your Home Screen.',
     deniedTitle: 'Notifications Are Blocked',
     deniedBody:
       'Your browser or device currently blocks notifications for this site. Open your browser’s site permissions (lock/tune icon in the address bar) and set Notifications to Allow.',
     dismissedTitle: 'Permission Prompt Closed',
     dismissedBody:
       'Notification permission was not granted yet. You can allow alerts now or configure them anytime in Settings.',
-    continueBtn: 'Continue to Noor AI',
+    continueBtn: 'Continue to QALB',
     openSettingsBtn: 'Open Notification Settings',
     retryBtn: 'Try Again',
   },
@@ -105,14 +105,14 @@ const MODAL_COPY: Record<AppLanguage, ModalCopy> = {
       'অ্যাপ খোলা থাকা অবস্থায় নোটিফিকেশন চালু হয়েছে, তবে এই ব্রাউজার ব্যাকগ্রাউন্ড পুশ সমর্থন করে না।',
     iosTitle: 'iPhone/iPad-এ হোম স্ক্রিন যোগ করুন',
     iosBody:
-      'iOS-এ নোটিফিকেশন পেতে Safari-র Share → Add to Home Screen চাপুন এবং হোম স্ক্রিন থেকে Noor AI খুলুন।',
+      'iOS-এ নোটিফিকেশন পেতে Safari-র Share → Add to Home Screen চাপুন এবং হোম স্ক্রিন থেকে QALB খুলুন।',
     deniedTitle: 'নোটিফিকেশন ব্লক করা আছে',
     deniedBody:
       'ব্রাউজার বা ডিভাইস থেকে এই সাইটের নোটিফিকেশন বন্ধ করা আছে। অ্যাড্রেস বারের সাইট সেটিংস থেকে Notifications → Allow করে দিন।',
     dismissedTitle: 'অনুমতি সম্পূর্ণ হয়নি',
     dismissedBody:
       'এখনো নোটিফিকেশন অনুমতি দেওয়া হয়নি। চাইলে আবার চেষ্টা করুন অথবা পরে সেটিংস থেকে চালু করুন।',
-    continueBtn: 'নূর এআই-তে যান',
+    continueBtn: 'QALB-এ যান',
     openSettingsBtn: 'নোটিফিকেশন সেটিংস খুলুন',
     retryBtn: 'আবার চেষ্টা করুন',
   },
@@ -147,7 +147,7 @@ const MODAL_COPY: Record<AppLanguage, ModalCopy> = {
     dismissedTitle: 'لم يكتمل طلب الإذن',
     dismissedBody:
       'لم يتم منح إذن الإشعارات بعد. يمكنك المحاولة مرة أخرى الآن أو الضبط لاحقاً من الإعدادات.',
-    continueBtn: 'المتابعة إلى نور AI',
+    continueBtn: 'المتابعة إلى قلب (QALB)',
     openSettingsBtn: 'فتح إعدادات الإشعارات',
     retryBtn: 'إعادة المحاولة',
   },

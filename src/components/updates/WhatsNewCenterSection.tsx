@@ -105,10 +105,10 @@ export function WhatsNewCenterSection() {
         : "What's New & Update History";
   const subtitleText =
     lang === 'bn'
-      ? `নূর এআই সংস্করণ v${CURRENT_APP_VERSION} · সকল নতুন ফিচার, ডিজাইন আপডেট ও উন্নয়ন এক জায়গায় দেখুন`
+      ? `QALB সংস্করণ v${CURRENT_APP_VERSION} · সকল নতুন ফিচার, ডিজাইন আপডেট ও উন্নয়ন এক জায়গায় দেখুন`
       : lang === 'ar'
-        ? `نور AI الإصدار v${CURRENT_APP_VERSION} · تصفح كافة التحديثات والميزات الجديدة`
-        : `Noor AI v${CURRENT_APP_VERSION} · Browse recent releases, design upgrades, and interactive walkthroughs anytime`;
+        ? `قلب (QALB) الإصدار v${CURRENT_APP_VERSION} · تصفح كافة التحديثات والميزات الجديدة`
+        : `QALB v${CURRENT_APP_VERSION} · Browse recent releases, design upgrades, and interactive walkthroughs anytime`;
 
   const filterButtons: Array<{ id: UpdatesFilter; label: string }> = [
     {

@@ -127,21 +127,21 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
             <span
               className={
                 isPremium3D
-                  ? 'h-9 w-9 rounded-xl bg-gradient-to-br from-cyan-400 via-teal-500 to-blue-700 p-1 shadow-[0_8px_22px_-4px_rgba(34,211,238,0.65),inset_0_1px_0_rgba(255,255,255,0.45)] border border-white/40 transition-transform group-hover:scale-105 flex items-center justify-center'
-                  : 'h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500 via-teal-500 to-indigo-600 p-1 shadow-[0_6px_18px_-6px_rgba(14,165,233,0.6)] transition-transform group-hover:scale-105 flex items-center justify-center'
+                  ? 'h-9 w-9 rounded-xl bg-[#FDFBF7] p-0.5 shadow-[0_8px_22px_-4px_rgba(217,155,43,0.45),inset_0_1px_0_rgba(255,255,255,0.8)] border border-[#D99B2B]/50 transition-transform group-hover:scale-105 flex items-center justify-center overflow-hidden'
+                  : 'h-9 w-9 rounded-xl bg-[#FDFBF7] p-0.5 shadow-[0_4px_14px_-4px_rgba(9,43,103,0.28)] border border-[#D99B2B]/40 transition-transform group-hover:scale-105 flex items-center justify-center overflow-hidden'
               }
             >
               <img
-                src={resolvePublicAsset('icon.svg')}
-                alt=""
-                className="h-full w-full object-contain"
+                src={resolvePublicAsset('qalb-logo.jpg')}
+                alt="QALB"
+                className="h-full w-full object-cover rounded-[9px]"
               />
             </span>
             <span
               className={
                 isPremium3D
-                  ? 'font-display text-xl font-bold tracking-tight bg-gradient-to-r from-[#0F2F60] via-[#0B6FA8] to-[#0D9488] dark:from-cyan-200 dark:via-sky-300 dark:to-emerald-300 bg-clip-text text-transparent'
-                  : 'font-display text-xl font-bold tracking-tight bg-gradient-to-r from-sky-700 via-teal-600 to-blue-700 dark:from-sky-300 dark:via-teal-300 dark:to-indigo-300 bg-clip-text text-transparent'
+                  ? 'font-display text-xl font-bold tracking-[0.04em] bg-gradient-to-r from-[#092B67] via-[#0B6878] to-[#D99B2B] dark:from-[#FDFBF7] dark:via-[#FDE68A] dark:to-teal-300 bg-clip-text text-transparent'
+                  : 'font-display text-xl font-bold tracking-[0.04em] bg-gradient-to-r from-[#092B67] via-[#0D9488] to-[#B7791F] dark:from-[#FDFBF7] dark:via-teal-300 dark:to-[#FDE68A] bg-clip-text text-transparent'
               }
             >
               {t.appName}
@@ -232,13 +232,13 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               onClick={toggleAppTheme}
               aria-label={
                 isPremium3D
-                  ? 'Switch to Classic Noor theme'
-                  : 'Switch to Noor Premium 3D theme'
+                  ? 'Switch to Classic QALB theme'
+                  : 'Switch to QALB Premium 3D theme'
               }
               title={
                 isPremium3D
-                  ? 'Active: Noor Premium 3D · Click for Classic Noor'
-                  : 'Active: Classic Noor · Click for Noor Premium 3D'
+                  ? 'Active: QALB Premium 3D · Click for Classic QALB'
+                  : 'Active: Classic QALB · Click for QALB Premium 3D'
               }
               data-testid="header-app-theme-toggle"
               className={
@@ -329,17 +329,21 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
             <span
               className={
                 isPremium3D
-                  ? 'h-8 w-8 rounded-xl bg-gradient-to-br from-cyan-400 via-teal-500 to-blue-700 p-1 shadow-[0_6px_16px_-4px_rgba(34,211,238,0.6),inset_0_1px_0_rgba(255,255,255,0.45)] border border-white/40 flex items-center justify-center'
-                  : 'h-7 w-7 rounded-lg bg-gradient-to-br from-sky-500 via-teal-500 to-indigo-600 p-0.5 shadow-sm flex items-center justify-center'
+                  ? 'h-8 w-8 rounded-xl bg-[#FDFBF7] p-0.5 shadow-[0_6px_16px_-4px_rgba(217,155,43,0.45),inset_0_1px_0_rgba(255,255,255,0.75)] border border-[#D99B2B]/50 flex items-center justify-center overflow-hidden'
+                  : 'h-8 w-8 rounded-lg bg-[#FDFBF7] p-0.5 shadow-sm border border-[#D99B2B]/40 flex items-center justify-center overflow-hidden'
               }
             >
-              <img src={resolvePublicAsset('icon.svg')} alt="" className="h-full w-full" />
+              <img
+                src={resolvePublicAsset('qalb-logo.jpg')}
+                alt="QALB"
+                className="h-full w-full object-cover rounded-[7px]"
+              />
             </span>
             <span
               className={
                 isPremium3D
-                  ? 'font-display text-lg font-bold tracking-tight bg-gradient-to-r from-[#0F2F60] via-[#0B6FA8] to-[#0D9488] dark:from-cyan-200 dark:via-sky-300 dark:to-emerald-300 bg-clip-text text-transparent'
-                  : 'font-display text-lg font-bold tracking-tight bg-gradient-to-r from-sky-700 to-teal-600 dark:from-sky-300 dark:to-teal-300 bg-clip-text text-transparent'
+                  ? 'font-display text-lg font-bold tracking-[0.04em] bg-gradient-to-r from-[#092B67] via-[#0B6878] to-[#D99B2B] dark:from-[#FDFBF7] dark:via-[#FDE68A] dark:to-teal-300 bg-clip-text text-transparent'
+                  : 'font-display text-lg font-bold tracking-[0.04em] bg-gradient-to-r from-[#092B67] via-[#0D9488] to-[#B7791F] dark:from-[#FDFBF7] dark:via-teal-300 dark:to-[#FDE68A] bg-clip-text text-transparent'
               }
             >
               {t.appName}
@@ -366,13 +370,13 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               onClick={toggleAppTheme}
               aria-label={
                 isPremium3D
-                  ? 'Switch to Classic Noor theme'
-                  : 'Switch to Noor Premium 3D theme'
+                  ? 'Switch to Classic QALB theme'
+                  : 'Switch to QALB Premium 3D theme'
               }
               title={
                 isPremium3D
-                  ? 'Active: Noor Premium 3D · Tap for Classic Noor'
-                  : 'Active: Classic Noor · Tap for Noor Premium 3D'
+                  ? 'Active: QALB Premium 3D · Tap for Classic QALB'
+                  : 'Active: Classic QALB · Tap for QALB Premium 3D'
               }
               data-testid="mobile-app-theme-toggle"
               className={

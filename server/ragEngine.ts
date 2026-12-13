@@ -461,7 +461,7 @@ export async function retrieveIslamicSources(params: {
       trackSource('src-hadith-curated');
     } else {
       missingHadithNotices.push(
-        `Requested Hadith "${hReq.collection} #${hReq.number}" is not present in Noor AI's verified local Hadith dataset and cannot be confirmed or quoted as verified.`
+        `Requested Hadith "${hReq.collection} #${hReq.number}" is not present in QALB's verified local Hadith dataset and cannot be confirmed or quoted as verified.`
       );
     }
   }

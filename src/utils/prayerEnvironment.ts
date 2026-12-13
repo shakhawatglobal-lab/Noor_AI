@@ -108,7 +108,7 @@ function getFallbackHourInTz(nowMs: number, timeZone?: string): number {
 
 /**
  * Resolves the exact visual atmospheric period and active prayer window
- * from Noor AI's calculated daily prayer schedule (`prayerTimes`).
+ * from QALB's calculated daily prayer schedule (`prayerTimes`).
  */
 export function resolvePrayerEnvironmentPeriod(
   prayerTimes: PrayerTimesResponse | null,

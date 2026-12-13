@@ -346,7 +346,7 @@ export function buildWelcomeAssistantMessage(conversationId = 'conv-default'): A
     conversationId,
     role: 'assistant',
     content:
-      'Assalamu Alaikum wa Rahmatullahi wa Barakatuh. Ask any question about the Quran, Hadith, daily worship, Fiqh differences, or Seerah in English, Bengali, or Arabic. Noor AI retrieves verified primary sources before answering and validates every citation.',
+      'Assalamu Alaikum wa Rahmatullahi wa Barakatuh. Ask any question about the Quran, Hadith, daily worship, Fiqh differences, or Seerah in English, Bengali, or Arabic. QALB AI retrieves verified primary sources before answering and validates every citation.',
     explanation: '',
     language: 'en',
     intent: 'general',
@@ -355,7 +355,7 @@ export function buildWelcomeAssistantMessage(conversationId = 'conv-default'): A
     madhabNotes: '',
     sourcesUsed: [],
     scholarlyDisclaimer:
-      'Noor AI provides educational Islamic guidance and is not a qualified Mufti. Consult a trusted local scholar for complex personal rulings.',
+      'QALB AI provides educational Islamic guidance and is not a qualified Mufti. Consult a trusted local scholar for complex personal rulings.',
     suggestedFollowUps: [
       'What are the virtues of Ayat al-Kursi (2:255)?',
       'আমি কি সফরে নামাজ কসর করতে পারি?',

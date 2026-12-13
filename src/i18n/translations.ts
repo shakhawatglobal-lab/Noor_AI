@@ -160,8 +160,8 @@ export interface TranslationBundle {
 }
 
 const EN: TranslationBundle = {
-  appName: 'Noor AI',
-  tagline: 'Islamic Sanctuary & Verified Knowledge',
+  appName: 'QALB',
+  tagline: 'Connect Your Heart to Faith · Your Complete Islamic Companion',
   nav: {
     home: 'Home',
     quran: 'Quran',
@@ -195,7 +195,7 @@ const EN: TranslationBundle = {
     askAiQuick: 'Ask AI Scholar',
     askAiTitle: 'Quick Islamic Inquiry',
     askAiPlaceholder: 'Ask about Quran, Hadith, Salah, Zakat, or Fiqh...',
-    askAiButton: 'Ask Noor AI',
+    askAiButton: 'Ask QALB AI',
     dailyTools: 'Sanctuary Modules',
     qiblaLabel: 'Qibla',
     tasbihLabel: 'Tasbih',
@@ -244,7 +244,7 @@ const EN: TranslationBundle = {
     retryLast: 'Retry',
     crashFallbackTitle: 'Assistant View Recovered',
     crashFallbackBody:
-      'The AI conversation panel encountered a rendering interruption. Your saved data and all other Noor AI modules are safe.',
+      'The AI conversation panel encountered a rendering interruption. Your saved data and all other QALB modules are safe.',
     resetView: 'Reload Assistant',
   },
   qibla: {
@@ -282,19 +282,19 @@ const EN: TranslationBundle = {
   profile: {
     title: 'Profile & Sanctuary Hub',
     subtitle: 'Offline data control, PWA app installation & optional cloud sync',
-    installTitle: 'Get Noor AI App',
+    installTitle: 'Get QALB App',
     installSubtitle: 'Install on Android, desktop, or iPhone for instant offline launch.',
-    installButton: 'Install Noor AI',
+    installButton: 'Install QALB',
     installedBadge: 'Installed App',
     iosInstallTitle: 'Install on iPhone / iPad (Safari)',
     iosInstallStep1: '1. Tap the Share icon at the bottom of Safari.',
     iosInstallStep2: '2. Scroll down and tap "Add to Home Screen".',
     manualInstallHint:
-      'Use your browser menu ("Install App" or "Add to Home Screen") to pin Noor AI as a standalone app.',
+      'Use your browser menu ("Install App" or "Add to Home Screen") to pin QALB as a standalone app.',
     accountTitle: 'Optional Account & Cloud Sync',
     guestBadge: 'Guest Mode Active',
     guestDescription:
-      'You never need an account to use Noor AI. All prayers, Quran bookmarks, Tasbih & tracker data persist locally on your device.',
+      'You never need an account to use QALB. All prayers, Quran bookmarks, Tasbih & tracker data persist locally on your device.',
     loginTab: 'Sign In',
     registerTab: 'Create Account',
     continueGoogle: 'Continue with Google',
@@ -326,8 +326,8 @@ const EN: TranslationBundle = {
 };
 
 const BN: TranslationBundle = {
-  appName: 'নূর এআই',
-  tagline: 'অফলাইন-প্রথম ইসলামিক সঙ্গী ও বিশুদ্ধ জ্ঞান',
+  appName: 'QALB',
+  tagline: 'ঈমানের সাথে হৃদয়ের সংযোগ · আপনার পূর্ণাঙ্গ ইসলামিক সঙ্গী',
   nav: {
     home: 'হোম',
     quran: 'কুরআন',
@@ -448,7 +448,7 @@ const BN: TranslationBundle = {
   profile: {
     title: 'প্রোফাইল ও অফলাইন কেন্দ্র',
     subtitle: 'অ্যাপ ইনস্টল, অফলাইন স্টোরেজ ও ঐচ্ছিক ক্লাউড অ্যাকাউন্ট',
-    installTitle: 'নূর এআই অ্যাপ ইনস্টল করুন',
+    installTitle: 'QALB অ্যাপ ইনস্টল করুন',
     installSubtitle: 'অ্যান্ড্রয়েড, ডেস্কটপ বা আইফোনে দ্রুত অফলাইন ব্যবহারের জন্য যুক্ত করুন।',
     installButton: 'অ্যাপ ইনস্টল করুন',
     installedBadge: 'ইনস্টল করা আছে',
@@ -460,7 +460,7 @@ const BN: TranslationBundle = {
     accountTitle: 'ঐচ্ছিক অ্যাকাউন্ট ও ক্লাউড সিঙ্ক',
     guestBadge: 'গেস্ট মোড সক্রিয়',
     guestDescription:
-      'নূর এআই ব্যবহার করতে অ্যাকাউন্ট বাধ্যতামূলক নয়। আপনার নামাজ, বুকমার্ক ও তাসবিহ তথ্য ডিভাইসেই নিরাপদ থাকে।',
+      'QALB ব্যবহার করতে অ্যাকাউন্ট বাধ্যতামূলক নয়। আপনার নামাজ, বুকমার্ক ও তাসবিহ তথ্য ডিভাইসেই নিরাপদ থাকে।',
     loginTab: 'লগইন',
     registerTab: 'নতুন অ্যাকাউন্ট',
     continueGoogle: 'Google দিয়ে চালিয়ে যান',
@@ -492,8 +492,8 @@ const BN: TranslationBundle = {
 };
 
 const AR: TranslationBundle = {
-  appName: 'نور AI',
-  tagline: 'رفيقك الإسلامي المتطور دون إنترنت',
+  appName: 'قلب · QALB',
+  tagline: 'اربط قلبك بالإيمان · رفيقك الإسلامي المتكامل',
   nav: {
     home: 'الرئيسية',
     quran: 'القرآن',
@@ -527,7 +527,7 @@ const AR: TranslationBundle = {
     askAiQuick: 'اسأل المساعد',
     askAiTitle: 'سؤال إسلامي سريع',
     askAiPlaceholder: 'اسأل عن القرآن أو الحديث أو الصلاة أو الزكاة...',
-    askAiButton: 'اسأل نور AI',
+    askAiButton: 'اسأل مساعد قلب',
     dailyTools: 'الخدمات الإسلامية',
     qiblaLabel: 'القبلة',
     tasbihLabel: 'التسبيح',
@@ -614,9 +614,9 @@ const AR: TranslationBundle = {
   profile: {
     title: 'الملف الشخصي والنظام',
     subtitle: 'إدارة الوضع دون إنترنت وتثبيت التطبيق والحساب الاختياري',
-    installTitle: 'تثبيت تطبيق نور AI',
+    installTitle: 'تثبيت تطبيق قلب (QALB)',
     installSubtitle: 'ثبّت التطبيق على هاتفك أو حاسوبك لتشغيله فوراً دون إنترنت.',
-    installButton: 'تثبيت نور AI',
+    installButton: 'تثبيت QALB',
     installedBadge: 'التطبيق مثبت',
     iosInstallTitle: 'التثبيت على آيفون / آيباد (Safari)',
     iosInstallStep1: '١. اضغط على أيقونة المشاركة أسفل متصفح Safari.',
@@ -626,7 +626,7 @@ const AR: TranslationBundle = {
     accountTitle: 'الحساب الاختياري والمزامنة السحابية',
     guestBadge: 'وضع الضيف نشط',
     guestDescription:
-      'لا يلزم تسجيل الدخول لاستخدام نور AI. جميع بياناتك محفوظة محلياً بأمان.',
+      'لا يلزم تسجيل الدخول لاستخدام قلب (QALB). جميع بياناتك محفوظة محلياً بأمان.',
     loginTab: 'تسجيل الدخول',
     registerTab: 'حساب جديد',
     continueGoogle: 'المتابعة عبر Google',

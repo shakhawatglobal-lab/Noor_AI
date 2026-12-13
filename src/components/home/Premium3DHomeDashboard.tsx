@@ -628,7 +628,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
           1. FULL-BACKGROUND NATURE-INTEGRATED MOSQUE HERO ENVIRONMENT
          ===================================================================== */}
       <section
-        aria-label={`Noor Premium 3D Prayer Hero (${displayedMeta.labelEnglish}${
+        aria-label={`QALB Premium 3D Prayer Hero (${displayedMeta.labelEnglish}${
           isPreviewMode ? ' · Preview Mode' : ''
         })`}
         data-hero-period={sceneTransition.baseKey}

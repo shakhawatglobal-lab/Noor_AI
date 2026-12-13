@@ -22,7 +22,7 @@ const DEDUPE_STORAGE_KEY = 'noor_notified_prayers_v1';
 const sessionTriggeredKeys = new Set<string>();
 
 export const NOTIFICATION_PLATFORM_LIMITATION =
-  'On Android Chrome & Android installed PWA, background prayer & Dua notifications arrive even when Noor AI is closed via Web Push. On iPhone/iPad (iOS 16.4+), Web Push requires adding Noor AI to your Home Screen first (Share → Add to Home Screen) and opening it from the Home Screen icon. Full spoken Adhan audio playback is only allowed by mobile browsers while Noor AI is open.';
+  'On Android Chrome & Android installed PWA, background prayer & Dua notifications arrive even when QALB is closed via Web Push. On iPhone/iPad (iOS 16.4+), Web Push requires adding QALB to your Home Screen first (Share → Add to Home Screen) and opening it from the Home Screen icon. Full spoken Adhan audio playback is only allowed by mobile browsers while QALB is open.';
 
 export function getNotificationPermissionState(): BrowserNotificationSupport {
   if (typeof window === 'undefined' || !('Notification' in window)) {

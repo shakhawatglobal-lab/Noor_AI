@@ -807,7 +807,7 @@ async function routeRequest(
       });
       return htmlResponse(
         `<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;text-align:center;">
-          <h3>Noor AI — Sign-in verified</h3>
+          <h3>QALB — Sign-in verified</h3>
           <p>Connecting your account...</p>
           <script>
             (function () {
@@ -983,7 +983,7 @@ async function routeRequest(
           (await getGuestSnapshot(env.DB, guest.guestId))
         : await getGuestSnapshot(env.DB, guest.guestId);
 
-      await ensureConversation(env.DB, scopeId, 'conv-default', 'Noor AI Conversation');
+      await ensureConversation(env.DB, scopeId, 'conv-default', 'QALB Conversation');
       const conversations = await listConversations(env.DB, scopeId);
       const activeConvId = conversations[0]?.id ?? 'conv-default';
       const storedMessages = await getChatMessages(env.DB, scopeId, activeConvId);
@@ -1833,7 +1833,7 @@ async function routeRequest(
       const res = await deleteConversation(env.DB, scopeId, convId);
       let remaining = res.remaining;
       if (remaining.length === 0) {
-        await ensureConversation(env.DB, scopeId, 'conv-default', 'Noor AI Conversation');
+        await ensureConversation(env.DB, scopeId, 'conv-default', 'QALB Conversation');
         remaining = await listConversations(env.DB, scopeId);
       }
       const nextConvId = remaining[0].id;

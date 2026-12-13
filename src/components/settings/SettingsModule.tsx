@@ -339,7 +339,7 @@ export function SettingsModule() {
         title={lang === 'bn' ? 'কেন্দ্রীভূত সেটিংস' : 'Application Settings'}
         subtitle={
           lang === 'bn'
-            ? 'নূর এআই-এর থিম, আরবি ফন্ট, নামাজের হিসাব, অডিও, অফলাইন স্টোরেজ ও গোপনীয়তা এক জায়গায় নিয়ন্ত্রণ করুন'
+            ? 'QALB-এর থিম, আরবি ফন্ট, নামাজের হিসাব, অডিও, অফলাইন স্টোরেজ ও গোপনীয়তা এক জায়গায় নিয়ন্ত্রণ করুন'
             : 'All visual, Arabic typography, prayer calculation, Quran, audio, notification, and offline storage preferences in one organized place'
         }
         icon={<Settings className="h-6 w-6 text-white" />}
@@ -424,7 +424,7 @@ export function SettingsModule() {
                 ? `${unreadAnnouncementsCount}টি নতুন ফিচার ও আপডেট যুক্ত হয়েছে`
                 : lang === 'ar'
                   ? `يوجد ${unreadAnnouncementsCount} تحديثات وميزات جديدة بانتظارك`
-                  : `${unreadAnnouncementsCount} new Noor AI update${unreadAnnouncementsCount === 1 ? '' : 's'} ready to explore`}
+                  : `${unreadAnnouncementsCount} new QALB update${unreadAnnouncementsCount === 1 ? '' : 's'} ready to explore`}
             </p>
           </div>
           <button
@@ -1263,7 +1263,7 @@ export function SettingsModule() {
             </div>
             <div>
               <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                About Noor AI &amp; Verified Sources
+                About QALB &amp; Verified Sources
               </h3>
               <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                 Offline-First Islamic Companion · PWA Ready
@@ -1281,7 +1281,7 @@ export function SettingsModule() {
             <p className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-300 font-semibold">
               <Cloud className="h-3.5 w-3.5 shrink-0" />
               <span>
-                Web Note: Browser notifications &amp; automatic Adhan audio require the Noor AI tab or installed PWA to remain open or permitted by your OS.
+                Web Note: Browser notifications &amp; automatic Adhan audio require the QALB tab or installed PWA to remain open or permitted by your OS.
               </span>
             </p>
           </div>

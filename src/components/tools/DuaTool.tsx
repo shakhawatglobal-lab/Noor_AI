@@ -640,7 +640,7 @@ export function DuaTool() {
 
                     {audioNoticeId === dua.id && (
                       <p className="text-xs text-[#496584] dark:text-[#98B4D4] bg-sky-50/70 dark:bg-[#09152B] rounded-xl px-3 py-2 border border-sky-200/70 dark:border-sky-400/20">
-                        Verified Arabic audio recitation for this Dua is not bundled yet. Use the Arabic text and transliteration guide above, or ask Noor AI for pronunciation guidance.
+                        Verified Arabic audio recitation for this Dua is not bundled yet. Use the Arabic text and transliteration guide above, or ask QALB AI for pronunciation guidance.
                       </p>
                     )}
                   </SurfaceCard>
@@ -814,7 +814,7 @@ export function DuaTool() {
                 className="noor-btn-3d min-h-[40px] px-3.5 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Ask Noor AI</span>
+                <span>Ask QALB AI</span>
               </button>
             </div>
           </SurfaceCard>

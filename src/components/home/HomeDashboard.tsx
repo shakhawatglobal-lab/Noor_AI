@@ -730,7 +730,7 @@ export function HomeDashboard() {
         <div className="lg:col-span-6 space-y-5">
           {/* 1. DYNAMIC TIME-AWARE 3D MOSQUE PRAYER HERO CARD */}
           <section
-            aria-label={`Noor AI Prayer Hero (${displayedMeta.labelEnglish}${isPreviewMode ? ' · Preview Mode' : ''})`}
+            aria-label={`QALB Prayer Hero (${displayedMeta.labelEnglish}${isPreviewMode ? ' · Preview Mode' : ''})`}
             className={`relative rounded-[28px] overflow-hidden border shadow-[0_22px_52px_-20px_rgba(8,22,48,0.45)] transition-colors duration-[2400ms] ease-in-out ${
               displayedMeta.isDarkSky
                 ? 'border-sky-300/20'

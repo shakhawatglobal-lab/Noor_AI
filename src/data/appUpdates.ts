@@ -1,6 +1,7 @@
 import type { AnnouncementCategory, AppAnnouncement, AppLanguage, LocalizedTextMap } from '../types/noor';
 
-export const CURRENT_APP_VERSION = '2.2.0';
+export const CURRENT_APP_VERSION = '3.0.0';
+export const QALB_REBRANDING_ANNOUNCEMENT_ID = 'qalb-rebranding-v1';
 
 /**
  * Centralized What's New & App Update Announcement Registry.
@@ -9,12 +10,61 @@ export const CURRENT_APP_VERSION = '2.2.0';
  */
 export const APP_ANNOUNCEMENTS: AppAnnouncement[] = [
   {
+    id: QALB_REBRANDING_ANNOUNCEMENT_ID,
+    version: '3.0.0',
+    category: 'important_notice',
+    releaseDate: '2026-12-13',
+    active: true,
+    autoPopup: true,
+    priority: 200,
+    image: 'qalb-logo.jpg',
+    targetRoute: { kind: 'tab', tab: 'home' },
+    targetLabel: {
+      en: 'Explore QALB',
+      bn: 'QALB দেখুন',
+      ar: 'استكشف قلب (QALB)',
+    },
+    title: {
+      en: 'Welcome to QALB! (قلب)',
+      bn: 'QALB (قلب)-এ স্বাগতম!',
+      ar: 'مرحباً بكم في تطبيق قلب (QALB)!',
+    },
+    description: {
+      en: 'Noor AI is now QALB — Connect Your Heart to Faith. While our name and visual identity have changed, our mission remains the same: helping you stay connected to your faith in every moment of daily life.',
+      bn: 'নূর এআই এখন QALB (قلب) — ঈমানের সাথে হৃদয়ের সংযোগ। আমাদের নাম ও ব্র্যান্ড পরিচয় নতুন রূপ পেলেও আমাদের মূল লক্ষ্য অপরিবর্তিত রয়েছে।',
+      ar: 'أصبح نور AI الآن تطبيق قلب (QALB) — اربط قلبك بالإيمان. رغم تغير الاسم والهوية البصرية، تبقى رسالتنا كما هي لخدمتك في كل لحظة.',
+    },
+    highlights: {
+      en: [
+        'A New Identity — Fresh QALB brand name, Arabic calligraphy, and modern visual experience',
+        'Quran & Learning — Holy Quran, translations, pronunciation, lessons, and quizzes',
+        'Prayer & Worship — Prayer times, Adhan notifications, Qibla, Tasbih, and daily worship',
+        'Islamic Lifestyle — Hijri calendar, Zakat tools, and useful Islamic resources',
+        'AI Islamic Companion — Continue exploring Islamic knowledge and asking questions',
+      ],
+      bn: [
+        'নতুন ব্র্যান্ড পরিচয় — QALB (قلب) নাম, আরবি ক্যালিগ্রাফি ও আধুনিক ডিজাইন',
+        'কুরআন ও শিক্ষা — পবিত্র কুরআন, অনুবাদ, উচ্চারণ, পাঠ এবং কুইজ',
+        'নামাজ ও ইবাদত — নামাজের সময়সূচী, আযান সতর্কতা, কিবলা ও তাসবিহ',
+        'ইসলামিক লাইফস্টাইল — হিজরি ক্যালেন্ডার, যাকাত ক্যালকুলেটর ও ইসলামিক টুলস',
+        'এআই ইসলামিক সহায়ক — ইসলামিক জ্ঞান অন্বেষণ ও প্রশ্নোত্তর আগের মতোই চালু',
+      ],
+      ar: [
+        'هوية جديدة — اسم قلب (QALB) وخط عربي أنيق وتجربة بصرية حديثة',
+        'القرآن والتعلم — القرآن الكريم والتراجم والتجويد والدروس والاختبارات',
+        'الصلاة والعبادة — مواقيت الصلاة والأذان والقبلة والتسبيح اليومي',
+        'نمط الحياة الإسلامي — التقويم الهجري وحاسبة الزكاة والأدوات النافعة',
+        'الرفيق الذكي الإسلامي — استمر في استخدام المساعد لطرح الأسئلة الشرعية',
+      ],
+    },
+  },
+  {
     id: 'noor-home-nature-2.2.0',
     version: '2.2.0',
     category: 'ui_update',
     releaseDate: '2026-12-10',
     active: true,
-    autoPopup: true,
+    autoPopup: false,
     priority: 100,
     image: 'assets/themes/noor-premium-mosque.webp',
     targetRoute: { kind: 'settings', section: 'appearance' },
@@ -24,30 +74,30 @@ export const APP_ANNOUNCEMENTS: AppAnnouncement[] = [
       ar: 'افتح استوديو المظهر',
     },
     title: {
-      en: 'Nature-Integrated Home & Noor Premium 3D Theme',
-      bn: 'প্রকৃতি-সংযুক্ত হোম ও নূর প্রিমিয়াম 3D থিম',
-      ar: 'الواجهة الرئيسية الطبيعية وثيم نور بريميوم 3D',
+      en: 'Nature-Integrated Home & QALB Premium 3D Theme',
+      bn: 'প্রকৃতি-সংযুক্ত হোম ও QALB প্রিমিয়াম 3D থিম',
+      ar: 'الواجهة الرئيسية الطبيعية وثيم قلب بريميوم 3D',
     },
     description: {
-      en: 'Experience a living time-of-day sky above the illuminated mosque, luminous prayer icons, frosted glass cards, and effortless switching between Classic Noor and Noor Premium 3D.',
-      bn: 'দিনের সময় অনুযায়ী পরিবর্তনশীল আকাশ, আলোকিত মসজিদের দৃশ্য, সুন্দর নামাজের আইকন এবং ক্লাসিক নূর ও প্রিমিয়াম 3D থিমের মধ্যে তাৎক্ষণিক পরিবর্তনের অভিজ্ঞতা নিন।',
-      ar: 'استمتع بسماء تتغير حسب أوقات الصلاة فوق المسجد المضيء، وأيقونات صلاة زجاجية أنيقة، مع التبديل الفوري بين المظهر الكلاسيكي ونور بريميوم 3D.',
+      en: 'Experience a living time-of-day sky above the illuminated mosque, luminous prayer icons, frosted glass cards, and effortless switching between Classic QALB and QALB Premium 3D.',
+      bn: 'দিনের সময় অনুযায়ী পরিবর্তনশীল আকাশ, আলোকিত মসজিদের দৃশ্য, সুন্দর নামাজের আইকন এবং ক্লাসিক QALB ও প্রিমিয়াম 3D থিমের মধ্যে তাৎক্ষণিক পরিবর্তনের অভিজ্ঞতা নিন।',
+      ar: 'استمتع بسماء تتغير حسب أوقات الصلاة فوق المسجد المضيء، وأيقونات صلاة زجاجية أنيقة، مع التبديل الفوري بين المظهر الكلاسيكي وثيم قلب بريميوم 3D.',
     },
     highlights: {
       en: [
         'Dynamic Fajr, Day, Maghrib & Night atmospheric hero scene',
         'Frosted 6-prayer dock with glowing active prayer focus',
-        'Classic Noor remains 100% preserved & switchable anytime',
+        'Classic QALB remains 100% preserved & switchable anytime',
       ],
       bn: [
         'ফজর, দিন, মাগরিব ও রাতের জীবন্ত প্রাকৃতিক আকাশ',
         'সক্রিয় নামাজের উজ্জ্বল ফোকাসসহ ফ্রস্টেড ৬-ওয়াক্ত ডক',
-        'ক্লাসিক নূর সম্পূর্ণ অক্ষুণ্ণ ও যেকোনো সময় পরিবর্তনযোগ্য',
+        'ক্লাসিক QALB সম্পূর্ণ অক্ষুণ্ণ ও যেকোনো সময় পরিবর্তনযোগ্য',
       ],
       ar: [
         'مشهد جوي متغير تلقائياً للفجر والنهار والمغرب والليل',
         'شريط صلوات زجاجي بتركيز مضيء للصلاة الحالية',
-        'بقاء ثيم نور الكلاسيكي محفوظاً وقابلاً للتبديل في أي وقت',
+        'بقاء الثيم الكلاسيكي محفوظاً وقابلاً للتبديل في أي وقت',
       ],
     },
     walkthroughSteps: [
@@ -55,8 +105,8 @@ export const APP_ANNOUNCEMENTS: AppAnnouncement[] = [
         id: 'theme-selector-step',
         targetSelector: '[data-walkthrough-id="theme-selector"]',
         title: {
-          en: 'Choose Between Classic Noor & Premium 3D',
-          bn: 'ক্লাসিক নূর বা প্রিমিয়াম 3D বেছে নিন',
+          en: 'Choose Between Classic QALB & Premium 3D',
+          bn: 'ক্লাসিক QALB বা প্রিমিয়াম 3D বেছে নিন',
           ar: 'اختر بين المظهر الكلاسيكي وثيم 3D',
         },
         description: {
@@ -93,7 +143,7 @@ export const APP_ANNOUNCEMENTS: AppAnnouncement[] = [
     category: 'new_feature',
     releaseDate: '2026-12-09',
     active: true,
-    autoPopup: true,
+    autoPopup: false,
     priority: 85,
     image: 'assets/themes/noor-premium-quran-book.webp',
     targetRoute: { kind: 'quran', subView: 'printed' },
@@ -239,9 +289,9 @@ export const APP_ANNOUNCEMENTS: AppAnnouncement[] = [
       ar: 'مركز التثبيت الشامل والعمل دون إنترنت',
     },
     description: {
-      en: 'Install Noor AI directly on Android, iPhone/iPad (Safari), or Desktop with guided steps, QR code sharing, and full offline access.',
-      bn: 'অ্যান্ড্রয়েড, আইফোন বা ডেস্কটপে সরাসরি নূর এআই অ্যাপ হিসেবে ইনস্টল করুন এবং ইন্টারনেট ছাড়াই ব্যবহার করুন।',
-      ar: 'ثبّت تطبيق نور AI على أندرويد أو آيفون أو سطح المكتب بخطوات واضحة ورمز QR مع دعم العمل دون إنترنت.',
+      en: 'Install QALB directly on Android, iPhone/iPad (Safari), or Desktop with guided steps, QR code sharing, and full offline access.',
+      bn: 'অ্যান্ড্রয়েড, আইফোন বা ডেস্কটপে সরাসরি QALB অ্যাপ হিসেবে ইনস্টল করুন এবং ইন্টারনেট ছাড়াই ব্যবহার করুন।',
+      ar: 'ثبّت تطبيق قلب (QALB) على أندرويد أو آيفون أو سطح المكتب بخطوات واضحة ورمز QR مع دعم العمل دون إنترنت.',
     },
     highlights: {
       en: [

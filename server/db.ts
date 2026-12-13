@@ -587,7 +587,12 @@ export function updateConversationTitleIfDefault(conversationId: string, questio
   const row = db
     .prepare('SELECT title FROM chat_conversations WHERE id = ?')
     .get(conversationId) as { title: string } | undefined;
-  if (row && (row.title === 'New Islamic Inquiry' || row.title === 'Noor AI Conversation')) {
+  if (
+    row &&
+    (row.title === 'New Islamic Inquiry' ||
+      row.title === 'Noor AI Conversation' ||
+      row.title === 'QALB Conversation')
+  ) {
     const clean = question.trim().replace(/\s+/g, ' ').slice(0, 52);
     const nextTitle = clean.length < question.trim().length ? `${clean}...` : clean;
     db.prepare('UPDATE chat_conversations SET title = ?, updated_at = ? WHERE id = ?').run(

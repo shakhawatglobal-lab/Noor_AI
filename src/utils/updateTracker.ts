@@ -7,8 +7,56 @@ import type {
 } from '../types/noor';
 
 export const DEFAULT_MAYBE_LATER_COOLDOWN_MS = 4 * 60 * 60 * 1000; // 4 hours
+export const QALB_REBRANDING_ANNOUNCEMENT_ID = 'qalb-rebranding-v1';
+export const QALB_REBRANDING_SEEN_KEY = 'qalb_rebranding_announcement_v1_seen';
 const MAX_STORED_ANNOUNCEMENT_RECORDS = 120;
 const VALID_STATUSES = new Set<AnnouncementStatus>(['unseen', 'seen', 'skipped', 'explored']);
+
+function getBrowserLocalStorage(): {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+} | null {
+  try {
+    const scope = globalThis as {
+      localStorage?: {
+        getItem?: (key: string) => string | null;
+        setItem?: (key: string, value: string) => void;
+      };
+    };
+    const storage = scope?.localStorage;
+    if (
+      storage &&
+      typeof storage.getItem === 'function' &&
+      typeof storage.setItem === 'function'
+    ) {
+      return {
+        getItem: (key: string) => storage.getItem!(key),
+        setItem: (key: string, value: string) => storage.setItem!(key, value),
+      };
+    }
+  } catch {
+    // ignore environments where localStorage access throws
+  }
+  return null;
+}
+
+export function hasSeenQalbRebrandingAnnouncement(): boolean {
+  try {
+    const storage = getBrowserLocalStorage();
+    return storage ? storage.getItem(QALB_REBRANDING_SEEN_KEY) === 'true' : false;
+  } catch {
+    return false;
+  }
+}
+
+export function markQalbRebrandingAnnouncementSeen(): void {
+  try {
+    const storage = getBrowserLocalStorage();
+    storage?.setItem(QALB_REBRANDING_SEEN_KEY, 'true');
+  } catch {
+    // ignore storage quota or privacy-mode failures
+  }
+}
 
 function statusRank(status: AnnouncementStatus): number {
   switch (status) {
@@ -210,6 +258,7 @@ export function selectNextPopupAnnouncement(params: {
   deferrals?: Record<string, AnnouncementDeferralRecord>;
   sessionDeferredIds?: ReadonlySet<string>;
   sessionPopupSettled?: boolean;
+  rebrandingSeen?: boolean;
   nowMs?: number;
   cooldownMs?: number;
 }): AppAnnouncement | null {
@@ -221,8 +270,14 @@ export function selectNextPopupAnnouncement(params: {
     includeInactive: false,
   });
 
+  const rebrandingSeenFlag = params.rebrandingSeen ?? hasSeenQalbRebrandingAnnouncement();
+
   for (const item of ordered) {
     if (!item.autoPopup) continue;
+    if (item.id === QALB_REBRANDING_ANNOUNCEMENT_ID) {
+      if (rebrandingSeenFlag) continue;
+      return item;
+    }
     const record = params.states?.[item.id];
     if (isAnnouncementCompleted(record)) continue;
     if (

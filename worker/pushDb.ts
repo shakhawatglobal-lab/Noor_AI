@@ -399,7 +399,7 @@ export async function sendTestPushForOwner(
         auth: sub.auth,
       },
       payload: {
-        title: 'Noor AI — Notification Active',
+        title: 'QALB — Notification Active',
         body: 'Background Prayer, Azan & Daily Dua alerts are connected to this device.',
         tag: `noor-test-${Date.now()}`,
         url: '?tab=settings&section=notifications',

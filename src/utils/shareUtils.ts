@@ -18,7 +18,7 @@ export function formatDuaShareText(dua: DuaItem): string {
     `বাংলা: ${dua.bengali}`,
     '',
     `Source: ${dua.reference} (${dua.source})`,
-    '— Shared from Noor AI'
+    '— Shared from QALB (قلب)',
   );
   return lines.join('\n');
 }
@@ -38,7 +38,7 @@ export function formatHadithShareText(hadith: HadithItem): string {
     `English: "${hadith.english}"`,
     `বাংলা: ${hadith.bengali}`,
     '',
-    '— Shared from Noor AI',
+    '— Shared from QALB (قلب)',
   ].join('\n');
 }
 
@@ -60,7 +60,7 @@ export function formatSavedItemShareText(item: {
   if (item.reference) {
     parts.push('', `Reference: ${item.reference}`);
   }
-  parts.push('', '— Shared from Noor AI');
+  parts.push('', '— Shared from QALB (قلب)');
   return parts.join('\n');
 }
 

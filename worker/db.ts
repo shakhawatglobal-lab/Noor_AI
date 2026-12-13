@@ -467,7 +467,11 @@ export async function updateConversationTitleIfDefault(
 
   if (!row) return;
   const now = new Date().toISOString();
-  if (row.title === 'New Islamic Inquiry' || row.title === 'Noor AI Conversation') {
+  if (
+    row.title === 'New Islamic Inquiry' ||
+    row.title === 'Noor AI Conversation' ||
+    row.title === 'QALB Conversation'
+  ) {
     const clean = question.trim().replace(/\s+/g, ' ').slice(0, 52);
     const nextTitle = clean.length < question.trim().length ? `${clean}...` : clean;
     await db

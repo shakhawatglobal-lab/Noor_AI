@@ -95,7 +95,7 @@ function NoorContent() {
   if (loadingState) {
     return (
       <NavigationShell>
-        <LoadingState message="Initializing Noor AI sanctuary..." />
+        <LoadingState message="Initializing QALB sanctuary..." />
       </NavigationShell>
     );
   }

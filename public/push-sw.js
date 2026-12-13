@@ -1,4 +1,4 @@
-/* Noor AI Service Worker — Web Push & Notification Deep-Link Handler */
+/* QALB Service Worker — Web Push & Notification Deep-Link Handler */
 /* Loaded via Workbox importScripts('push-sw.js') in production and directly in dev mode. */
 
 function buildScopeAssetUrl(relativePath) {
@@ -39,7 +39,7 @@ self.addEventListener('push', (event) => {
         } catch {
           try {
             const text = event.data.text();
-            data = { title: 'Noor AI', body: text };
+            data = { title: 'QALB', body: text };
           } catch {
             data = {};
           }
@@ -49,11 +49,11 @@ self.addEventListener('push', (event) => {
       const title =
         typeof data.title === 'string' && data.title.trim()
           ? data.title.trim()
-          : 'Noor AI Reminder';
+          : 'QALB Reminder';
       const body =
         typeof data.body === 'string' && data.body.trim()
           ? data.body.trim()
-          : 'Open Noor AI to view your Islamic schedule.';
+          : 'Open QALB to view your Islamic schedule.';
       const tag =
         typeof data.tag === 'string' && data.tag.trim()
           ? data.tag.trim()

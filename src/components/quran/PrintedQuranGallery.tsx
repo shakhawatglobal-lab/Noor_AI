@@ -204,7 +204,7 @@ export function PrintedQuranGallery() {
             <p className="text-xs sm:text-sm text-white/90 max-w-2xl">
               {lang === 'bn'
                 ? 'অনুমোদিত মুদ্রিত মুসহাফ ডাউনলোড করে সম্পূর্ণ অফলাইনে মূল পৃষ্ঠা ও হরকতসহ পাঠ করুন।'
-                : 'Download verified printed Mushaf PDFs for crisp, untouched offline page-by-page recitation inside Noor AI.'}
+                : 'Download verified printed Mushaf PDFs for crisp, untouched offline page-by-page recitation inside QALB.'}
             </p>
           </div>
 

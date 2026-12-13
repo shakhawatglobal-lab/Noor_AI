@@ -273,8 +273,8 @@ export function AIAssistantModule() {
   };
 
   const handleShare = async (msgContent: string) => {
-    const shareText = `${msgContent}\n\n— Shared from Noor AI`;
-    const res = await shareIslamicText({ title: 'Noor AI Answer', text: shareText });
+    const shareText = `${msgContent}\n\n— Shared from QALB (قلب)`;
+    const res = await shareIslamicText({ title: 'QALB AI Answer', text: shareText });
     if (res.ok && res.method === 'clipboard') {
       setShareNote('Answer copied to clipboard for sharing.');
       setTimeout(() => setShareNote(null), 2500);
@@ -545,7 +545,7 @@ export function AIAssistantModule() {
                   <span className="h-6 w-6 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white inline-flex items-center justify-center shadow-sm">
                     <Sparkles className="h-3.5 w-3.5" />
                   </span>
-                  <span>Noor AI · Educational Response</span>
+                  <span>QALB AI · Educational Response</span>
                 </span>
                 <div className="flex items-center gap-1">
                   <button
@@ -568,7 +568,7 @@ export function AIAssistantModule() {
                         type: 'ai_answer',
                         title:
                           safeContent.slice(0, 72) + (safeContent.length > 72 ? '...' : ''),
-                        subtitle: 'Noor AI Answer',
+                        subtitle: 'QALB AI Answer',
                         translation: safeContent,
                         reference:
                           quranRefs[0]?.surahAndAyah ||
@@ -789,7 +789,7 @@ export function AIAssistantModule() {
                     <Sparkles className="h-3.5 w-3.5" />
                   </span>
                   <span>
-                    {activeReq.streamContent ? 'Noor AI · Streaming Response' : activeReq.statusText}
+                    {activeReq.streamContent ? 'QALB AI · Streaming Response' : activeReq.statusText}
                   </span>
                 </span>
                 <button
@@ -968,7 +968,7 @@ export function AIAssistantModule() {
                   ? 'Ask a follow-up question (queues automatically)...'
                   : t.assistant.sendPlaceholder
             }
-            aria-label="Ask Noor AI"
+            aria-label="Ask QALB AI"
             className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3.5 sm:px-4 text-sm text-[#0C1E38] dark:text-[#F0F7FF] placeholder:text-[#6B87A6] focus:outline-none focus:ring-2 focus:ring-sky-500/50"
           />
 

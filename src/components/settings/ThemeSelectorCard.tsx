@@ -18,10 +18,10 @@ export function ThemeSelectorCard() {
         : 'App Visual Theme';
   const subtitle =
     lang === 'bn'
-      ? 'যেকোনো সময় ক্লাসিক নূর বা নতুন নূর প্রিমিয়াম 3D থিমের মধ্যে পরিবর্তন করুন। লাইট ও ডার্ক মোড উভয় থিমেই আলাদাভাবে কাজ করে।'
+      ? 'যেকোনো সময় ক্লাসিক কলব (QALB) বা নতুন কলব প্রিমিয়াম 3D থিমের মধ্যে পরিবর্তন করুন। লাইট ও ডার্ক মোড উভয় থিমেই আলাদাভাবে কাজ করে।'
       : lang === 'ar'
-        ? 'بدّل في أي وقت بين نور الكلاسيكي وثيم نور بريميوم 3D مع بقاء الوضع الفاتح والداكن منفصلين.'
-        : 'Switch seamlessly between Classic Noor and Noor Premium 3D across all screens. Light and Dark color modes remain preserved independently.';
+        ? 'بدّل في أي وقت بين قلب الكلاسيكي وثيم قلب بريميوم 3D مع بقاء الوضع الفاتح والداكن منفصلين.'
+        : 'Switch seamlessly between Classic QALB and QALB Premium 3D across all screens. Light and Dark color modes remain preserved independently.';
 
   return (
     <div className="space-y-3 pt-1" data-walkthrough-id="theme-selector">

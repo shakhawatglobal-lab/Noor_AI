@@ -113,4 +113,4 @@ export const VERIFIED_BENGALI_NOTE_AVAILABLE =
   'Reviewed Ayah-by-Ayah Bengali pronunciation guide (বাংলা উচ্চারণ). Pronunciation aids are not a translation and do not replace reciting the Arabic Quran.';
 
 export const VERIFIED_BENGALI_NOTE_MISSING =
-  'Verified Bengali pronunciation is currently available for selected daily Surahs (Al-Fatihah, Al-Qadr, Al-Asr, and Al-Fil through An-Nas). To uphold Quranic integrity, Noor AI never generates unverified Bengali transliterations—switch on English Transliteration or listen to audio recitation below.';
+  'Verified Bengali pronunciation is currently available for selected daily Surahs (Al-Fatihah, Al-Qadr, Al-Asr, and Al-Fil through An-Nas). To uphold Quranic integrity, QALB never generates unverified Bengali transliterations—switch on English Transliteration or listen to audio recitation below.';

@@ -603,7 +603,7 @@ export const api = {
           throw new ApiError(
             typeof parsed.error === 'string'
               ? parsed.error
-              : 'Unable to reach Noor AI assistant right now.',
+              : 'Unable to reach QALB AI assistant right now.',
             {
               status: typeof parsed.status === 'number' ? parsed.status : 503,
               code: typeof parsed.code === 'string' ? parsed.code : undefined,

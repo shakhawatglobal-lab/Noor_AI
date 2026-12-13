@@ -310,10 +310,10 @@ export function ProfileModule() {
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
               <span className="font-bold text-[#0C1E38] dark:text-[#F0F7FF] text-sm">
                 {preferences.language === 'bn'
-                  ? 'নূর এআই আপডেট ও নতুন ফিচার'
+                  ? 'QALB আপডেট ও নতুন ফিচার'
                   : preferences.language === 'ar'
-                    ? 'تحديثات نور AI وما الجديد'
-                    : "What's New in Noor AI"}
+                    ? 'تحديثات قلب (QALB) وما الجديد'
+                    : "What's New in QALB"}
               </span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">v{CURRENT_APP_VERSION}</span>
@@ -419,7 +419,7 @@ export function ProfileModule() {
         </SurfaceCard>
       </div>
 
-      {/* Prominent "Get Noor AI / Install App" & Offline Storage Row */}
+      {/* Prominent "Get QALB / Install App" & Offline Storage Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         <SurfaceCard accent="sky" className="p-4 sm:p-6 islamic-lattice flex flex-col justify-between gap-4">
           <div className="flex items-start gap-3.5">
@@ -881,7 +881,7 @@ export function ProfileModule() {
             <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 px-3 py-2.5 bg-sky-50/60 dark:bg-[#09152B]">
               <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">Theme &amp; Language</span>
               <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF] capitalize">
-                {preferences.appTheme === 'premium-3d' ? 'Noor Premium 3D' : 'Classic Noor'} · {preferences.theme} · {preferences.language.toUpperCase()}
+                {preferences.appTheme === 'premium-3d' ? 'QALB Premium 3D' : 'Classic QALB'} · {preferences.theme} · {preferences.language.toUpperCase()}
               </p>
             </div>
             <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 px-3 py-2.5 bg-sky-50/60 dark:bg-[#09152B]">
@@ -1015,7 +1015,7 @@ export function ProfileModule() {
             description={
               savedSearch
                 ? 'Try clearing your search filter or switching tabs.'
-                : 'Save Duas, Hadiths, Quran Ayahs, or Noor AI answers to keep them organized here.'
+                : 'Save Duas, Hadiths, Quran Ayahs, or QALB AI answers to keep them organized here.'
             }
             action={
               <button

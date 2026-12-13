@@ -414,7 +414,7 @@ export async function sendTestPushOrLocalNotification(): Promise<{
   }
 
   const shown = await showNotificationViaServiceWorker({
-    title: 'Noor AI — Notification Preview',
+    title: 'QALB — Notification Preview',
     body: 'Notifications are active on this device. Background closed-app push requires VAPID keys on the backend Worker.',
     tag: `noor-local-test-${Date.now()}`,
     url: '?tab=settings&section=notifications',
