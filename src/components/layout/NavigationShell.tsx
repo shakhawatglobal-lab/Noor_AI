@@ -17,6 +17,7 @@ import { getTranslations } from '../../i18n/translations';
 import { usePWAInstall } from '../../services/pwa';
 import type { MainTab } from '../../types/noor';
 import { resolvePublicAsset } from '../../utils/assetUrl';
+import { UserAvatar } from '../profile/UserAvatar';
 import { AdhanPlayerBar } from './AdhanPlayerBar';
 import { IslamicCalligraphyBackdrop } from './IslamicCalligraphyBackdrop';
 
@@ -73,6 +74,9 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     authUser,
     adhanPlayerState,
     unreadAnnouncementsCount,
+    profileDisplayName,
+    hasCustomProfileName,
+    profileAvatarUrl,
   } = useNoor();
   const t = getTranslations(preferences.language);
   const { swNeedsRefresh, applySwUpdate } = usePWAInstall();
@@ -220,12 +224,31 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                 }`}
               />
               <span>{isOnline ? t.status.online : t.status.offline}</span>
-              {authUser && (
-                <span className="text-[#496584] dark:text-sky-300/70">
-                  · {authUser.name.split(' ')[0]}
-                </span>
-              )}
             </span>
+
+            {(profileAvatarUrl || hasCustomProfileName || authUser) && (
+              <button
+                type="button"
+                data-testid="desktop-header-profile-chip"
+                onClick={() => setActiveTab('profile')}
+                title={profileDisplayName}
+                className={
+                  isPremium3D
+                    ? 'inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 pl-1.5 pr-3 py-1 text-xs font-semibold text-[#0C1E38] dark:text-sky-100 shadow-[0_6px_16px_-6px_rgba(14,116,184,0.32)] hover:border-sky-400 transition-all cursor-pointer'
+                    : 'inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] pl-1.5 pr-3 py-1 text-xs font-semibold text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer'
+                }
+              >
+                <UserAvatar
+                  size="sm"
+                  src={profileAvatarUrl}
+                  name={profileDisplayName}
+                  showInitials={hasCustomProfileName}
+                />
+                <span className="max-w-[92px] truncate">
+                  {profileDisplayName.split(' ')[0]}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -520,7 +543,17 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                         : 'bg-transparent'
                     }`}
                   >
-                    <Icon className={`h-[18px] w-[18px] ${isActive ? 'stroke-[2.25]' : 'stroke-[1.85]'}`} />
+                    {item.id === 'profile' && profileAvatarUrl ? (
+                      <UserAvatar
+                        size="xs"
+                        src={profileAvatarUrl}
+                        name={profileDisplayName}
+                        showInitials={hasCustomProfileName}
+                        className="ring-1 ring-white/80"
+                      />
+                    ) : (
+                      <Icon className={`h-[18px] w-[18px] ${isActive ? 'stroke-[2.25]' : 'stroke-[1.85]'}`} />
+                    )}
                   </span>
                   <span
                     className={`text-[11px] leading-none tracking-tight whitespace-nowrap ${
@@ -555,7 +588,17 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                       : 'bg-transparent'
                   }`}
                 >
-                  <Icon className={`h-[18px] w-[18px] ${isActive ? 'stroke-[2.25]' : 'stroke-[1.85]'}`} />
+                  {item.id === 'profile' && profileAvatarUrl ? (
+                    <UserAvatar
+                      size="xs"
+                      src={profileAvatarUrl}
+                      name={profileDisplayName}
+                      showInitials={hasCustomProfileName}
+                      className="ring-1 ring-white/80"
+                    />
+                  ) : (
+                    <Icon className={`h-[18px] w-[18px] ${isActive ? 'stroke-[2.25]' : 'stroke-[1.85]'}`} />
+                  )}
                 </span>
                 <span
                   className={`text-[11px] leading-none tracking-tight whitespace-nowrap ${

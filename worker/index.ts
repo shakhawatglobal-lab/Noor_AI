@@ -93,6 +93,7 @@ import {
   saveUserDataSnapshot,
   updateConversationTitleIfDefault,
   updateUserPassword,
+  updateUserProfile,
   upsertGuestBookmark,
   upsertGuestFavorite,
   upsertGoogleUser,
@@ -606,6 +607,79 @@ async function routeRequest(
     return jsonResponse({ ok: true }, 200, undefined, [
       buildSessionCookieHeader(request, '', true),
     ]);
+  }
+
+  // 6b. Update authenticated profile (display name & safe compressed avatar image)
+  if (method === 'PUT' && pathname === '/api/auth/profile') {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(
+      env.DB,
+      `auth-profile:${ip}`,
+      RATE_WINDOW_MS,
+      AUTH_RATE_MAX_REQUESTS
+    );
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many profile update attempts. Please wait a moment and try again.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+
+    const authUser = await resolveAuthUser(request, env);
+    if (!authUser) {
+      return jsonResponse(
+        { error: 'Authentication required. Please sign in to sync account profile edits.' },
+        401
+      );
+    }
+
+    try {
+      const body = await parseJsonBody<{ name?: unknown; avatarDataUrl?: unknown }>(request);
+      const rawName = typeof body.name === 'string' ? body.name : '';
+      const cleanName = rawName.replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+      const nameChars = Array.from(cleanName);
+      if (nameChars.length < 2 || nameChars.length > 60) {
+        return jsonResponse(
+          { error: 'Display name must be between 2 and 60 characters.' },
+          400
+        );
+      }
+
+      let nextAvatarUrl: string | null | undefined = undefined;
+      if (body.avatarDataUrl === null || body.avatarDataUrl === '') {
+        nextAvatarUrl = null;
+      } else if (body.avatarDataUrl !== undefined) {
+        if (typeof body.avatarDataUrl !== 'string') {
+          return jsonResponse({ error: 'Invalid profile image payload.' }, 400);
+        }
+        const trimmedAvatar = body.avatarDataUrl.trim();
+        if (
+          trimmedAvatar.length > 360_000 ||
+          !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmedAvatar)
+        ) {
+          return jsonResponse(
+            { error: 'Profile image must be a valid JPG, PNG, or WebP photo under 350 KB.' },
+            400
+          );
+        }
+        nextAvatarUrl = trimmedAvatar;
+      }
+
+      const updatedUser = await updateUserProfile(env.DB, authUser.id, {
+        name: cleanName,
+        avatarUrl: nextAvatarUrl,
+      });
+      return jsonResponse({ user: updatedUser });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to update profile.' },
+        400
+      );
+    }
   }
 
   // 7. Change password (revokes all other active sessions for this user)

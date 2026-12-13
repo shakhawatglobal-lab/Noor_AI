@@ -62,6 +62,7 @@ import {
 } from './DashboardFeatureIcons';
 import { PrayerCircularRing } from './PrayerCircularRing';
 import { PremiumPrayerIconOrb } from './PremiumPrayerIcons';
+import { UserAvatar } from '../profile/UserAvatar';
 
 interface TimelinePrayerItem {
   key: string;
@@ -450,6 +451,9 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
     authUser,
     adhanPlayerState,
     quizAttempts,
+    profileDisplayName,
+    hasCustomProfileName,
+    profileAvatarUrl,
   } = useNoor();
   const { swNeedsRefresh } = usePWAInstall();
 
@@ -756,13 +760,27 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
 
               <button
                 type="button"
+                data-testid="home-profile-chip"
                 onClick={() => setActiveTab('profile')}
                 aria-label={t.nav.profile}
-                className="h-9 px-2.5 rounded-full bg-white/30 hover:bg-white/40 border border-white/55 text-white text-xs font-semibold inline-flex items-center gap-1 backdrop-blur-md shadow-sm cursor-pointer transition-all"
+                className={`h-9 rounded-full bg-white/30 hover:bg-white/40 border border-white/55 text-white text-xs font-semibold inline-flex items-center gap-1.5 backdrop-blur-md shadow-sm cursor-pointer transition-all ${
+                  profileAvatarUrl ? 'pl-1.5 pr-2.5' : 'px-2.5'
+                }`}
               >
-                <User className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline max-w-[76px] truncate">
-                  {authUser ? authUser.name.split(' ')[0] : t.nav.profile}
+                {profileAvatarUrl || hasCustomProfileName || authUser ? (
+                  <UserAvatar
+                    size="xs"
+                    src={profileAvatarUrl}
+                    name={profileDisplayName}
+                    showInitials={hasCustomProfileName}
+                  />
+                ) : (
+                  <User className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline max-w-[84px] truncate">
+                  {hasCustomProfileName || authUser
+                    ? profileDisplayName.split(' ')[0]
+                    : t.nav.profile}
                 </span>
               </button>
             </div>

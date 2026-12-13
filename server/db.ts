@@ -868,18 +868,43 @@ export function upsertGoogleUser(params: {
     .get(params.googleSub) as { id: string } | undefined;
 
   if (existingBySub) {
+    const current = getUserById(existingBySub.id);
+    const snap = getUserDataSnapshot(existingBySub.id);
+    const profilePref = snap?.snapshot?.preferences?.profile;
+    const keepCustomName = Boolean(profilePref?.customized && current?.name?.trim());
+    const keepCustomOrRemovedAvatar = Boolean(
+      profilePref?.avatarRemoved ||
+        (current?.avatarUrl && current.avatarUrl.startsWith('data:image/'))
+    );
+    const nextName = keepCustomName && current ? current.name : params.name.trim();
+    const nextAvatar = keepCustomOrRemovedAvatar
+      ? (current?.avatarUrl ?? null)
+      : (params.avatarUrl ?? null);
+
     db.prepare(
       `UPDATE users SET email = ?, name = ?, avatar_url = ?, updated_at = ? WHERE id = ?`
-    ).run(normalizedEmail, params.name.trim(), params.avatarUrl ?? null, now, existingBySub.id);
+    ).run(normalizedEmail, nextName, nextAvatar, now, existingBySub.id);
     const updated = getUserById(existingBySub.id)!;
     return toPublicAuthUser(updated);
   }
 
   const existingByEmail = getUserByEmail(normalizedEmail);
   if (existingByEmail) {
+    const snap = getUserDataSnapshot(existingByEmail.id);
+    const profilePref = snap?.snapshot?.preferences?.profile;
+    const keepCustomName = Boolean(profilePref?.customized && existingByEmail.name.trim());
+    const keepCustomOrRemovedAvatar = Boolean(
+      profilePref?.avatarRemoved ||
+        (existingByEmail.avatarUrl && existingByEmail.avatarUrl.startsWith('data:image/'))
+    );
+    const nextName = keepCustomName ? existingByEmail.name : params.name.trim();
+    const nextAvatar = keepCustomOrRemovedAvatar
+      ? (existingByEmail.avatarUrl ?? null)
+      : (params.avatarUrl ?? existingByEmail.avatarUrl ?? null);
+
     db.prepare(
-      `UPDATE users SET google_sub = ?, avatar_url = COALESCE(?, avatar_url), name = ?, updated_at = ? WHERE id = ?`
-    ).run(params.googleSub, params.avatarUrl ?? null, params.name.trim(), now, existingByEmail.id);
+      `UPDATE users SET google_sub = ?, avatar_url = ?, name = ?, updated_at = ? WHERE id = ?`
+    ).run(params.googleSub, nextAvatar, nextName, now, existingByEmail.id);
     const updated = getUserById(existingByEmail.id)!;
     return toPublicAuthUser(updated);
   }
@@ -897,6 +922,27 @@ export function upsertGoogleUser(params: {
     now
   );
   return toPublicAuthUser(getUserById(params.id)!);
+}
+
+export function updateUserProfile(
+  userId: string,
+  params: { name: string; avatarUrl?: string | null }
+): AuthUser {
+  const now = new Date().toISOString();
+  if (params.avatarUrl !== undefined) {
+    db.prepare(
+      `UPDATE users SET name = ?, avatar_url = ?, updated_at = ? WHERE id = ?`
+    ).run(params.name.trim(), params.avatarUrl, now, userId);
+  } else {
+    db.prepare(
+      `UPDATE users SET name = ?, updated_at = ? WHERE id = ?`
+    ).run(params.name.trim(), now, userId);
+  }
+  const updated = getUserById(userId);
+  if (!updated) {
+    throw new Error('Account record not found.');
+  }
+  return toPublicAuthUser(updated);
 }
 
 export function updateUserPassword(

@@ -892,9 +892,22 @@ export async function upsertGoogleUser(
     .first<{ id: string }>();
 
   if (existingBySub) {
+    const current = await getUserById(db, existingBySub.id);
+    const snap = await getUserDataSnapshot(db, existingBySub.id);
+    const profilePref = snap?.snapshot?.preferences?.profile;
+    const keepCustomName = Boolean(profilePref?.customized && current?.name?.trim());
+    const keepCustomOrRemovedAvatar = Boolean(
+      profilePref?.avatarRemoved ||
+        (current?.avatarUrl && current.avatarUrl.startsWith('data:image/'))
+    );
+    const nextName = keepCustomName && current ? current.name : params.name.trim();
+    const nextAvatar = keepCustomOrRemovedAvatar
+      ? (current?.avatarUrl ?? null)
+      : (params.avatarUrl ?? null);
+
     await db
       .prepare('UPDATE users SET email = ?, name = ?, avatar_url = ?, updated_at = ? WHERE id = ?')
-      .bind(normalizedEmail, params.name.trim(), params.avatarUrl ?? null, now, existingBySub.id)
+      .bind(normalizedEmail, nextName, nextAvatar, now, existingBySub.id)
       .run();
     const updated = await getUserById(db, existingBySub.id);
     if (!updated) throw new Error('User record missing after Google update.');
@@ -903,14 +916,26 @@ export async function upsertGoogleUser(
 
   const existingByEmail = await getUserByEmail(db, normalizedEmail);
   if (existingByEmail) {
+    const snap = await getUserDataSnapshot(db, existingByEmail.id);
+    const profilePref = snap?.snapshot?.preferences?.profile;
+    const keepCustomName = Boolean(profilePref?.customized && existingByEmail.name.trim());
+    const keepCustomOrRemovedAvatar = Boolean(
+      profilePref?.avatarRemoved ||
+        (existingByEmail.avatarUrl && existingByEmail.avatarUrl.startsWith('data:image/'))
+    );
+    const nextName = keepCustomName ? existingByEmail.name : params.name.trim();
+    const nextAvatar = keepCustomOrRemovedAvatar
+      ? (existingByEmail.avatarUrl ?? null)
+      : (params.avatarUrl ?? existingByEmail.avatarUrl ?? null);
+
     await db
       .prepare(
-        `UPDATE users SET google_sub = ?, avatar_url = COALESCE(?, avatar_url), name = ?, updated_at = ? WHERE id = ?`
+        `UPDATE users SET google_sub = ?, avatar_url = ?, name = ?, updated_at = ? WHERE id = ?`
       )
       .bind(
         params.googleSub,
-        params.avatarUrl ?? null,
-        params.name.trim(),
+        nextAvatar,
+        nextName,
         now,
         existingByEmail.id
       )
@@ -939,6 +964,30 @@ export async function upsertGoogleUser(
   const created = await getUserById(db, params.id);
   if (!created) throw new Error('Failed to create Google user account.');
   return toPublicAuthUser(created);
+}
+
+export async function updateUserProfile(
+  db: D1Database,
+  userId: string,
+  params: { name: string; avatarUrl?: string | null }
+): Promise<AuthUser> {
+  const now = new Date().toISOString();
+  if (params.avatarUrl !== undefined) {
+    await db
+      .prepare('UPDATE users SET name = ?, avatar_url = ?, updated_at = ? WHERE id = ?')
+      .bind(params.name.trim(), params.avatarUrl, now, userId)
+      .run();
+  } else {
+    await db
+      .prepare('UPDATE users SET name = ?, updated_at = ? WHERE id = ?')
+      .bind(params.name.trim(), now, userId)
+      .run();
+  }
+  const updated = await getUserById(db, userId);
+  if (!updated) {
+    throw new Error('Account record not found.');
+  }
+  return toPublicAuthUser(updated);
 }
 
 export async function updateUserPassword(

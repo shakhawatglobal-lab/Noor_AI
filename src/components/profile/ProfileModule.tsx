@@ -4,6 +4,7 @@ import {
   Bell,
   Bookmark,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   Cloud,
@@ -13,10 +14,12 @@ import {
   HardDrive,
   Heart,
   HelpCircle,
+  ImagePlus,
   Info,
   KeyRound,
   LogIn,
   LogOut,
+  Pencil,
   RefreshCw,
   Search,
   Settings,
@@ -45,6 +48,14 @@ import type { BookmarkType } from '../../types/noor';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 import { navigateToInstallCenter } from '../../utils/installRoute';
 import {
+  PROFILE_NAME_MAX,
+  PROFILE_NAME_MIN,
+  loadImageDimensionsFromFile,
+  sanitizeDisplayNameInput,
+  validateProfileDisplayName,
+  validateProfileImageFile,
+} from '../../utils/profileImage';
+import {
   copyToClipboard,
   formatSavedItemShareText,
   shareIslamicText,
@@ -56,9 +67,12 @@ import {
 } from '../settings/MenuListUI';
 import { QalbInfoSubpage } from '../settings/QalbInfoSubpages';
 import { EmptyState, SurfaceCard } from '../ui/CommonUI';
+import { ImageCropperModal } from './ImageCropperModal';
+import { UserAvatar } from './UserAvatar';
 
 type ProfileSubView =
   | 'index'
+  | 'edit-profile'
   | 'account'
   | 'backup'
   | 'saved'
@@ -67,6 +81,18 @@ type ProfileSubView =
   | 'privacy'
   | 'terms'
   | 'help';
+
+type DraftAvatarAction =
+  | { mode: 'unchanged' }
+  | { mode: 'set'; dataUrl: string }
+  | { mode: 'remove' };
+
+interface CropSessionState {
+  img: HTMLImageElement;
+  objectUrl: string;
+  width: number;
+  height: number;
+}
 
 export function ProfileModule() {
   const {
@@ -103,6 +129,10 @@ export function ProfileModule() {
     confirmGuestMerge,
     dismissGuestMergeAndUseCloud,
     syncNow,
+    profileDisplayName,
+    hasCustomProfileName,
+    profileAvatarUrl,
+    updateUserProfile,
   } = useNoor();
   const t = getTranslations(preferences.language);
   const lang = preferences.language;
@@ -130,11 +160,130 @@ export function ProfileModule() {
   const [currentPasswordInput, setCurrentPasswordInput] = useState('');
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [accountNotice, setAccountNotice] = useState<string | null>(null);
-  const [avatarLoadError, setAvatarLoadError] = useState(false);
+
+  // Edit Profile draft state
+  const uploadInputRef = React.useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [draftNameTouched, setDraftNameTouched] = useState(false);
+  const [draftAvatarAction, setDraftAvatarAction] = useState<DraftAvatarAction>({
+    mode: 'unchanged',
+  });
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [editProfileError, setEditProfileError] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSavedNotice, setProfileSavedNotice] = useState<string | null>(null);
+  const [cropSession, setCropSession] = useState<CropSessionState | null>(null);
+
+  const closeCropSession = () => {
+    setCropSession((prev) => {
+      if (prev?.objectUrl) {
+        URL.revokeObjectURL(prev.objectUrl);
+      }
+      return null;
+    });
+  };
 
   useEffect(() => {
-    setAvatarLoadError(false);
-  }, [authUser?.avatarUrl]);
+    return () => {
+      if (cropSession?.objectUrl) {
+        URL.revokeObjectURL(cropSession.objectUrl);
+      }
+    };
+  }, [cropSession]);
+
+  const openEditProfileScreen = () => {
+    setDraftName(hasCustomProfileName ? profileDisplayName : '');
+    setDraftNameTouched(false);
+    setDraftAvatarAction({ mode: 'unchanged' });
+    setPhotoError(null);
+    setEditProfileError(null);
+    setProfileSavedNotice(null);
+    closeCropSession();
+    setSubView('edit-profile');
+  };
+
+  const handleCancelEditProfile = () => {
+    closeCropSession();
+    setPhotoError(null);
+    setEditProfileError(null);
+    setDraftAvatarAction({ mode: 'unchanged' });
+    setDraftNameTouched(false);
+    setSubView('index');
+  };
+
+  const handlePhotoFileSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    // Reset input so choosing the same file again re-fires onChange
+    e.target.value = '';
+    if (!file) return;
+
+    setPhotoError(null);
+    setEditProfileError(null);
+    const fileCheck = validateProfileImageFile(file);
+    if (!fileCheck.ok) {
+      setPhotoError(fileCheck.error);
+      return;
+    }
+
+    try {
+      const loaded = await loadImageDimensionsFromFile(file);
+      closeCropSession();
+      setCropSession(loaded);
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error ? err.message : 'Unable to load the selected photo.'
+      );
+    }
+  };
+
+  const effectiveDraftAvatar = useMemo(() => {
+    if (draftAvatarAction.mode === 'remove') return null;
+    if (draftAvatarAction.mode === 'set') return draftAvatarAction.dataUrl;
+    return profileAvatarUrl;
+  }, [draftAvatarAction, profileAvatarUrl]);
+
+  const draftNameValidation = useMemo(
+    () => validateProfileDisplayName(draftName),
+    [draftName]
+  );
+
+  const handleSaveEditProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDraftNameTouched(true);
+    setEditProfileError(null);
+    setPhotoError(null);
+
+    if (!draftNameValidation.ok) {
+      setEditProfileError(draftNameValidation.error);
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      const res = await updateUserProfile({
+        displayName: draftNameValidation.value,
+        avatarDataUrl:
+          draftAvatarAction.mode === 'set'
+            ? draftAvatarAction.dataUrl
+            : draftAvatarAction.mode === 'remove'
+              ? null
+              : undefined,
+      });
+      if (!res.ok) {
+        setEditProfileError(res.error ?? 'Unable to save profile changes.');
+        return;
+      }
+      setDraftAvatarAction({ mode: 'unchanged' });
+      setProfileSavedNotice('Profile updated and saved.');
+      setSubView('index');
+      setTimeout(() => setProfileSavedNotice(null), 3500);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -304,6 +453,11 @@ export function ProfileModule() {
     view: Exclude<ProfileSubView, 'index'>
   ): { title: string; subtitle: string } => {
     switch (view) {
+      case 'edit-profile':
+        return {
+          title: 'Edit Profile',
+          subtitle: 'Update your circular profile photo and display name across QALB',
+        };
       case 'account':
         return {
           title: authUser ? 'Personal Information & Account' : 'Sign In or Create Account',
@@ -358,25 +512,255 @@ export function ProfileModule() {
             title={meta.title}
             subtitle={meta.subtitle}
             backLabel={backToProfileLabel}
-            onBack={() => setSubView('index')}
+            onBack={() =>
+              subView === 'edit-profile' ? handleCancelEditProfile() : setSubView('index')
+            }
             testId="profile-back-btn"
           />
+
+          {/* EDIT PROFILE SUBPAGE */}
+          {subView === 'edit-profile' && (
+            <form
+              onSubmit={(e) => void handleSaveEditProfile(e)}
+              className="space-y-5"
+              noValidate
+            >
+              <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row items-center gap-5">
+                  <div className="relative shrink-0">
+                    <UserAvatar
+                      size="xl"
+                      src={effectiveDraftAvatar}
+                      name={draftName.trim() || profileDisplayName}
+                      showInitials={Boolean(authUser || draftName.trim() || hasCustomProfileName)}
+                    />
+                  </div>
+
+                  <div className="flex-1 min-w-0 text-center sm:text-start space-y-3">
+                    <div>
+                      <h3 className="font-display text-base font-bold text-[#092B67] dark:text-[#FDFBF7]">
+                        Profile Picture
+                      </h3>
+                      <p className="text-xs text-[#5C728A] dark:text-[#8FB0D4] mt-0.5">
+                        Upload JPG, JPEG, PNG, or WebP (max 10 MB). Cropped 1:1 &amp; compressed automatically.
+                      </p>
+                    </div>
+
+                    <input
+                      ref={uploadInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      data-testid="edit-profile-file-input"
+                      onChange={(e) => void handlePhotoFileSelected(e)}
+                      className="sr-only"
+                    />
+                    <input
+                      ref={cameraInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      capture="user"
+                      data-testid="edit-profile-camera-input"
+                      onChange={(e) => void handlePhotoFileSelected(e)}
+                      className="sr-only"
+                    />
+
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                      <button
+                        type="button"
+                        data-testid="edit-profile-upload-btn"
+                        onClick={() => uploadInputRef.current?.click()}
+                        className="min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-[#092B67] via-[#0B6878] to-[#0D9488] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-sm cursor-pointer hover:brightness-105"
+                      >
+                        <ImagePlus className="h-4 w-4" />
+                        <span>{effectiveDraftAvatar ? 'Change Photo' : 'Upload Photo'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="edit-profile-camera-btn"
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="min-h-[44px] px-3.5 rounded-2xl border border-[#DCE3EC] dark:border-sky-400/25 bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] text-[#092B67] dark:text-[#F0F7FF] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Camera className="h-4 w-4" />
+                        <span>Camera</span>
+                      </button>
+
+                      {effectiveDraftAvatar && (
+                        <button
+                          type="button"
+                          data-testid="edit-profile-remove-photo-btn"
+                          onClick={() => {
+                            setPhotoError(null);
+                            setDraftAvatarAction({ mode: 'remove' });
+                          }}
+                          className="min-h-[44px] px-3.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-rose-500/15"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          <span>Remove Photo</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {photoError && (
+                      <p
+                        role="alert"
+                        data-testid="edit-profile-photo-error"
+                        className="text-xs font-medium text-rose-600 dark:text-rose-300"
+                      >
+                        {photoError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </SurfaceCard>
+
+              <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-4">
+                <h3 className="font-display text-base font-bold text-[#092B67] dark:text-[#FDFBF7]">
+                  Personal Information
+                </h3>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="edit-profile-display-name"
+                      className="text-xs font-semibold text-[#0C1E38] dark:text-[#E2EEFF]"
+                    >
+                      Display Name
+                    </label>
+                    <span className="text-[11px] font-mono-num text-[#5C728A] dark:text-[#8FB0D4]">
+                      {Array.from(draftName).length}/{PROFILE_NAME_MAX}
+                    </span>
+                  </div>
+                  <input
+                    id="edit-profile-display-name"
+                    data-testid="edit-profile-name-input"
+                    type="text"
+                    required
+                    minLength={PROFILE_NAME_MIN}
+                    maxLength={PROFILE_NAME_MAX}
+                    value={draftName}
+                    onChange={(e) => {
+                      setDraftName(sanitizeDisplayNameInput(e.target.value));
+                      setEditProfileError(null);
+                    }}
+                    onBlur={() => setDraftNameTouched(true)}
+                    placeholder="Enter your display name"
+                    className="w-full min-h-[46px] rounded-2xl border border-[#DCE3EC] dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3.5 text-sm text-[#0C1E38] dark:text-[#F0F7FF] focus:outline-none focus:ring-2 focus:ring-[#0B6878]"
+                  />
+                  {draftNameTouched && !draftNameValidation.ok && (
+                    <p
+                      role="alert"
+                      data-testid="edit-profile-name-error"
+                      className="text-xs font-medium text-rose-600 dark:text-rose-300"
+                    >
+                      {draftNameValidation.error}
+                    </p>
+                  )}
+                </div>
+
+                {authUser ? (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="edit-profile-email-readonly"
+                      className="block text-xs font-semibold text-[#0C1E38] dark:text-[#E2EEFF]"
+                    >
+                      Email Address
+                    </label>
+                    <input
+                      id="edit-profile-email-readonly"
+                      type="email"
+                      readOnly
+                      value={authUser.email}
+                      className="w-full min-h-[44px] rounded-2xl border border-[#E5E9F0] dark:border-sky-400/20 bg-[#F1F3F6] dark:bg-[#0D1E3A] px-3.5 text-sm text-[#5C728A] dark:text-[#98B4D4]"
+                    />
+                    <p className="text-[11px] text-[#5C728A] dark:text-[#8FB0D4]">
+                      Managed by your signed-in {authUser.authProvider === 'google' ? 'Google' : 'QALB'} account.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-[#E5E9F0] dark:border-sky-400/20 bg-[#F1F3F6]/80 dark:bg-[#0D1E3A]/80 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#092B67] dark:text-[#F0F7FF]">
+                        Local Sanctuary Profile
+                      </p>
+                      <p className="text-[11px] text-[#5C728A] dark:text-[#8FB0D4]">
+                        Your display name and photo stay saved on this device even offline.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSubView('account')}
+                      className="min-h-[38px] px-3 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] text-[11px] font-semibold text-[#092B67] dark:text-cyan-200 cursor-pointer"
+                    >
+                      Sign In for Cloud Sync
+                    </button>
+                  </div>
+                )}
+
+                {editProfileError && (
+                  <div
+                    role="alert"
+                    data-testid="edit-profile-submit-error"
+                    className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200"
+                  >
+                    {editProfileError}
+                  </div>
+                )}
+              </SurfaceCard>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
+                <button
+                  type="button"
+                  data-testid="edit-profile-cancel-btn"
+                  onClick={handleCancelEditProfile}
+                  className="min-h-[44px] sm:min-w-[120px] px-5 rounded-2xl border border-[#DCE3EC] dark:border-sky-400/25 bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] text-xs font-semibold text-[#092B67] dark:text-[#F0F7FF] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  data-testid="edit-profile-save-btn"
+                  className="min-h-[44px] sm:min-w-[160px] px-6 rounded-2xl bg-gradient-to-r from-[#092B67] via-[#0B6878] to-[#0D9488] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-[0_8px_20px_-8px_rgba(11,104,120,0.55)] disabled:opacity-60 cursor-pointer hover:brightness-105"
+                >
+                  <Check className="h-4 w-4" />
+                  <span>{savingProfile ? 'Saving...' : 'Save Changes'}</span>
+                </button>
+              </div>
+
+              <ImageCropperModal
+                open={Boolean(cropSession)}
+                imageElement={cropSession?.img ?? null}
+                imageUrl={cropSession?.objectUrl ?? null}
+                naturalWidth={cropSession?.width ?? 1}
+                naturalHeight={cropSession?.height ?? 1}
+                onCancel={closeCropSession}
+                onConfirm={(compressedDataUrl) => {
+                  setDraftAvatarAction({ mode: 'set', dataUrl: compressedDataUrl });
+                  closeCropSession();
+                }}
+              />
+            </form>
+          )}
 
           {/* ACCOUNT / PERSONAL INFO SUBPAGE */}
           {subView === 'account' && (
             <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-[#092B67] to-[#0B6878] text-white flex items-center justify-center shrink-0">
-                    <ShieldCheck className="h-5 w-5" />
-                  </div>
+                  <UserAvatar
+                    size="md"
+                    src={profileAvatarUrl}
+                    name={profileDisplayName}
+                    showInitials={hasCustomProfileName}
+                  />
                   <div>
                     <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                      {t.profile.accountTitle}
+                      {authUser ? profileDisplayName : t.profile.accountTitle}
                     </h3>
                     <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
                       {authUser
-                        ? `${authUser.name} (${authUser.email}) · ${authUser.authProvider === 'google' ? 'Google' : 'Email'}`
+                        ? `${authUser.email} · ${authUser.authProvider === 'google' ? 'Google' : 'Email'}`
                         : t.profile.guestBadge}
                     </p>
                   </div>
@@ -384,6 +768,14 @@ export function ProfileModule() {
 
                 {authUser && (
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={openEditProfileScreen}
+                      className="min-h-[38px] px-3 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] text-xs font-semibold text-[#092B67] dark:text-[#F0F7FF] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      <span>Edit Profile</span>
+                    </button>
                     <button
                       type="button"
                       disabled={authLoading}
@@ -1026,36 +1418,42 @@ export function ProfileModule() {
         {/* A. Profile Header */}
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E5E9F0] dark:border-sky-400/18">
           <div className="flex items-center gap-4 min-w-0">
-            <div className="relative h-16 w-16 sm:h-[72px] sm:w-[72px] rounded-[22px] overflow-hidden border border-[#D99B2B]/45 bg-[#FDFBF7] p-1 shadow-[0_10px_24px_-12px_rgba(9,43,103,0.28)] shrink-0">
-              {authUser?.avatarUrl && !avatarLoadError ? (
-                <img
-                  src={authUser.avatarUrl}
-                  alt={authUser.name}
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarLoadError(true)}
-                  className="h-full w-full object-cover rounded-[16px]"
-                />
-              ) : (
-                <img
-                  src={resolvePublicAsset('qalb-logo.jpg')}
-                  alt="QALB (قلب)"
-                  className="h-full w-full object-cover rounded-[16px]"
-                />
-              )}
+            <div className="relative shrink-0">
+              <UserAvatar
+                size="lg"
+                src={profileAvatarUrl}
+                name={profileDisplayName}
+                showInitials={hasCustomProfileName}
+                className="shadow-[0_10px_24px_-12px_rgba(9,43,103,0.32)]"
+              />
+              <button
+                type="button"
+                data-testid="profile-avatar-edit-btn"
+                onClick={openEditProfileScreen}
+                aria-label="Edit profile picture"
+                title="Change profile picture"
+                className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full bg-[#FDFBF7] dark:bg-[#0D1E3A] border border-[#D99B2B]/65 text-[#092B67] dark:text-cyan-200 shadow-md flex items-center justify-center hover:scale-105 transition-transform cursor-pointer"
+              >
+                <Camera className="h-3.5 w-3.5" />
+              </button>
             </div>
 
             <div className="min-w-0">
               <p className="text-[11px] font-semibold tracking-wide text-[#0B6878] dark:text-cyan-300">
-                QALB (قلب) · {authUser ? t.status.signedIn : t.status.guestMode}
+                QALB (قلب) ·{' '}
+                {authUser
+                  ? `${t.status.signedIn} (${authUser.authProvider === 'google' ? 'Google' : 'Email'})`
+                  : t.status.guestMode}
+                {isStandalone ? ` · ${t.profile.installedBadge}` : ''}
               </p>
-              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#092B67] dark:text-[#FDFBF7] truncate">
-                {authUser ? authUser.name : 'Guest Companion'}
+              <h1
+                data-testid="profile-display-name"
+                className="font-display text-xl sm:text-2xl font-bold text-[#092B67] dark:text-[#FDFBF7] truncate"
+              >
+                {profileDisplayName}
               </h1>
               <p className="text-xs text-[#5C728A] dark:text-[#8FB0D4] truncate mt-0.5">
-                {authUser
-                  ? authUser.email
-                  : 'Local Sanctuary · Offline Ready'}
-                {isStandalone ? ` · ${t.profile.installedBadge}` : ''}
+                {authUser ? authUser.email : 'Local Sanctuary · Offline Ready'}
               </p>
             </div>
           </div>
@@ -1064,24 +1462,45 @@ export function ProfileModule() {
             <button
               type="button"
               data-testid="profile-edit-btn"
-              onClick={() => setSubView('account')}
-              className="min-h-[42px] px-4 rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E2E7EF] dark:border-sky-400/20 text-[#092B67] dark:text-[#F0F7FF] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
+              onClick={openEditProfileScreen}
+              className="min-h-[44px] px-4 rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E2E7EF] dark:border-sky-400/20 text-[#092B67] dark:text-[#F0F7FF] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <User className="h-3.5 w-3.5" />
-              <span>{authUser ? 'Edit Profile' : 'Sign In'}</span>
+              <Pencil className="h-3.5 w-3.5" />
+              <span>Edit Profile</span>
             </button>
 
             <button
               type="button"
               data-testid="profile-open-settings-btn"
               onClick={() => setActiveTab('settings')}
-              className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-[#092B67] via-[#0B6878] to-[#0D9488] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-[0_8px_20px_-8px_rgba(11,104,120,0.55)] cursor-pointer transition-all hover:brightness-105"
+              className="min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-[#092B67] via-[#0B6878] to-[#0D9488] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-[0_8px_20px_-8px_rgba(11,104,120,0.55)] cursor-pointer transition-all hover:brightness-105"
             >
               <Settings className="h-3.5 w-3.5" />
               <span>{t.nav.settings}</span>
             </button>
           </div>
         </header>
+
+        {profileSavedNotice && (
+          <div
+            role="status"
+            data-testid="profile-saved-notice"
+            className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2"
+          >
+            <span className="inline-flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+              <span>{profileSavedNotice}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setProfileSavedNotice(null)}
+              aria-label="Dismiss profile saved notice"
+              className="text-xs underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Pending Guest -> Account Merge Confirmation (only when active) */}
         {pendingMergeSummary && authUser && (
@@ -1185,14 +1604,14 @@ export function ProfileModule() {
           <MenuListRow
             testId="profile-row-personal-info"
             icon={<User className="h-[18px] w-[18px]" />}
-            label="Personal Information"
-            valueHint={authUser ? authUser.name : 'Guest Companion'}
-            onClick={() => setSubView('account')}
+            label="Edit Profile & Personal Info"
+            valueHint={profileDisplayName}
+            onClick={openEditProfileScreen}
           />
           <MenuListRow
             testId="profile-row-edit-profile"
             icon={<KeyRound className="h-[18px] w-[18px]" />}
-            label="Edit Profile & Account"
+            label="Account & Cloud Sync"
             valueHint={
               authUser
                 ? authUser.hasPassword
@@ -1200,10 +1619,7 @@ export function ProfileModule() {
                   : 'Set Password'
                 : 'Sign In / Register'
             }
-            onClick={() => {
-              if (authUser) setShowChangePassword(true);
-              setSubView('account');
-            }}
+            onClick={() => setSubView('account')}
           />
           <MenuListRow
             testId="profile-row-account-preferences"

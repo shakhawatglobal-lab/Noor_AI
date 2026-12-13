@@ -161,6 +161,14 @@ export interface UserPreferences {
   mushafTranslationMode?: MushafTranslationMode;
   arabicStyle?: ArabicDisplayStyle;
   hijriAdjustment?: -1 | 0 | 1;
+  profile?: UserProfilePreferences;
+}
+
+export interface UserProfilePreferences {
+  displayName?: string;
+  customized?: boolean;
+  avatarRemoved?: boolean;
+  updatedAt?: string;
 }
 
 export interface SurahMeta {

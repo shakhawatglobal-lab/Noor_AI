@@ -728,6 +728,11 @@ export const api = {
       }),
     getGoogleUrl: () =>
       requestJson<{ url: string; callbackOrigin?: string }>('/api/auth/google/url'),
+    updateProfile: (params: { name: string; avatarDataUrl?: string | null }) =>
+      requestJson<{ user: AuthUser }>('/api/auth/profile', {
+        method: 'PUT',
+        body: JSON.stringify(params),
+      }),
   },
 
   account: {

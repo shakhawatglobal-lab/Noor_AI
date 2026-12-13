@@ -99,6 +99,10 @@ import {
   normalizeAnnouncementStates,
   selectNextPopupAnnouncement,
 } from '../utils/updateTracker';
+import {
+  isValidSafeAvatarSrc,
+  validateProfileDisplayName,
+} from '../utils/profileImage';
 
 type DeepLinkDuaCategory = 'Morning' | 'Evening' | 'Sleep';
 
@@ -568,6 +572,15 @@ interface NoorContextValue {
   confirmGuestMerge: (strategy: AuthMergeStrategy) => Promise<boolean>;
   dismissGuestMergeAndUseCloud: () => Promise<void>;
   syncNow: () => Promise<void>;
+
+  // Profile Management (Guest & Signed-in)
+  profileDisplayName: string;
+  hasCustomProfileName: boolean;
+  profileAvatarUrl: string | null;
+  updateUserProfile: (params: {
+    displayName: string;
+    avatarDataUrl?: string | null;
+  }) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const NoorContext = createContext<NoorContextValue | null>(null);
@@ -710,6 +723,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   // Optional Account State
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const authUserRef = useRef<AuthUser | null>(null);
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
   const [authConfig, setAuthConfig] = useState<AuthConfigResponse | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -963,13 +977,31 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         };
       };
 
+      const storedAvatarScope = storedSession?.user
+        ? `user:${storedSession.user.id}`
+        : 'guest';
+      const storedAvatar = await offlineDb.getProfileAvatar(storedAvatarScope);
+      if (!mounted) return;
+
       if (storedSession?.token && storedSession?.user) {
         setApiAuthToken(storedSession.token);
         setAuthUser(storedSession.user);
         authUserRef.current = storedSession.user;
         const accountEnv = await offlineDb.getAccountSnapshot(storedSession.user.id);
-        if (accountEnv?.snapshot) {
-          applySnapshotToState(withHydratedGpsFallback(accountEnv.snapshot));
+        const initialAccountSnap = accountEnv?.snapshot;
+        const avatarWasRemoved = Boolean(
+          initialAccountSnap?.preferences?.profile?.avatarRemoved
+        );
+        const resolvedAvatar =
+          storedAvatar && isValidSafeAvatarSrc(storedAvatar)
+            ? storedAvatar
+            : !avatarWasRemoved && isValidSafeAvatarSrc(storedSession.user.avatarUrl)
+              ? storedSession.user.avatarUrl
+              : null;
+        setProfileAvatarUrl(resolvedAvatar);
+
+        if (initialAccountSnap) {
+          applySnapshotToState(withHydratedGpsFallback(initialAccountSnap));
           setLastSyncedAt(accountEnv.updatedAt);
         } else if (storedGuest?.snapshot) {
           applySnapshotToState(withHydratedGpsFallback(storedGuest.snapshot));
@@ -982,16 +1014,21 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             }),
           });
         }
-      } else if (storedGuest?.snapshot) {
-        applySnapshotToState(withHydratedGpsFallback(storedGuest.snapshot));
-      } else if (lastGpsFallbackRef.current) {
-        applySnapshotToState({
-          ...stateSnapshotRef.current,
-          preferences: sanitizePreferences({
-            ...FALLBACK_PREFS,
-            location: lastGpsFallbackRef.current,
-          }),
-        });
+      } else {
+        setProfileAvatarUrl(
+          storedAvatar && isValidSafeAvatarSrc(storedAvatar) ? storedAvatar : null
+        );
+        if (storedGuest?.snapshot) {
+          applySnapshotToState(withHydratedGpsFallback(storedGuest.snapshot));
+        } else if (lastGpsFallbackRef.current) {
+          applySnapshotToState({
+            ...stateSnapshotRef.current,
+            preferences: sanitizePreferences({
+              ...FALLBACK_PREFS,
+              location: lastGpsFallbackRef.current,
+            }),
+          });
+        }
       }
 
       // Immediately release loading lock so UI opens instantaneously offline or online
@@ -1045,11 +1082,40 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
       if (storedSession?.token && storedSession?.user) {
         try {
+          const pendingProfile = await offlineDb.getPendingProfileSync(storedSession.user.id);
+          if (pendingProfile) {
+            try {
+              const profRes = await api.auth.updateProfile({
+                name: pendingProfile.name,
+                avatarDataUrl: pendingProfile.avatarDataUrl,
+              });
+              await offlineDb.savePendingProfileSync(storedSession.user.id, null);
+              await offlineDb.saveAuthSession({
+                token: storedSession.token,
+                user: profRes.user,
+                savedAt: new Date().toISOString(),
+              });
+            } catch {
+              // retry later if transient error
+            }
+          }
+
           const me = await api.auth.me();
           if (!mounted) return;
           if (me.authenticated && me.user) {
             setAuthUser(me.user);
             authUserRef.current = me.user;
+            const nextSafeAvatar = isValidSafeAvatarSrc(me.user.avatarUrl)
+              ? me.user.avatarUrl
+              : null;
+            setProfileAvatarUrl(nextSafeAvatar);
+            await offlineDb.saveProfileAvatar(`user:${me.user.id}`, nextSafeAvatar);
+            await offlineDb.saveAuthSession({
+              token: storedSession.token,
+              user: me.user,
+              savedAt: new Date().toISOString(),
+            });
+
             const localEnv = await offlineDb.getAccountSnapshot(me.user.id);
             if (localEnv?.dirtySync && localEnv.snapshot) {
               const saved = await api.account.saveData(localEnv.snapshot);
@@ -1081,6 +1147,14 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           setAuthUser(null);
           authUserRef.current = null;
           await offlineDb.clearAuthSession();
+          const fallbackGuestAvatar = await offlineDb.getProfileAvatar('guest');
+          if (mounted) {
+            setProfileAvatarUrl(
+              fallbackGuestAvatar && isValidSafeAvatarSrc(fallbackGuestAvatar)
+                ? fallbackGuestAvatar
+                : null
+            );
+          }
         } catch (err) {
           if (mounted) {
             const isNetErr = err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine);
@@ -1090,8 +1164,11 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // Guest online SQLite sync
+      // Guest online SQLite sync (preserve dirty offline guest profile prefs first if any)
       try {
+        if (storedGuest?.dirtySync && storedGuest.snapshot?.preferences) {
+          await api.savePreferences(sanitizePreferences(storedGuest.snapshot.preferences)).catch(() => {});
+        }
         const data = await api.getState();
         if (!mounted) return;
         const serverSnap = preserveActiveGpsLocation({
@@ -1148,9 +1225,53 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     }
     if (loadingState) return;
     if (authUserRef.current) {
-      void syncAccountToCloudIfSignedIn(stateSnapshotRef.current);
+      const currentUser = authUserRef.current;
+      void (async () => {
+        const pendingProfile = await offlineDb.getPendingProfileSync(currentUser.id);
+        if (pendingProfile) {
+          try {
+            const profRes = await api.auth.updateProfile({
+              name: pendingProfile.name,
+              avatarDataUrl: pendingProfile.avatarDataUrl,
+            });
+            await offlineDb.savePendingProfileSync(currentUser.id, null);
+            setAuthUser(profRes.user);
+            authUserRef.current = profRes.user;
+            const session = await offlineDb.getAuthSession();
+            if (session?.token) {
+              await offlineDb.saveAuthSession({
+                token: session.token,
+                user: profRes.user,
+                savedAt: new Date().toISOString(),
+              });
+            }
+            const nextSafeAvatar = isValidSafeAvatarSrc(profRes.user.avatarUrl)
+              ? profRes.user.avatarUrl
+              : null;
+            setProfileAvatarUrl(nextSafeAvatar);
+            await offlineDb.saveProfileAvatar(`user:${profRes.user.id}`, nextSafeAvatar);
+          } catch {
+            // keep pending for next retry
+          }
+        }
+        await syncAccountToCloudIfSignedIn(stateSnapshotRef.current);
+      })();
     } else {
-      setSyncStatus('synced');
+      void (async () => {
+        const guestEnv = await offlineDb.getGuestSnapshot();
+        if (guestEnv?.dirtySync && guestEnv.snapshot) {
+          try {
+            await api.savePreferences(sanitizePreferences(guestEnv.snapshot.preferences));
+            await offlineDb.saveGuestSnapshot({
+              ...guestEnv,
+              dirtySync: false,
+            });
+          } catch {
+            // ignore transient failure
+          }
+        }
+        setSyncStatus('synced');
+      })();
     }
   }, [isOnline, loadingState, syncAccountToCloudIfSignedIn]);
 
@@ -2551,6 +2672,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       setApiAuthToken(token);
       setAuthUser(user);
       authUserRef.current = user;
+      const nextSafeAvatar = isValidSafeAvatarSrc(user.avatarUrl) ? user.avatarUrl : null;
+      setProfileAvatarUrl(nextSafeAvatar);
+      await offlineDb.saveProfileAvatar(`user:${user.id}`, nextSafeAvatar);
       await offlineDb.saveAuthSession({
         token,
         user,
@@ -2563,9 +2687,36 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
       const cloud = await api.account.getData();
       if (!cloud.hasCloudData) {
-        // Brand-new account -> promote guest progress to cloud automatically or if meaningful
+        // Brand-new account -> promote guest progress cleanly (preserve guest avatar if account has none)
+        const guestAvatar = await offlineDb.getProfileAvatar('guest');
+        let syncedUser = user;
+        if (!nextSafeAvatar && guestAvatar && isValidSafeAvatarSrc(guestAvatar)) {
+          try {
+            const profRes = await api.auth.updateProfile({
+              name: user.name,
+              avatarDataUrl: guestAvatar,
+            });
+            syncedUser = profRes.user;
+            setAuthUser(syncedUser);
+            authUserRef.current = syncedUser;
+            setProfileAvatarUrl(
+              isValidSafeAvatarSrc(syncedUser.avatarUrl) ? syncedUser.avatarUrl : null
+            );
+            await offlineDb.saveProfileAvatar(
+              `user:${syncedUser.id}`,
+              isValidSafeAvatarSrc(syncedUser.avatarUrl) ? syncedUser.avatarUrl : null
+            );
+            await offlineDb.saveAuthSession({
+              token,
+              user: syncedUser,
+              savedAt: new Date().toISOString(),
+            });
+          } catch {
+            // non-fatal
+          }
+        }
         const saved = await api.account.saveData(currentGuestSnapshot);
-        await offlineDb.saveAccountSnapshot(user.id, {
+        await offlineDb.saveAccountSnapshot(syncedUser.id, {
           snapshot: saved.snapshot,
           updatedAt: saved.updatedAt,
           dirtySync: false,
@@ -2778,7 +2929,13 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       await offlineDb.clearAuthSession();
 
       // Switch smoothly back to preserved Guest data WITHOUT leaking previous account theme/prefs
-      const guestEnv = await offlineDb.getGuestSnapshot();
+      const [guestEnv, guestAvatar] = await Promise.all([
+        offlineDb.getGuestSnapshot(),
+        offlineDb.getProfileAvatar('guest'),
+      ]);
+      setProfileAvatarUrl(
+        guestAvatar && isValidSafeAvatarSrc(guestAvatar) ? guestAvatar : null
+      );
       if (guestEnv?.snapshot) {
         applySnapshotToState(guestEnv.snapshot);
       } else {
@@ -2801,6 +2958,192 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       setAuthLoading(false);
     }
   }, [isOnline, applySnapshotToState]);
+
+  const updateUserProfile = useCallback(
+    async (params: {
+      displayName: string;
+      avatarDataUrl?: string | null;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      const nameResult = validateProfileDisplayName(params.displayName);
+      if (!nameResult.ok) {
+        return { ok: false, error: nameResult.error };
+      }
+      const validName = nameResult.value;
+
+      if (
+        params.avatarDataUrl !== undefined &&
+        params.avatarDataUrl !== null &&
+        !isValidSafeAvatarSrc(params.avatarDataUrl)
+      ) {
+        return {
+          ok: false,
+          error: 'Profile image format is invalid. Please upload a JPG, PNG, or WebP photo.',
+        };
+      }
+
+      const now = new Date().toISOString();
+      const prevUser = authUserRef.current;
+      const prevPrefs = stateSnapshotRef.current.preferences;
+      const prevAvatar = profileAvatarUrl;
+      const nextAvatarRemoved =
+        params.avatarDataUrl === null
+          ? true
+          : typeof params.avatarDataUrl === 'string'
+            ? false
+            : prevPrefs.profile?.avatarRemoved;
+
+      const nextPrefs: UserPreferences = {
+        ...prevPrefs,
+        profile: {
+          displayName: validName,
+          customized: true,
+          avatarRemoved: nextAvatarRemoved,
+          updatedAt: now,
+        },
+      };
+      const nextSnapshot: UserAccountSnapshot = {
+        ...stateSnapshotRef.current,
+        preferences: nextPrefs,
+      };
+
+      setPreferences(nextPrefs);
+      stateSnapshotRef.current = nextSnapshot;
+
+      const scope = prevUser ? `user:${prevUser.id}` : 'guest';
+      if (params.avatarDataUrl !== undefined) {
+        const nextSafeAvatar = params.avatarDataUrl ?? null;
+        setProfileAvatarUrl(nextSafeAvatar);
+        await offlineDb.saveProfileAvatar(scope, nextSafeAvatar);
+      }
+
+      if (!prevUser) {
+        const online = isOnline && (await verifyOnlineConnectivity());
+        await persistSnapshotLocally(nextSnapshot, !online);
+        if (online) {
+          try {
+            await api.savePreferences(nextPrefs);
+          } catch {
+            await persistSnapshotLocally(nextSnapshot, true);
+          }
+        }
+        return { ok: true };
+      }
+
+      // Signed-in account profile update (optimistic local save + server sync)
+      const optimisticUser: AuthUser = {
+        ...prevUser,
+        name: validName,
+        avatarUrl:
+          params.avatarDataUrl !== undefined
+            ? (params.avatarDataUrl ?? undefined)
+            : prevUser.avatarUrl,
+      };
+      setAuthUser(optimisticUser);
+      authUserRef.current = optimisticUser;
+      const existingSession = await offlineDb.getAuthSession();
+      if (existingSession?.token) {
+        await offlineDb.saveAuthSession({
+          token: existingSession.token,
+          user: optimisticUser,
+          savedAt: now,
+        });
+      }
+      await persistSnapshotLocally(nextSnapshot, true);
+
+      const reachable = isOnline && (await verifyOnlineConnectivity());
+      if (!reachable) {
+        await offlineDb.savePendingProfileSync(prevUser.id, {
+          name: validName,
+          avatarDataUrl: params.avatarDataUrl,
+          updatedAt: now,
+        });
+        setSyncStatus('offline_local');
+        return { ok: true };
+      }
+
+      setSyncStatus('syncing');
+      try {
+        const res = await api.auth.updateProfile({
+          name: validName,
+          avatarDataUrl: params.avatarDataUrl,
+        });
+        await offlineDb.savePendingProfileSync(prevUser.id, null);
+        setAuthUser(res.user);
+        authUserRef.current = res.user;
+        const confirmedAvatar = isValidSafeAvatarSrc(res.user.avatarUrl)
+          ? res.user.avatarUrl
+          : null;
+        setProfileAvatarUrl(confirmedAvatar);
+        await offlineDb.saveProfileAvatar(`user:${res.user.id}`, confirmedAvatar);
+        if (existingSession?.token) {
+          await offlineDb.saveAuthSession({
+            token: existingSession.token,
+            user: res.user,
+            savedAt: new Date().toISOString(),
+          });
+        }
+        await syncAccountToCloudIfSignedIn(nextSnapshot);
+        return { ok: true };
+      } catch (err) {
+        const isNetErr =
+          err instanceof TypeError ||
+          (err instanceof ApiError && err.retryable) ||
+          (typeof navigator !== 'undefined' && !navigator.onLine);
+        if (isNetErr) {
+          await offlineDb.savePendingProfileSync(prevUser.id, {
+            name: validName,
+            avatarDataUrl: params.avatarDataUrl,
+            updatedAt: now,
+          });
+          setSyncStatus('offline_local');
+          return { ok: true };
+        }
+        // Revert optimistic update on strict server validation failure (4xx)
+        setPreferences(prevPrefs);
+        stateSnapshotRef.current = {
+          ...stateSnapshotRef.current,
+          preferences: prevPrefs,
+        };
+        setAuthUser(prevUser);
+        authUserRef.current = prevUser;
+        setProfileAvatarUrl(prevAvatar);
+        await offlineDb.saveProfileAvatar(scope, prevAvatar);
+        if (existingSession?.token) {
+          await offlineDb.saveAuthSession({
+            token: existingSession.token,
+            user: prevUser,
+            savedAt: new Date().toISOString(),
+          });
+        }
+        await persistSnapshotLocally(
+          { ...stateSnapshotRef.current, preferences: prevPrefs },
+          false
+        );
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Unable to save profile changes.',
+        };
+      }
+    },
+    [
+      isOnline,
+      profileAvatarUrl,
+      persistSnapshotLocally,
+      syncAccountToCloudIfSignedIn,
+    ]
+  );
+
+  const profileDisplayName = useMemo(() => {
+    if (authUser) {
+      return authUser.name.trim() || preferences.profile?.displayName?.trim() || authUser.email;
+    }
+    return preferences.profile?.displayName?.trim() || 'Guest Companion';
+  }, [authUser, preferences.profile?.displayName]);
+
+  const hasCustomProfileName = useMemo(
+    () => Boolean(authUser) || Boolean(preferences.profile?.displayName?.trim()),
+    [authUser, preferences.profile?.displayName]
+  );
 
   const syncNow = useCallback(async () => {
     if (!isOnline) {
@@ -3147,6 +3490,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       confirmGuestMerge,
       dismissGuestMergeAndUseCloud,
       syncNow,
+      profileDisplayName,
+      hasCustomProfileName,
+      profileAvatarUrl,
+      updateUserProfile,
     }),
     [
       activeTab,
@@ -3258,6 +3605,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       confirmGuestMerge,
       dismissGuestMergeAndUseCloud,
       syncNow,
+      profileDisplayName,
+      hasCustomProfileName,
+      profileAvatarUrl,
+      updateUserProfile,
     ]
   );
 

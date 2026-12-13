@@ -59,6 +59,7 @@ import {
   saveUserDataSnapshot,
   updateConversationTitleIfDefault,
   updateUserPassword,
+  updateUserProfile,
   upsertBookmark,
   upsertFavorite,
   upsertGoogleUser,
@@ -549,6 +550,52 @@ async function startServer() {
     }
     clearSessionCookie(res, req);
     res.json({ ok: true });
+  });
+
+  app.put('/api/auth/profile', (req, res) => {
+    const authUser = requireAuth(req, res);
+    if (!authUser) return;
+    try {
+      const rawName = typeof req.body?.name === 'string' ? req.body.name : '';
+      const cleanName = rawName.replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+      const nameChars = Array.from(cleanName);
+      if (nameChars.length < 2 || nameChars.length > 60) {
+        res.status(400).json({ error: 'Display name must be between 2 and 60 characters.' });
+        return;
+      }
+
+      let nextAvatarUrl: string | null | undefined = undefined;
+      const rawAvatar = req.body?.avatarDataUrl;
+      if (rawAvatar === null || rawAvatar === '') {
+        nextAvatarUrl = null;
+      } else if (rawAvatar !== undefined) {
+        if (typeof rawAvatar !== 'string') {
+          res.status(400).json({ error: 'Invalid profile image payload.' });
+          return;
+        }
+        const trimmedAvatar = rawAvatar.trim();
+        if (
+          trimmedAvatar.length > 360_000 ||
+          !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmedAvatar)
+        ) {
+          res.status(400).json({
+            error: 'Profile image must be a valid JPG, PNG, or WebP photo under 350 KB.',
+          });
+          return;
+        }
+        nextAvatarUrl = trimmedAvatar;
+      }
+
+      const updatedUser = updateUserProfile(authUser.id, {
+        name: cleanName,
+        avatarUrl: nextAvatarUrl,
+      });
+      res.json({ user: updatedUser });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to update profile.',
+      });
+    }
   });
 
   app.post('/api/auth/change-password', async (req, res) => {

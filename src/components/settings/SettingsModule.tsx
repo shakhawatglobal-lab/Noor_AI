@@ -92,6 +92,7 @@ import {
 import { NotificationSettingsSection } from './NotificationSettingsSection';
 import { QalbInfoSubpage } from './QalbInfoSubpages';
 import { ThemeSelectorCard } from './ThemeSelectorCard';
+import { UserAvatar } from '../profile/UserAvatar';
 
 type SettingsScreen = 'index' | SettingsDeepLinkSection;
 
@@ -132,6 +133,9 @@ export function SettingsModule() {
     syncStatus,
     lastSyncedAt,
     syncNow,
+    profileDisplayName,
+    hasCustomProfileName,
+    profileAvatarUrl,
   } = useNoor();
   const t = getTranslations(preferences.language);
   const lang = preferences.language;
@@ -450,7 +454,11 @@ export function SettingsModule() {
             : lang === 'ar'
               ? 'النسخ الاحتياطي والمزامنة'
               : 'Backup & Restore',
-        valueHint: authUser ? 'Cloud Synced' : 'Local Sanctuary',
+        valueHint: hasCustomProfileName
+          ? `${profileDisplayName} · ${authUser ? 'Cloud Synced' : 'Local'}`
+          : authUser
+            ? 'Cloud Synced'
+            : 'Local Sanctuary',
         keywords: 'backup restore cloud sync account guest reset defaults',
         icon: <Cloud className="h-[18px] w-[18px]" />,
         testId: 'settings-row-account',
@@ -1459,15 +1467,27 @@ export function SettingsModule() {
           {selectedScreen === 'account' && (
             <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-4">
               <div className="rounded-xl border border-sky-300/45 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-0.5 text-xs">
-                  <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                    {authUser ? `${authUser.name} (${authUser.email})` : 'Local Guest Mode Active'}
-                  </p>
-                  <p className="text-[#496584] dark:text-[#98B4D4]">
-                    {authUser
-                      ? `Cloud sync status: ${syncStatus}${lastSyncedAt ? ` · Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}` : ''}`
-                      : 'Bookmarks, prayer logs, and settings stay saved locally in IndexedDB on this device.'}
-                  </p>
+                <div className="flex items-center gap-3 min-w-0">
+                  <UserAvatar
+                    size="md"
+                    src={profileAvatarUrl}
+                    name={profileDisplayName}
+                    showInitials={hasCustomProfileName}
+                  />
+                  <div className="space-y-0.5 text-xs min-w-0">
+                    <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
+                      {authUser
+                        ? `${profileDisplayName} (${authUser.email})`
+                        : hasCustomProfileName
+                          ? `${profileDisplayName} · Local Guest`
+                          : 'Local Guest Mode Active'}
+                    </p>
+                    <p className="text-[#496584] dark:text-[#98B4D4]">
+                      {authUser
+                        ? `Cloud sync status: ${syncStatus}${lastSyncedAt ? ` · Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}` : ''}`
+                        : 'Bookmarks, prayer logs, and settings stay saved locally in IndexedDB on this device.'}
+                    </p>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">

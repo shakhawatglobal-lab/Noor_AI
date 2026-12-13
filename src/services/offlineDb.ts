@@ -15,7 +15,19 @@ const STORE_TASBIH_SESSIONS = 'tasbih_sessions';
 
 const LS_PREFIX = 'noor_offline_fallback:';
 const SENSITIVE_NO_LOCALSTORAGE_KEYS = new Set(['auth_session_v1', 'guest_token_v1']);
+const NO_LOCALSTORAGE_PREFIXES = ['profile_avatar_v1:', 'profile_pending_sync_v1:'];
 const memoryFallback = new Map<string, unknown>();
+
+function isNoLocalStorageKey(key: string): boolean {
+  if (SENSITIVE_NO_LOCALSTORAGE_KEYS.has(key)) return true;
+  return NO_LOCALSTORAGE_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+export interface PendingProfileSyncRecord {
+  name: string;
+  avatarDataUrl?: string | null;
+  updatedAt: string;
+}
 
 export interface StoredAuthSession {
   token: string;
@@ -67,7 +79,7 @@ function openDb(): Promise<IDBDatabase | null> {
 }
 
 function purgeSensitiveLocalStorageKey(key: string): void {
-  if (!SENSITIVE_NO_LOCALSTORAGE_KEYS.has(key)) return;
+  if (!isNoLocalStorageKey(key)) return;
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(`${LS_PREFIX}${key}`);
@@ -78,7 +90,7 @@ function purgeSensitiveLocalStorageKey(key: string): void {
 }
 
 function lsGet<T>(key: string): T | null {
-  if (SENSITIVE_NO_LOCALSTORAGE_KEYS.has(key)) {
+  if (isNoLocalStorageKey(key)) {
     purgeSensitiveLocalStorageKey(key);
     return (memoryFallback.get(key) as T | undefined) ?? null;
   }
@@ -95,7 +107,7 @@ function lsGet<T>(key: string): T | null {
 
 function lsSet<T>(key: string, value: T): void {
   memoryFallback.set(key, value);
-  if (SENSITIVE_NO_LOCALSTORAGE_KEYS.has(key)) {
+  if (isNoLocalStorageKey(key)) {
     purgeSensitiveLocalStorageKey(key);
     return;
   }
@@ -266,6 +278,38 @@ export const offlineDb = {
     deferrals: Record<string, AnnouncementDeferralRecord>
   ): Promise<void> {
     return kvSet(`announcement_deferrals_v1:${scope || 'guest'}`, deferrals);
+  },
+
+  // Profile picture storage (IndexedDB + memory only; never stored in localStorage)
+  getProfileAvatar(scope: string): Promise<string | null> {
+    const key = `profile_avatar_v1:${scope || 'guest'}`;
+    purgeSensitiveLocalStorageKey(key);
+    return kvGet<string>(key);
+  },
+  saveProfileAvatar(scope: string, dataUrl: string | null): Promise<void> {
+    const key = `profile_avatar_v1:${scope || 'guest'}`;
+    purgeSensitiveLocalStorageKey(key);
+    if (!dataUrl) {
+      return kvDelete(key);
+    }
+    return kvSet(key, dataUrl);
+  },
+
+  getPendingProfileSync(userId: string): Promise<PendingProfileSyncRecord | null> {
+    const key = `profile_pending_sync_v1:${userId}`;
+    purgeSensitiveLocalStorageKey(key);
+    return kvGet<PendingProfileSyncRecord>(key);
+  },
+  savePendingProfileSync(
+    userId: string,
+    payload: PendingProfileSyncRecord | null
+  ): Promise<void> {
+    const key = `profile_pending_sync_v1:${userId}`;
+    purgeSensitiveLocalStorageKey(key);
+    if (!payload) {
+      return kvDelete(key);
+    }
+    return kvSet(key, payload);
   },
 
   // Surah store

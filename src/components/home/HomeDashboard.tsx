@@ -57,6 +57,7 @@ import {
 } from './DynamicMosqueScene';
 import { PrayerCircularRing } from './PrayerCircularRing';
 import { Premium3DHomeDashboard } from './Premium3DHomeDashboard';
+import { UserAvatar } from '../profile/UserAvatar';
 
 const DAILY_VERSES = [
   {
@@ -369,6 +370,9 @@ export function HomeDashboard() {
     locationStatusMessage,
     locationIsOutdated,
     refreshAutoLocation,
+    profileDisplayName,
+    hasCustomProfileName,
+    profileAvatarUrl,
   } = useNoor();
 
   const lang = preferences.language ?? 'en';
@@ -797,21 +801,35 @@ export function HomeDashboard() {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      data-testid="home-profile-chip"
                       onClick={() => setActiveTab('profile')}
                       aria-label={t.nav.profile}
-                      className={`h-10 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md transition-colors cursor-pointer ${
+                      className={`h-10 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md transition-colors cursor-pointer ${
+                        profileAvatarUrl ? 'pl-1.5 pr-3' : 'px-3'
+                      } ${
                         displayedMeta.isDarkSky
                           ? 'bg-[#091832]/55 border-white/25 text-white hover:bg-[#091832]/75'
                           : 'bg-white/88 border-sky-200/90 text-[#0C1E38] hover:border-sky-400'
                       }`}
                     >
-                      <User
-                        className={`h-3.5 w-3.5 ${
-                          displayedMeta.isDarkSky ? 'text-sky-300' : 'text-sky-600'
-                        }`}
-                      />
-                      <span className="max-w-[78px] truncate">
-                        {authUser ? authUser.name.split(' ')[0] : t.nav.profile}
+                      {profileAvatarUrl || hasCustomProfileName || authUser ? (
+                        <UserAvatar
+                          size="xs"
+                          src={profileAvatarUrl}
+                          name={profileDisplayName}
+                          showInitials={hasCustomProfileName}
+                        />
+                      ) : (
+                        <User
+                          className={`h-3.5 w-3.5 ${
+                            displayedMeta.isDarkSky ? 'text-sky-300' : 'text-sky-600'
+                          }`}
+                        />
+                      )}
+                      <span className="max-w-[90px] truncate">
+                        {hasCustomProfileName || authUser
+                          ? profileDisplayName.split(' ')[0]
+                          : t.nav.profile}
                       </span>
                     </button>
                     <button
