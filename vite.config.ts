@@ -34,6 +34,7 @@ export default defineConfig(({ mode }) => {
         injectRegister: false,
         includeAssets: [
           'qalb-logo.jpg',
+          'favicon.ico',
           'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
@@ -47,10 +48,9 @@ export default defineConfig(({ mode }) => {
         ],
         manifest: {
           id: basePath,
-          name: 'QALB (قلب) — Your Complete Islamic Companion',
+          name: 'QALB',
           short_name: 'QALB',
-          description:
-            'QALB — Connect Your Heart to Faith. Your Complete Islamic Companion for Prayer Times, Qibla, Digital Tasbih, Verified Quran, Dua, Hadith, Zakat, Hijri Calendar, and Islamic AI Scholar.',
+          description: 'Your Complete Islamic Companion',
           start_url: basePath,
           scope: basePath,
           display: 'standalone',
@@ -63,11 +63,13 @@ export default defineConfig(({ mode }) => {
               src: `${basePath}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
+              purpose: 'any',
             },
             {
               src: `${basePath}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
+              purpose: 'any',
             },
             {
               src: `${basePath}pwa-maskable-512x512.png`,
@@ -79,6 +81,7 @@ export default defineConfig(({ mode }) => {
               src: `${basePath}icon.svg`,
               sizes: 'any',
               type: 'image/svg+xml',
+              purpose: 'any',
             },
           ],
           shortcuts: [
@@ -98,6 +101,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          cacheId: 'qalb-pwa-v3',
           importScripts: ['push-sw.js'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
@@ -123,7 +127,7 @@ export default defineConfig(({ mode }) => {
               urlPattern: /\/pdfjs\/(?:wasm|standard_fonts|cmaps)\//i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'noor-pdfjs-runtime-v1',
+                cacheName: 'qalb-pdfjs-runtime-v2',
                 expiration: {
                   maxEntries: 250,
                   maxAgeSeconds: 60 * 60 * 24 * 90,
@@ -135,7 +139,7 @@ export default defineConfig(({ mode }) => {
               urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'noor-google-fonts-v1',
+                cacheName: 'qalb-google-fonts-v2',
                 expiration: {
                   maxEntries: 20,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -167,9 +171,11 @@ export default defineConfig(({ mode }) => {
         transformIndexHtml(html: string) {
           if (basePath === '/') return html;
           return html
-            .replace('href="/pwa-192x192.png"', `href="${basePath}pwa-192x192.png"`)
-            .replace('href="/icon.svg"', `href="${basePath}icon.svg"`)
-            .replace('href="/apple-touch-icon.png"', `href="${basePath}apple-touch-icon.png"`);
+            .replaceAll('href="/favicon.ico"', `href="${basePath}favicon.ico"`)
+            .replaceAll('href="/pwa-192x192.png"', `href="${basePath}pwa-192x192.png"`)
+            .replaceAll('href="/pwa-512x512.png"', `href="${basePath}pwa-512x512.png"`)
+            .replaceAll('href="/icon.svg"', `href="${basePath}icon.svg"`)
+            .replaceAll('href="/apple-touch-icon.png"', `href="${basePath}apple-touch-icon.png"`);
         },
       },
       // Guard vite-plugin-pwa's dev HMR virtual script when DISABLE_HMR=true

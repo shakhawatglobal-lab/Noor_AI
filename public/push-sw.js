@@ -1,5 +1,27 @@
-/* QALB Service Worker — Web Push & Notification Deep-Link Handler */
+/* QALB Service Worker v3 — Web Push, Notification Deep-Link & Safe Cache Cleanup */
 /* Loaded via Workbox importScripts('push-sw.js') in production and directly in dev mode. */
+
+const LEGACY_STATIC_CACHE_NAMES = new Set([
+  'noor-pdfjs-runtime-v1',
+  'noor-google-fonts-v1',
+]);
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      if (typeof caches === 'undefined') return;
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.map((key) => {
+          if (LEGACY_STATIC_CACHE_NAMES.has(key)) {
+            return caches.delete(key);
+          }
+          return Promise.resolve(false);
+        })
+      );
+    })()
+  );
+});
 
 function buildScopeAssetUrl(relativePath) {
   try {

@@ -2223,10 +2223,34 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    const revalidateAssets = new Set([
+      '/sw.js',
+      '/push-sw.js',
+      '/manifest.webmanifest',
+      '/index.html',
+      '/404.html',
+      '/install/index.html',
+      '/apple-touch-icon.png',
+      '/pwa-192x192.png',
+      '/pwa-512x512.png',
+      '/pwa-maskable-512x512.png',
+      '/favicon.ico',
+      '/icon.svg',
+    ]);
+    app.use(
+      express.static(distDir, {
+        setHeaders(res, filePath) {
+          const relPath = `/${path.relative(distDir, filePath).replace(/\\/g, '/')}`;
+          if (revalidateAssets.has(relPath)) {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
         res.sendFile(indexFile);
       } else {
         res.status(404).send('Build output not found. Run npm run build first.');
