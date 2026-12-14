@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  CircleDot,
   Plus,
   RotateCcw,
   RotateCw,
   Save,
+  Sparkles,
   Trash2,
   Undo2,
   Vibrate,
@@ -16,10 +18,15 @@ import { TASBIH_PRESET_MAP } from '../../data/tasbihPresets';
 import { getTranslations } from '../../i18n/translations';
 import { offlineDb } from '../../services/offlineDb';
 import type { TasbihItem, TasbihSessionRecord } from '../../types/noor';
+import { playBeadCollisionSound } from '../../utils/tasbihAudio';
 import { SurfaceCard } from '../ui/CommonUI';
 
+const Tasbih3DView = lazy(() => import('./Tasbih3DView'));
+
 const TASBIH_PREFS_KEY = 'noor_tasbih_feedback_prefs_v1';
+const TASBIH_DESIGN_KEY = 'noor_tasbih_design_mode_v1';
 const TARGET_PRESETS = [33, 99, 100, 1000] as const;
+type TasbihDesignMode = 'classic' | '3d';
 
 interface FeedbackSettings {
   soundEnabled: boolean;
@@ -61,6 +68,16 @@ export function TasbihTool() {
     return { soundEnabled: true, vibrationEnabled: true };
   });
 
+  const [designMode, setDesignMode] = useState<TasbihDesignMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(TASBIH_DESIGN_KEY);
+      if (saved === '3d' || saved === 'classic') return saved;
+    } catch {
+      // ignore
+    }
+    return 'classic';
+  });
+
   const [sessions, setSessions] = useState<TasbihSessionRecord[]>([]);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
@@ -75,6 +92,14 @@ export function TasbihTool() {
       // ignore
     }
   }, [feedbackPrefs]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TASBIH_DESIGN_KEY, designMode);
+    } catch {
+      // ignore
+    }
+  }, [designMode]);
 
   useEffect(() => {
     if (tasbihItems.length > 0 && !tasbihItems.some((item) => item.id === selectedId)) {
@@ -135,54 +160,79 @@ export function TasbihTool() {
     }
   };
 
-  const handleTap = () => {
-    if (!activeItem) return;
-    const prevCount = activeItem.count;
-    const nextCount = prevCount + 1;
-    const hitTarget = nextCount === activeItem.target;
+  const activeItemRef = useRef<TasbihItem | undefined>(activeItem);
+  activeItemRef.current = activeItem;
+  const feedbackPrefsRef = useRef<FeedbackSettings>(feedbackPrefs);
+  feedbackPrefsRef.current = feedbackPrefs;
 
-    setPulseActive(true);
-    window.setTimeout(() => setPulseActive(false), 160);
+  const commitIncrement = useCallback(
+    (mode: 'classic' | '3d') => {
+      const item = activeItemRef.current;
+      if (!item) return;
+      const prevCount = item.count;
+      const nextCount = prevCount + 1;
+      const hitTarget = nextCount === item.target;
 
-    if (hitTarget) {
-      setCycleJustCompleted(true);
-      window.setTimeout(() => setCycleJustCompleted(false), 1800);
-    }
+      if (mode === 'classic') {
+        setPulseActive(true);
+        window.setTimeout(() => setPulseActive(false), 160);
+      }
 
-    playClickTone(hitTarget);
-    triggerHaptic(hitTarget);
+      if (hitTarget) {
+        setCycleJustCompleted(true);
+        window.setTimeout(() => setCycleJustCompleted(false), 1800);
+      }
 
-    setUndoStack((prev) => [...prev.slice(-24), { id: activeItem.id, prevCount }]);
+      if (mode === '3d') {
+        if (feedbackPrefsRef.current.soundEnabled) {
+          playBeadCollisionSound(hitTarget);
+        }
+      } else {
+        playClickTone(hitTarget);
+      }
+      triggerHaptic(hitTarget);
 
-    void updateTasbihItems((prev) =>
-      prev.map((item) => {
-        if (item.id !== activeItem.id) return item;
-        const completedSessions = hitTarget
-          ? (item.sessionsCompleted ?? 0) + 1
-          : item.sessionsCompleted ?? 0;
-        return {
-          ...item,
+      setUndoStack((prev) => [...prev.slice(-24), { id: item.id, prevCount }]);
+
+      void updateTasbihItems((prev) =>
+        prev.map((entry) => {
+          if (entry.id !== item.id) return entry;
+          const completedSessions = hitTarget
+            ? (entry.sessionsCompleted ?? 0) + 1
+            : entry.sessionsCompleted ?? 0;
+          return {
+            ...entry,
+            count: nextCount,
+            totalLifetime: entry.totalLifetime + 1,
+            sessionsCompleted: completedSessions,
+            lastCompletedAt: hitTarget ? new Date().toISOString() : entry.lastCompletedAt,
+          };
+        })
+      );
+
+      if (hitTarget) {
+        const record: TasbihSessionRecord = {
+          id: `ts-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          dhikrId: item.id,
+          label: item.label,
+          arabic: item.arabic,
           count: nextCount,
-          totalLifetime: item.totalLifetime + 1,
-          sessionsCompleted: completedSessions,
-          lastCompletedAt: hitTarget ? new Date().toISOString() : item.lastCompletedAt,
+          target: item.target,
+          completedAt: new Date().toISOString(),
         };
-      })
-    );
+        void offlineDb.saveTasbihSession(record).then(setSessions);
+      }
+    },
+    [updateTasbihItems]
+  );
 
-    if (hitTarget) {
-      const record: TasbihSessionRecord = {
-        id: `ts-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        dhikrId: activeItem.id,
-        label: activeItem.label,
-        arabic: activeItem.arabic,
-        count: nextCount,
-        target: activeItem.target,
-        completedAt: new Date().toISOString(),
-      };
-      void offlineDb.saveTasbihSession(record).then(setSessions);
-    }
+  const handleTap = () => {
+    commitIncrement('classic');
   };
+
+  const handleBead3DCommit = useCallback(() => {
+    commitIncrement('3d');
+  }, [commitIncrement]);
 
   const handleUndo = () => {
     if (!activeItem || activeItem.count <= 0) return;
@@ -344,6 +394,45 @@ export function TasbihTool() {
         </div>
       </div>
 
+      {/* Design Mode Selector: Classic Tasbih | 3D Tasbih */}
+      <div className="flex items-center justify-center sm:justify-start">
+        <div
+          role="tablist"
+          aria-label="Tasbih Design Mode"
+          className="inline-flex items-center gap-1 rounded-2xl border border-sky-200/85 dark:border-sky-400/20 bg-white/90 dark:bg-[#0D1E3A] p-1 shadow-sm"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={designMode === 'classic'}
+            onClick={() => setDesignMode('classic')}
+            className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              designMode === 'classic'
+                ? 'bg-gradient-to-r from-[#0F2B52] via-[#1D4ED8] to-[#0D9488] text-white shadow-sm'
+                : 'text-[#395574] dark:text-[#A5C0DC] hover:text-[#0C1E38] dark:hover:text-white'
+            }`}
+          >
+            <CircleDot className="h-3.5 w-3.5 shrink-0" />
+            <span>{t.tasbih.classicMode}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={designMode === '3d'}
+            onClick={() => setDesignMode('3d')}
+            className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              designMode === '3d'
+                ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-violet-600 text-white shadow-sm'
+                : 'text-[#395574] dark:text-[#A5C0DC] hover:text-[#0C1E38] dark:hover:text-white'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <span>{t.tasbih.mode3d}</span>
+          </button>
+        </div>
+      </div>
+
       {/* Horizontal Touch-Friendly Dhikr Selection Rail */}
       <div
         role="tablist"
@@ -454,14 +543,53 @@ export function TasbihTool() {
         </SurfaceCard>
       )}
 
-      {/* MAIN 3D DIGITAL TASBIH DEVICE STAGE */}
+      {/* MAIN TASBIH DEVICE STAGE (Classic or Lazy-Loaded Interactive 3D Tasbih) */}
       {activeItem && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Sculpted Physical 3D Digital Tasbih Chassis */}
-          <div className="lg:col-span-7 flex justify-center">
-            <div
-              className="relative w-full max-w-[430px] rounded-[40px] border border-sky-200/95 dark:border-sky-400/25 border-b-[6px] border-b-[#B9D1EA] dark:border-b-[#030916] bg-gradient-to-b from-[#FFFFFF] via-[#F1F7FE] to-[#DCEAF9] dark:from-[#162C55] dark:via-[#0E1E3F] dark:to-[#081228] px-4 pt-4 pb-5 sm:px-7 sm:pt-5 sm:pb-6 shadow-[inset_0_2px_0_rgba(255,255,255,0.95),0_26px_54px_-22px_rgba(15,23,42,0.4)] dark:shadow-[inset_0_1.5px_0_rgba(186,230,253,0.18),0_28px_60px_-20px_rgba(0,0,0,0.9)] overflow-hidden"
-            >
+          {designMode === '3d' ? (
+            <div className="lg:col-span-7">
+              <Suspense
+                fallback={
+                  <div className="h-[520px] w-full rounded-[32px] border border-teal-300/45 dark:border-cyan-300/20 bg-gradient-to-br from-[#F9FCFF] via-[#E6F6F3] to-[#EFE8FC] dark:from-[#0E2F54] dark:via-[#0E4F61] dark:to-[#2D2260] flex flex-col items-center justify-center gap-3 p-6 text-center">
+                    <div className="h-10 w-10 rounded-full border-2 border-teal-500 border-t-transparent animate-spin" />
+                    <p className="text-sm font-semibold text-teal-800 dark:text-amber-200">
+                      Loading 3D Tasbih…
+                    </p>
+                  </div>
+                }
+              >
+                <Tasbih3DView
+                  activeItem={activeItem}
+                  lang={lang}
+                  t={t}
+                  soundEnabled={feedbackPrefs.soundEnabled}
+                  vibrationEnabled={feedbackPrefs.vibrationEnabled}
+                  cycleJustCompleted={cycleJustCompleted}
+                  saveConfirm={saveConfirm}
+                  canUndo={activeItem.count > 0}
+                  onToggleSound={() =>
+                    setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
+                  }
+                  onToggleVibration={() =>
+                    setFeedbackPrefs((p) => ({
+                      ...p,
+                      vibrationEnabled: !p.vibrationEnabled,
+                    }))
+                  }
+                  onCommitBeadCount={handleBead3DCommit}
+                  onUndo={handleUndo}
+                  onReset={handleReset}
+                  onSaveSession={handleLogAndNewSession}
+                  onTargetChange={handleTargetChange}
+                />
+              </Suspense>
+            </div>
+          ) : (
+            /* Sculpted Physical 3D Digital Tasbih Chassis (Existing Classic Design) */
+            <div className="lg:col-span-7 flex justify-center">
+              <div
+                className="relative w-full max-w-[430px] rounded-[40px] border border-sky-200/95 dark:border-sky-400/25 border-b-[6px] border-b-[#B9D1EA] dark:border-b-[#030916] bg-gradient-to-b from-[#FFFFFF] via-[#F1F7FE] to-[#DCEAF9] dark:from-[#162C55] dark:via-[#0E1E3F] dark:to-[#081228] px-4 pt-4 pb-5 sm:px-7 sm:pt-5 sm:pb-6 shadow-[inset_0_2px_0_rgba(255,255,255,0.95),0_26px_54px_-22px_rgba(15,23,42,0.4)] dark:shadow-[inset_0_1.5px_0_rgba(186,230,253,0.18),0_28px_60px_-20px_rgba(0,0,0,0.9)] overflow-hidden"
+              >
               {/* Subtle metallic top accent bar */}
               <div className="mx-auto mb-3 h-1 w-14 rounded-full bg-gradient-to-r from-emerald-400 via-amber-300 to-cyan-400 opacity-85" />
 
@@ -658,6 +786,7 @@ export function TasbihTool() {
               </div>
             </div>
           </div>
+          )}
 
           {/* Secondary Compact Statistics & Recent Offline History */}
           <div className="lg:col-span-5 space-y-4">

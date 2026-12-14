@@ -115,6 +115,15 @@ export interface TranslationBundle {
     recentSessions: string;
     soundOn: string;
     soundOff: string;
+    classicMode: string;
+    mode3d: string;
+    dragHint: string;
+    ofWord: string;
+    confirmResetPrompt: string;
+    confirmResetBtn: string;
+    cancelBtn: string;
+    hapticsOn: string;
+    hapticsOff: string;
   };
   profile: {
     title: string;
@@ -278,6 +287,15 @@ const EN: TranslationBundle = {
     recentSessions: 'Completed Sessions',
     soundOn: 'Click Sound On',
     soundOff: 'Muted',
+    classicMode: 'Classic Tasbih',
+    mode3d: '3D Tasbih',
+    dragHint: 'Drag a bead across to count',
+    ofWord: 'of',
+    confirmResetPrompt: 'Reset current count to 0?',
+    confirmResetBtn: 'Reset',
+    cancelBtn: 'Cancel',
+    hapticsOn: 'Vibration On',
+    hapticsOff: 'Vibration Off',
   },
   profile: {
     title: 'Profile & Sanctuary Hub',
@@ -444,6 +462,15 @@ const BN: TranslationBundle = {
     recentSessions: 'সাম্প্রতিক জিকির সেশন',
     soundOn: 'শব্দ চালু',
     soundOff: 'নিঃশব্দ',
+    classicMode: 'ক্লাসিক তাসবিহ',
+    mode3d: '৩ডি তাসবিহ',
+    dragHint: 'গুনতে পুঁতি টেনে অন্য পাশে নিন',
+    ofWord: '/',
+    confirmResetPrompt: 'গণনা ০-তে রিসেট করবেন?',
+    confirmResetBtn: 'রিসেট',
+    cancelBtn: 'বাতিল',
+    hapticsOn: 'ভাইব্রেশন চালু',
+    hapticsOff: 'ভাইব্রেশন বন্ধ',
   },
   profile: {
     title: 'প্রোফাইল ও অফলাইন কেন্দ্র',
@@ -610,6 +637,15 @@ const AR: TranslationBundle = {
     recentSessions: 'الجلسات الأخيرة',
     soundOn: 'الصوت مفعل',
     soundOff: 'صامت',
+    classicMode: 'التسبيح الكلاسيكي',
+    mode3d: 'تسبيح ثلاثي الأبعاد',
+    dragHint: 'اسحب الخرزة على طول الخيط للتسبيح',
+    ofWord: 'من',
+    confirmResetPrompt: 'إعادة تصفير العداد إلى ٠؟',
+    confirmResetBtn: 'تصفير',
+    cancelBtn: 'إلغاء',
+    hapticsOn: 'الاهتزاز مفعل',
+    hapticsOff: 'الاهتزاز متوقف',
   },
   profile: {
     title: 'الملف الشخصي والنظام',
