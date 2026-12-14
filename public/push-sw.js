@@ -1,27 +1,106 @@
-/* QALB Service Worker v3 — Web Push, Notification Deep-Link & Safe Cache Cleanup */
+/* QALB Service Worker v4 — Web Push, Notification Deep-Link & Safe Cache Cleanup */
 /* Loaded via Workbox importScripts('push-sw.js') in production and directly in dev mode. */
+
+const DEV_RUNTIME_CACHE_NAME = 'qalb-dev-runtime-v1';
+const IS_STANDALONE_DEV_SW =
+  typeof self !== 'undefined' &&
+  typeof self.location?.pathname === 'string' &&
+  self.location.pathname.endsWith('/push-sw.js');
 
 const LEGACY_STATIC_CACHE_NAMES = new Set([
   'noor-pdfjs-runtime-v1',
   'noor-google-fonts-v1',
+  'qalb-google-fonts-v2',
 ]);
+
+if (IS_STANDALONE_DEV_SW) {
+  self.addEventListener('install', (event) => {
+    event.waitUntil(
+      (async () => {
+        if (typeof caches !== 'undefined') {
+          try {
+            const cache = await caches.open(DEV_RUNTIME_CACHE_NAME);
+            const scopePath = new URL('./', self.registration.scope).href;
+            await cache.addAll([scopePath, buildScopeAssetUrl('manifest.webmanifest'), buildScopeAssetUrl('qalb-logo.jpg')]);
+          } catch {
+            // Non-fatal in dev mode
+          }
+        }
+        await self.skipWaiting();
+      })()
+    );
+  });
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      if (typeof caches === 'undefined') return;
-      const keys = await caches.keys();
-      await Promise.all(
-        keys.map((key) => {
-          if (LEGACY_STATIC_CACHE_NAMES.has(key)) {
-            return caches.delete(key);
-          }
-          return Promise.resolve(false);
-        })
-      );
+      if (typeof caches !== 'undefined') {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys.map((key) => {
+            if (
+              LEGACY_STATIC_CACHE_NAMES.has(key) ||
+              (!IS_STANDALONE_DEV_SW && key === DEV_RUNTIME_CACHE_NAME)
+            ) {
+              return caches.delete(key);
+            }
+            return Promise.resolve(false);
+          })
+        );
+      }
+      if (IS_STANDALONE_DEV_SW && self.clients && typeof self.clients.claim === 'function') {
+        await self.clients.claim();
+      }
     })()
   );
 });
+
+if (IS_STANDALONE_DEV_SW) {
+  self.addEventListener('fetch', (event) => {
+    const req = event.request;
+    if (!req || req.method !== 'GET') return;
+    let url;
+    try {
+      url = new URL(req.url);
+    } catch {
+      return;
+    }
+    if (url.origin !== self.location.origin) return;
+    if (
+      url.pathname.startsWith('/api/') ||
+      url.pathname.startsWith('/auth/') ||
+      url.pathname.includes('hot-update') ||
+      url.pathname.endsWith('/push-sw.js') ||
+      url.pathname.endsWith('/sw.js')
+    ) {
+      return;
+    }
+
+    event.respondWith(
+      (async () => {
+        const cache = typeof caches !== 'undefined' ? await caches.open(DEV_RUNTIME_CACHE_NAME) : null;
+        try {
+          const networkRes = await fetch(req);
+          if (cache && networkRes && networkRes.ok && networkRes.type === 'basic') {
+            void cache.put(req, networkRes.clone());
+          }
+          return networkRes;
+        } catch {
+          if (cache) {
+            const cached = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
+            if (cached) return cached;
+            if (req.mode === 'navigate') {
+              const scopeShell = await cache.match(new URL('./', self.registration.scope).href);
+              if (scopeShell) return scopeShell;
+            }
+          }
+          return new Response('Offline', { status: 503, statusText: 'Offline' });
+        }
+      })()
+    );
+  });
+}
 
 function buildScopeAssetUrl(relativePath) {
   try {

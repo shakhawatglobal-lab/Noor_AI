@@ -6,6 +6,7 @@ import type {
   UserAccountSnapshot,
   UserLocation,
 } from '../types/noor';
+import type { QalbPrayerWidgetPayload } from '../types/prayerWidget';
 
 const DB_NAME = 'noor-ai-offline-v1';
 const DB_VERSION = 1;
@@ -494,5 +495,13 @@ export const offlineDb = {
         resolve([record]);
       }
     });
+  },
+
+  async getWidgetSnapshot(): Promise<QalbPrayerWidgetPayload | null> {
+    return kvGet<QalbPrayerWidgetPayload>('qalb_widget_snapshot_v1');
+  },
+
+  async saveWidgetSnapshot(payload: QalbPrayerWidgetPayload): Promise<void> {
+    await kvSet('qalb_widget_snapshot_v1', payload);
   },
 };

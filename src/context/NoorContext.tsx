@@ -103,6 +103,12 @@ import {
   isValidSafeAvatarSrc,
   validateProfileDisplayName,
 } from '../utils/profileImage';
+import { buildPrayerWidgetPayload } from '../utils/prayerWidgetContract';
+import {
+  parseQalbDeepLink,
+  subscribeNativeWidgetDeepLinks,
+  syncPrayerWidgetSnapshot,
+} from '../services/nativeWidgetBridge';
 
 type DeepLinkDuaCategory = 'Morning' | 'Evening' | 'Sleep';
 
@@ -161,14 +167,24 @@ function getInitialDeepLinkState(): {
   const rawTool = params.get('tool') as ToolId | null;
   const rawCategory = params.get('category');
   const rawSection = params.get('section') as SettingsDeepLinkSection | null;
+  const rawWidgetLink = parseQalbDeepLink(
+    params.get('deepLink') ?? window.location.href
+  );
 
-  const tool: ToolId = rawTool && VALID_TOOLS.has(rawTool) ? rawTool : 'overview';
+  const tool: ToolId =
+    rawTool && VALID_TOOLS.has(rawTool)
+      ? rawTool
+      : rawWidgetLink?.tool && VALID_TOOLS.has(rawWidgetLink.tool)
+        ? rawWidgetLink.tool
+        : 'overview';
   const tab: MainTab =
     rawTab && VALID_TABS.has(rawTab)
       ? rawTab
       : rawTool && VALID_TOOLS.has(rawTool)
         ? 'tools'
-        : 'home';
+        : rawWidgetLink?.tab && VALID_TABS.has(rawWidgetLink.tab)
+          ? rawWidgetLink.tab
+          : 'home';
   const duaCategory: DeepLinkDuaCategory | null =
     rawCategory === 'Morning' || rawCategory === 'Evening' || rawCategory === 'Sleep'
       ? rawCategory
@@ -1331,6 +1347,41 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       res.cleanup();
     };
   }, [prayerTimes, preferences.notifications, preferences.adhanSettings]);
+
+  // Synchronize QALB's canonical prayer widget payload (IndexedDB + iOS App Group / Android SharedPreferences)
+  useEffect(() => {
+    if (loadingState) return;
+    try {
+      const payload = buildPrayerWidgetPayload({
+        preferences,
+        currentPrayerTimes: prayerTimes,
+      });
+      void syncPrayerWidgetSnapshot(payload);
+    } catch {
+      // Never allow widget sync errors to interrupt prayer display or user state
+    }
+  }, [
+    loadingState,
+    prayerTimes,
+    preferences.location,
+    preferences.calculationMethod,
+    preferences.calculationMethodAutoMode,
+    preferences.madhab,
+    preferences.madhabAutoMode,
+    preferences.hijriAdjustment,
+    preferences.language,
+    preferences.theme,
+  ]);
+
+  // Listen for native widget deep links (qalb://home, qalb://prayer-times)
+  useEffect(() => {
+    return subscribeNativeWidgetDeepLinks((target) => {
+      setActiveTab(target.tab);
+      if (target.tool && VALID_TOOLS.has(target.tool)) {
+        setActiveTool(target.tool);
+      }
+    });
+  }, []);
 
   const updatePreferences = useCallback(
     async (patch: Partial<UserPreferences>) => {

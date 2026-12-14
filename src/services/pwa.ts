@@ -23,6 +23,11 @@ function getHealthProbeUrl(): string {
   return '/api/health';
 }
 
+declare const __QALB_IS_BUILD__: boolean;
+
+const IS_PRODUCTION_BUILD =
+  typeof __QALB_IS_BUILD__ !== 'undefined' ? __QALB_IS_BUILD__ : Boolean(import.meta.env.PROD);
+
 let swRegistered = false;
 let swUpdateFn: ((reloadPage?: boolean) => Promise<void>) | null = null;
 let swNeedsRefresh = false;
@@ -65,14 +70,13 @@ export async function verifyOnlineConnectivity(): Promise<boolean> {
         credentials: 'omit',
         signal: controller.signal,
       });
-      // Any HTTP response confirms network & server reachability
+      // Any HTTP response confirms network reachability
       void res;
       setGlobalOnline(true);
       return true;
     } catch {
-      const fallback = typeof navigator !== 'undefined' ? navigator.onLine : false;
-      setGlobalOnline(fallback);
-      return fallback;
+      setGlobalOnline(false);
+      return false;
     } finally {
       window.clearTimeout(timer);
       probeInFlight = null;
@@ -86,11 +90,11 @@ export function initPwaServiceWorker(): void {
   if (swRegistered || typeof window === 'undefined') return;
   swRegistered = true;
 
-  if (!import.meta.env.PROD) {
+  if (!IS_PRODUCTION_BUILD) {
     if ('serviceWorker' in navigator) {
       const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
       void navigator.serviceWorker
-        .register(`${base}push-sw.js`, { scope: base })
+        .register(`${base}push-sw.js`, { scope: base, updateViaCache: 'none' })
         .catch(() => {
           // Ignore in restricted iframe/sandbox contexts
         });
@@ -107,6 +111,15 @@ export function initPwaServiceWorker(): void {
       },
       onOfflineReady() {
         swListeners.forEach((fn) => fn());
+      },
+      onRegisteredSW(_swUrl, registration) {
+        if (!registration || typeof window === 'undefined') return;
+        const triggerUpdateCheck = () => {
+          if (typeof navigator === 'undefined' || navigator.onLine) {
+            void registration.update().catch(() => {});
+          }
+        };
+        window.addEventListener('online', triggerUpdateCheck);
       },
       onRegisterError() {
         // Ignore in unsupported iframe environments
@@ -365,7 +378,10 @@ export function useOnlineStatus(): boolean {
       void verifyOnlineConnectivity();
     };
     const onOffline = () => {
-      // Verify before locking offline in case browser emitted a transient/iframe false-negative
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setGlobalOnline(false);
+      }
+      // Also verify reachability in case an iframe sandbox emitted a false-negative
       void verifyOnlineConnectivity();
     };
     const onResume = () => {

@@ -16,7 +16,7 @@ function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const isGitHubActions = (env.GITHUB_ACTIONS || process.env.GITHUB_ACTIONS) === 'true';
   const defaultBase = isGitHubActions ? '/Noor_AI/' : '/';
@@ -26,26 +26,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: basePath,
+    define: {
+      __QALB_IS_BUILD__: JSON.stringify(command === 'build'),
+    },
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: false,
-        includeAssets: [
-          'qalb-logo.jpg',
-          'favicon.ico',
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-          'push-sw.js',
-          'assets/themes/noor-premium-mosque.webp',
-          'assets/themes/noor-premium-mosque-day.webp',
-          'assets/themes/noor-premium-mosque-night.webp',
-          'assets/themes/noor-premium-quran-book.webp',
-        ],
         manifest: {
           id: basePath,
           name: 'QALB',
@@ -101,18 +90,27 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          cacheId: 'qalb-pwa-v3',
+          cacheId: 'qalb-pwa-v4',
           importScripts: ['push-sw.js'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2,jpg,webp,mp3,wasm}'],
-          globIgnores: ['assets/aistudio/**', 'audio/adhan/**', '**/*.pdf'],
+          globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2,jpg,jpeg,webp,mp3,wasm}'],
+          globIgnores: [
+            'assets/aistudio/**',
+            'audio/adhan/**',
+            '**/*.pdf',
+            'vapid-generator.html',
+            '404.html',
+          ],
           navigateFallback: `${basePath}index.html`,
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/auth\//,
+            /^\/sw\.js$/,
+            /^\/push-sw\.js$/,
+            /^\/workbox-/,
             /\/assets\/aistudio\//,
             /\.pdf$/i,
             ...baseDenylistPrefix,
@@ -136,12 +134,24 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
-              urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'qalb-google-fonts-css-v3',
+                expiration: {
+                  maxEntries: 15,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'qalb-google-fonts-v2',
+                cacheName: 'qalb-google-fonts-webfonts-v3',
                 expiration: {
-                  maxEntries: 20,
+                  maxEntries: 80,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: { statuses: [0, 200] },
@@ -162,8 +172,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       {
@@ -260,20 +269,23 @@ export default defineConfig(({ mode }) => {
           }
         },
       },
-      // Copies src/assets into dist/ and generates GitHub Pages 404.html SPA fallback
+      // Copies src/assets in writeBundle (before Workbox precache scan) and generates 404.html + install/index.html
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
+        writeBundle() {
           const distDir = path.resolve(__dirname, 'dist');
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
+        },
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distDir = path.resolve(__dirname, 'dist');
           const indexFile = path.resolve(distDir, 'index.html');
           const notFoundFile = path.resolve(distDir, '404.html');
           if (fs.existsSync(indexFile)) {

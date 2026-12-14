@@ -1,0 +1,222 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { MainTab, ToolId } from '../types/noor';
+import {
+  QALB_SHARED_STORAGE_KEY,
+  type NativeWidgetSyncResult,
+  type QalbPrayerWidgetPayload,
+} from '../types/prayerWidget';
+import { getWidgetPayloadFingerprint } from '../utils/prayerWidgetContract';
+import { offlineDb } from './offlineDb';
+
+interface QalbWidgetBridgeNativePlugin {
+  syncPrayerData(options: {
+    key: string;
+    payloadJson: string;
+    payload: QalbPrayerWidgetPayload;
+  }): Promise<{ ok: boolean; syncedAt?: string; platform?: string }>;
+  reloadTimelines(): Promise<{ ok: boolean }>;
+  consumePendingDeepLink(): Promise<{ url?: string | null }>;
+}
+
+const QalbWidgetBridgeNative =
+  registerPlugin<QalbWidgetBridgeNativePlugin>('QalbWidgetBridge');
+
+export type QalbDeepLinkTarget =
+  | { tab: MainTab; tool?: ToolId }
+  | null;
+
+let lastSyncedFingerprint: string | null = null;
+let lastNativeSyncResult: NativeWidgetSyncResult | null = null;
+const statusListeners = new Set<(status: NativeWidgetSyncResult | null) => void>();
+
+function notifyListeners(): void {
+  statusListeners.forEach((fn) => fn(lastNativeSyncResult));
+}
+
+export function isRunningInNativeContainer(): boolean {
+  try {
+    return typeof window !== 'undefined' && Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+export function getNativePlatformKind(): 'ios' | 'android' | 'web' {
+  try {
+    const p = Capacitor.getPlatform();
+    if (p === 'ios' || p === 'android') return p;
+  } catch {
+    // web fallback
+  }
+  return 'web';
+}
+
+export function getLastNativeWidgetSyncResult(): NativeWidgetSyncResult | null {
+  return lastNativeSyncResult;
+}
+
+export function subscribeNativeWidgetSyncStatus(
+  listener: (status: NativeWidgetSyncResult | null) => void
+): () => void {
+  statusListeners.add(listener);
+  listener(lastNativeSyncResult);
+  return () => {
+    statusListeners.delete(listener);
+  };
+}
+
+/**
+ * Synchronizes QALB's canonical prayer widget payload to local IndexedDB AND,
+ * when running inside a native iOS/Android Capacitor shell, writes to the OS
+ * App Group / SharedPreferences store and triggers WidgetKit / Glance reload.
+ */
+export async function syncPrayerWidgetSnapshot(
+  payload: QalbPrayerWidgetPayload,
+  options?: { force?: boolean }
+): Promise<NativeWidgetSyncResult> {
+  const platform = getNativePlatformKind();
+  const fingerprint = getWidgetPayloadFingerprint(payload);
+  const isDuplicate = !options?.force && fingerprint === lastSyncedFingerprint;
+
+  if (isDuplicate && lastNativeSyncResult) {
+    return lastNativeSyncResult;
+  }
+
+  // Always cache the canonical widget snapshot locally in IndexedDB so offline mode works cleanly.
+  await offlineDb.saveWidgetSnapshot(payload);
+  lastSyncedFingerprint = fingerprint;
+
+  const nowIso = new Date().toISOString();
+
+  if (!isRunningInNativeContainer()) {
+    lastNativeSyncResult = {
+      synced: false,
+      platform: 'web',
+      syncedAt: nowIso,
+      reason: 'web_pwa_offline_cache_only',
+    };
+    notifyListeners();
+    return lastNativeSyncResult;
+  }
+
+  try {
+    const payloadJson = JSON.stringify(payload);
+    const res = await QalbWidgetBridgeNative.syncPrayerData({
+      key: QALB_SHARED_STORAGE_KEY,
+      payloadJson,
+      payload,
+    });
+    lastNativeSyncResult = {
+      synced: Boolean(res?.ok !== false),
+      platform,
+      syncedAt: res?.syncedAt ?? nowIso,
+    };
+  } catch (err) {
+    lastNativeSyncResult = {
+      synced: false,
+      platform,
+      syncedAt: nowIso,
+      reason:
+        err instanceof Error
+          ? err.message
+          : 'Native widget bridge plugin is not attached in this shell build.',
+    };
+  }
+
+  notifyListeners();
+  return lastNativeSyncResult;
+}
+
+/**
+ * Parses widget & notification deep links across both native custom schemes
+ * (`qalb://prayer-times`, `qalb://home`) and web query URLs (`/?tab=tools&tool=prayer-times`).
+ */
+export function parseQalbDeepLink(rawUrl: string | null | undefined): QalbDeepLinkTarget {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  try {
+    const normalized = trimmed.startsWith('?')
+      ? `https://qalb.local/${trimmed}`
+      : trimmed.startsWith('/')
+        ? `https://qalb.local${trimmed}`
+        : trimmed;
+    const url = new URL(normalized);
+
+    if (url.protocol === 'qalb:') {
+      const host = url.hostname.toLowerCase();
+      const path = url.pathname.replace(/^\/+/, '').toLowerCase();
+      if (host === 'prayer-times' || path === 'prayer-times' || path === 'tools/prayer-times') {
+        return { tab: 'tools', tool: 'prayer-times' };
+      }
+      if (host === 'qibla' || path === 'qibla' || path === 'tools/qibla') {
+        return { tab: 'tools', tool: 'qibla' };
+      }
+      if (host === 'home' || path === 'home' || (!host && !path)) {
+        return { tab: 'home' };
+      }
+      if (host === 'settings' || path === 'settings') {
+        return { tab: 'settings' };
+      }
+      return { tab: 'home' };
+    }
+
+    const tabParam = url.searchParams.get('tab');
+    const toolParam = url.searchParams.get('tool');
+    if (toolParam === 'prayer-times') {
+      return { tab: 'tools', tool: 'prayer-times' };
+    }
+    if (toolParam === 'qibla') {
+      return { tab: 'tools', tool: 'qibla' };
+    }
+    if (tabParam === 'home') {
+      return { tab: 'home' };
+    }
+  } catch {
+    if (trimmed.includes('prayer-times')) {
+      return { tab: 'tools', tool: 'prayer-times' };
+    }
+    if (trimmed.includes('qalb://home')) {
+      return { tab: 'home' };
+    }
+  }
+  return null;
+}
+
+export function subscribeNativeWidgetDeepLinks(
+  onNavigate: (target: NonNullable<QalbDeepLinkTarget>) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  const handleUrl = (rawUrl: string | null | undefined) => {
+    const parsed = parseQalbDeepLink(rawUrl);
+    if (parsed) {
+      onNavigate(parsed);
+    }
+  };
+
+  // Support custom DOM event dispatched by Capacitor AppDelegate/MainActivity or tests
+  const onDomDeepLink = (ev: Event) => {
+    const custom = ev as CustomEvent<{ url?: string }>;
+    handleUrl(custom.detail?.url);
+  };
+  window.addEventListener('qalb:deep-link', onDomDeepLink);
+
+  // Consume any cold-launch deep link stored by native AppDelegate / MainActivity
+  if (isRunningInNativeContainer()) {
+    void QalbWidgetBridgeNative.consumePendingDeepLink()
+      .then((res) => {
+        if (res?.url) {
+          handleUrl(res.url);
+        }
+      })
+      .catch(() => {
+        // Plugin optional on web or older shells
+      });
+  }
+
+  return () => {
+    window.removeEventListener('qalb:deep-link', onDomDeepLink);
+  };
+}

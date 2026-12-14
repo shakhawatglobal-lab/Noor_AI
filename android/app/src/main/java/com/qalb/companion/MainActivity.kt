@@ -1,0 +1,27 @@
+package com.qalb.companion
+
+import android.content.Intent
+import android.os.Bundle
+import com.getcapacitor.BridgeActivity
+import com.qalb.companion.widget.QalbWidgetBridgePlugin
+
+class MainActivity : BridgeActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        registerPlugin(QalbWidgetBridgePlugin::class.java)
+        handleIncomingDeepLink(intent)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingDeepLink(intent)
+    }
+
+    private fun handleIncomingDeepLink(intent: Intent?) {
+        val dataString = intent?.dataString ?: return
+        if (dataString.startsWith("qalb://", ignoreCase = true)) {
+            QalbWidgetBridgePlugin.dispatchDeepLink(dataString)
+        }
+    }
+}
