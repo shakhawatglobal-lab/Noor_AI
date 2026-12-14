@@ -82,7 +82,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
   const { swNeedsRefresh, applySwUpdate } = usePWAInstall();
   const isPremium3D = preferences.appTheme === 'premium-3d';
   const isHomeTab = activeTab === 'home';
-  const hasTopBanners = !isOnline || swNeedsRefresh || adhanPlayerState.status !== 'idle';
+  const hasTopBanners = swNeedsRefresh || adhanPlayerState.status !== 'idle';
   const isAtmosphericHome = isPremium3D && isHomeTab && !hasTopBanners;
 
   const navItems: Array<{
@@ -460,28 +460,18 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Contextual Offline & PWA Update Banners */}
-      {(!isOnline || swNeedsRefresh) && (
+      {/* Contextual PWA Update Banner */}
+      {swNeedsRefresh && (
         <div className="relative z-10 px-safe border-b border-sky-200/70 dark:border-sky-500/15 bg-sky-50/90 dark:bg-[#0B1B36]/92">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            {!isOnline ? (
-              <span className="inline-flex items-center gap-2 font-medium text-amber-700 dark:text-amber-300">
-                <WifiOff className="h-3.5 w-3.5 shrink-0" />
-                {t.status.offlineLocalActive}
-              </span>
-            ) : (
-              <span />
-            )}
-            {swNeedsRefresh && (
-              <button
-                type="button"
-                onClick={() => void applySwUpdate()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 px-2.5 py-1 font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 cursor-pointer"
-              >
-                <RefreshCw className="h-3 w-3" />
-                {t.status.updateReady} · {t.status.reloadNow}
-              </button>
-            )}
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2 flex flex-wrap items-center justify-end gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => void applySwUpdate()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 px-2.5 py-1 font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+            >
+              <RefreshCw className="h-3 w-3" />
+              {t.status.updateReady} · {t.status.reloadNow}
+            </button>
           </div>
         </div>
       )}

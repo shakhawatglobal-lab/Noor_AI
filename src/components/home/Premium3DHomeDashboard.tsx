@@ -525,7 +525,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
   const overlaySpec = sceneTransition.overlayKey
     ? SCENE_BY_PERIOD[sceneTransition.overlayKey]
     : null;
-  const hasTopBanners = !isOnline || swNeedsRefresh || adhanPlayerState.status !== 'idle';
+  const hasTopBanners = swNeedsRefresh || adhanPlayerState.status !== 'idle';
   const hasActiveWindowInStates = Object.values(prayerCardStates).some((s) => s.isActivePeriod);
 
   const primaryQuickCards = [
