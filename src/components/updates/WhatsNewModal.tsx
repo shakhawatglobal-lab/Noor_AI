@@ -18,6 +18,7 @@ import {
   pickLocalizedText,
 } from '../../data/appUpdates';
 import { NOTIFICATION_ONBOARDING_DISMISSED_KEY } from '../notifications/NotificationOnboardingModal';
+import { resolveBrandMediaUrl } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 
 function isNotificationOnboardingPotentiallyOpen(): boolean {
@@ -91,7 +92,11 @@ export function WhatsNewModal() {
     exploreWhatsNewAnnouncement,
     skipWhatsNewAnnouncement,
     deferWhatsNewAnnouncement,
+    appConfig,
   } = useNoor();
+  const brandName = appConfig.branding.appName || 'QALB';
+  const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
+  const brandTagline = appConfig.branding.tagline || 'Connect Your Heart to Faith';
 
   const [readyToPresent, setReadyToPresent] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
@@ -225,8 +230,14 @@ export function WhatsNewModal() {
             <div className="relative z-10 flex flex-col items-center">
               <div className="relative h-20 w-20 sm:h-24 sm:w-24 rounded-[22px] overflow-hidden border border-[#D99B2B]/45 bg-[#FDFBF7] shadow-[0_14px_30px_-10px_rgba(9,43,103,0.28)]">
                 <img
-                  src={resolvePublicAsset('qalb-logo.jpg')}
-                  alt="QALB (قلب)"
+                  src={brandLogoSrc}
+                  alt={brandName}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    if (e.currentTarget.dataset.fallbackApplied) return;
+                    e.currentTarget.dataset.fallbackApplied = '1';
+                    e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+                  }}
                   className="h-full w-full object-cover scale-[1.03]"
                 />
               </div>
@@ -239,7 +250,7 @@ export function WhatsNewModal() {
                 id="qalb-welcome-modal-title"
                 className="mt-1 font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#092B67] dark:text-[#FDFBF7] text-balance"
               >
-                Welcome to QALB!
+                Welcome to {brandName}!
               </h2>
 
               <div className="mt-1 flex items-center justify-center gap-2.5 w-44">
@@ -254,7 +265,7 @@ export function WhatsNewModal() {
               </div>
 
               <p className="mt-1 font-display italic text-xs sm:text-sm font-medium text-[#B7791F] dark:text-amber-200/90">
-                Connect Your Heart to Faith
+                {brandTagline}
               </p>
             </div>
           </div>

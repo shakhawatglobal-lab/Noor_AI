@@ -24,6 +24,7 @@ export interface Tasbih3DViewProps {
   cycleJustCompleted: boolean;
   saveConfirm: boolean;
   canUndo: boolean;
+  targetPresets?: number[];
   onToggleSound: () => void;
   onToggleVibration: () => void;
   onCommitBeadCount: () => void;
@@ -323,6 +324,7 @@ export function Tasbih3DView({
   cycleJustCompleted,
   saveConfirm,
   canUndo,
+  targetPresets,
   onToggleSound,
   onToggleVibration,
   onCommitBeadCount,
@@ -1619,7 +1621,7 @@ export function Tasbih3DView({
               <span className="text-xs font-semibold text-[#476482] dark:text-[#B6CFE8] mr-1">
                 {t.tasbih.targetLabel}
               </span>
-              {TARGET_QUICK_PRESETS.map((val) => {
+              {(targetPresets && targetPresets.length > 0 ? targetPresets : TARGET_QUICK_PRESETS).map((val) => {
                 const isActive = activeItem.target === val && !showCustomTargetInput;
                 return (
                   <button
@@ -1647,16 +1649,16 @@ export function Tasbih3DView({
                 title="Custom target"
                 className={`min-h-[36px] px-2.5 inline-flex items-center gap-1 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   showCustomTargetInput ||
-                  !TARGET_QUICK_PRESETS.includes(
-                    activeItem.target as (typeof TARGET_QUICK_PRESETS)[number]
+                  !(targetPresets && targetPresets.length > 0 ? targetPresets : [...TARGET_QUICK_PRESETS]).includes(
+                    activeItem.target
                   )
                     ? 'bg-violet-600 text-white shadow-sm'
                     : 'bg-[#0B2240]/6 dark:bg-white/10 text-[#0B2240] dark:text-[#EFF6FF] hover:bg-violet-500/15'
                 }`}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
-                {!TARGET_QUICK_PRESETS.includes(
-                  activeItem.target as (typeof TARGET_QUICK_PRESETS)[number]
+                {!(targetPresets && targetPresets.length > 0 ? targetPresets : [...TARGET_QUICK_PRESETS]).includes(
+                  activeItem.target
                 ) ? (
                   <span className="font-mono-num">{activeItem.target}</span>
                 ) : (

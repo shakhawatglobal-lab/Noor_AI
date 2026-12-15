@@ -1,0 +1,389 @@
+import type {
+  AppBannerCtaRoute,
+  AppConfigOverrideKey,
+  AppConfigToolKey,
+  AppFeatureKey,
+  AppLanguage,
+  AppRuntimeConfig,
+  AppTasbihMode,
+  AppThemeId,
+  MainTab,
+  SettingsDeepLinkSection,
+  ThemeMode,
+  ToolId,
+} from '../types/noor';
+import { resolvePublicAsset } from './assetUrl';
+
+export const DEFAULT_BRAND_LOGO_ASSET = 'qalb-logo.jpg';
+
+export const APP_FEATURE_KEYS: AppFeatureKey[] = [
+  'quran',
+  'printed-quran',
+  'assistant',
+  'tools',
+  'learning',
+  'quiz',
+  'adhan',
+  'offline-sync',
+];
+
+export const APP_TOOL_KEYS: AppConfigToolKey[] = [
+  'prayer-times',
+  'qibla',
+  'dua',
+  'hadith',
+  'tasbih',
+  'quiz',
+  'zakat',
+  'calendar',
+];
+
+const ALLOWED_TABS = new Set<MainTab>([
+  'home',
+  'quran',
+  'assistant',
+  'tools',
+  'profile',
+  'settings',
+]);
+
+const ALLOWED_TOOLS = new Set<ToolId>([
+  'overview',
+  'prayer-times',
+  'qibla',
+  'dua',
+  'hadith',
+  'tasbih',
+  'quiz',
+  'zakat',
+  'calendar',
+]);
+
+const ALLOWED_SETTINGS_SECTIONS = new Set<SettingsDeepLinkSection>([
+  'appearance',
+  'language',
+  'location',
+  'hijri',
+  'audio',
+  'notifications',
+  'quran',
+  'quran-style',
+  'quran-translation',
+  'quran-pronunciation',
+  'learning',
+  'account',
+  'storage',
+  'whats-new',
+  'about',
+  'privacy',
+  'terms',
+  'help',
+]);
+
+export function createDefaultAppRuntimeConfig(): AppRuntimeConfig {
+  return {
+    version: 1,
+    overrideRevision: 1,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    branding: {
+      appName: 'QALB',
+      tagline: 'Your Complete Islamic Companion',
+      arabicMark: 'قلب · بسم الله',
+      logoUrl: DEFAULT_BRAND_LOGO_ASSET,
+      attributionText: 'Developed by SHAKHAWAT HOSSAIN',
+    },
+    themes: {
+      defaultTheme: 'classic',
+      defaultColorMode: 'light',
+      defaultLanguage: 'en',
+      enabledThemes: {
+        classic: true,
+        'premium-3d': true,
+      },
+      forcedKeys: [],
+    },
+    features: {
+      quran: true,
+      'printed-quran': true,
+      assistant: true,
+      tools: true,
+      learning: true,
+      quiz: true,
+      adhan: true,
+      'offline-sync': true,
+    },
+    tools: {
+      'prayer-times': true,
+      qibla: true,
+      dua: true,
+      hadith: true,
+      tasbih: true,
+      quiz: true,
+      zakat: true,
+      calendar: true,
+    },
+    tasbih: {
+      enabledModes: {
+        classic: true,
+        '3d': true,
+      },
+      defaultMode: 'classic',
+      targetPresets: [33, 99, 100, 1000],
+      allowCustomDhikr: true,
+    },
+    operations: {
+      bannerEnabled: false,
+      bannerTone: 'info',
+      bannerTitle: '',
+      bannerMessage: '',
+      bannerCtaLabel: '',
+      bannerCtaRoute: { kind: 'none' },
+      bannerId: 'banner-1',
+    },
+  };
+}
+
+export const DEFAULT_APP_RUNTIME_CONFIG: AppRuntimeConfig = createDefaultAppRuntimeConfig();
+
+function cleanText(raw: unknown, fallback: string, maxLen: number): string {
+  if (typeof raw !== 'string') return fallback;
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  return cleaned.length > 0 ? cleaned.slice(0, maxLen) : fallback;
+}
+
+function cleanOptionalText(raw: unknown, maxLen: number): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, maxLen);
+}
+
+export function isSafeBrandLogoValue(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512) return false;
+  if (trimmed === DEFAULT_BRAND_LOGO_ASSET) return true;
+  if (trimmed.startsWith('/api/config/logo')) return true;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return !/[<>"'`\s]/.test(trimmed);
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' && !trimmed.toLowerCase().endsWith('.svg');
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeBrandLogoValue(raw: unknown): string {
+  if (isSafeBrandLogoValue(raw)) {
+    return raw.trim();
+  }
+  return DEFAULT_BRAND_LOGO_ASSET;
+}
+
+export function resolveBrandMediaUrl(logoUrl?: string): string {
+  const safe = normalizeBrandLogoValue(logoUrl);
+  if (safe.startsWith('/api/') || safe.startsWith('https://')) {
+    return safe;
+  }
+  return resolvePublicAsset(safe);
+}
+
+function normalizeBannerRoute(raw: unknown): AppBannerCtaRoute {
+  if (!raw || typeof raw !== 'object') return { kind: 'none' };
+  const route = raw as Partial<AppBannerCtaRoute>;
+  if (route.kind === 'tab' && route.tab && ALLOWED_TABS.has(route.tab)) {
+    return { kind: 'tab', tab: route.tab };
+  }
+  if (route.kind === 'tool' && route.tool && ALLOWED_TOOLS.has(route.tool)) {
+    return { kind: 'tool', tool: route.tool };
+  }
+  if (
+    route.kind === 'settings' &&
+    route.settingsSection &&
+    ALLOWED_SETTINGS_SECTIONS.has(route.settingsSection)
+  ) {
+    return { kind: 'settings', settingsSection: route.settingsSection };
+  }
+  return { kind: 'none' };
+}
+
+export function normalizeAppRuntimeConfig(raw: unknown): AppRuntimeConfig {
+  const def = createDefaultAppRuntimeConfig();
+  if (!raw || typeof raw !== 'object') {
+    return def;
+  }
+  const src = raw as Partial<AppRuntimeConfig>;
+
+  const enabledClassic =
+    typeof src.themes?.enabledThemes?.classic === 'boolean'
+      ? src.themes.enabledThemes.classic
+      : def.themes.enabledThemes.classic;
+  const enabledPremium =
+    typeof src.themes?.enabledThemes?.['premium-3d'] === 'boolean'
+      ? src.themes.enabledThemes['premium-3d']
+      : def.themes.enabledThemes['premium-3d'];
+
+  const safeEnabledThemes: Record<AppThemeId, boolean> =
+    !enabledClassic && !enabledPremium
+      ? { classic: true, 'premium-3d': false }
+      : { classic: enabledClassic, 'premium-3d': enabledPremium };
+
+  let defaultTheme: AppThemeId =
+    src.themes?.defaultTheme === 'premium-3d' ? 'premium-3d' : 'classic';
+  if (!safeEnabledThemes[defaultTheme]) {
+    defaultTheme = safeEnabledThemes.classic ? 'classic' : 'premium-3d';
+  }
+
+  const defaultColorMode: ThemeMode =
+    src.themes?.defaultColorMode === 'dark' ? 'dark' : 'light';
+  const defaultLanguage: AppLanguage =
+    src.themes?.defaultLanguage === 'bn' || src.themes?.defaultLanguage === 'ar'
+      ? src.themes.defaultLanguage
+      : 'en';
+
+  const allowedForced = new Set<AppConfigOverrideKey>(['appTheme', 'theme', 'language']);
+  const forcedKeys = Array.isArray(src.themes?.forcedKeys)
+    ? Array.from(
+        new Set(
+          src.themes.forcedKeys.filter((k): k is AppConfigOverrideKey =>
+            allowedForced.has(k as AppConfigOverrideKey)
+          )
+        )
+      )
+    : [];
+
+  const features = { ...def.features };
+  for (const key of APP_FEATURE_KEYS) {
+    if (typeof src.features?.[key] === 'boolean') {
+      features[key] = src.features[key];
+    }
+  }
+
+  const tools = { ...def.tools };
+  for (const key of APP_TOOL_KEYS) {
+    if (typeof src.tools?.[key] === 'boolean') {
+      tools[key] = src.tools[key];
+    }
+  }
+  // Keep quiz and prayer-times consistent with feature switches where appropriate
+  if (!features.quiz) {
+    tools.quiz = false;
+  }
+
+  const tasbihClassic =
+    typeof src.tasbih?.enabledModes?.classic === 'boolean'
+      ? src.tasbih.enabledModes.classic
+      : def.tasbih.enabledModes.classic;
+  const tasbih3d =
+    typeof src.tasbih?.enabledModes?.['3d'] === 'boolean'
+      ? src.tasbih.enabledModes['3d']
+      : def.tasbih.enabledModes['3d'];
+  const safeTasbihModes: Record<AppTasbihMode, boolean> =
+    !tasbihClassic && !tasbih3d ? { classic: true, '3d': false } : { classic: tasbihClassic, '3d': tasbih3d };
+
+  let defaultTasbihMode: AppTasbihMode =
+    src.tasbih?.defaultMode === '3d' ? '3d' : 'classic';
+  if (!safeTasbihModes[defaultTasbihMode]) {
+    defaultTasbihMode = safeTasbihModes.classic ? 'classic' : '3d';
+  }
+
+  const rawPresets = Array.isArray(src.tasbih?.targetPresets)
+    ? src.tasbih.targetPresets
+        .map((n) => Math.floor(Number(n)))
+        .filter((n) => Number.isFinite(n) && n >= 1 && n <= 10000)
+    : def.tasbih.targetPresets;
+  const targetPresets = Array.from(new Set(rawPresets)).sort((a, b) => a - b).slice(0, 8);
+
+  const bannerTone =
+    src.operations?.bannerTone === 'emerald' || src.operations?.bannerTone === 'amber'
+      ? src.operations.bannerTone
+      : 'info';
+
+  return {
+    version: typeof src.version === 'number' && src.version > 0 ? Math.floor(src.version) : 1,
+    overrideRevision:
+      typeof src.overrideRevision === 'number' && src.overrideRevision > 0
+        ? Math.floor(src.overrideRevision)
+        : 1,
+    updatedAt:
+      typeof src.updatedAt === 'string' && src.updatedAt ? src.updatedAt : def.updatedAt,
+    updatedBy: typeof src.updatedBy === 'string' ? src.updatedBy.slice(0, 120) : undefined,
+    branding: {
+      appName: cleanText(src.branding?.appName, def.branding.appName, 40),
+      tagline: cleanText(src.branding?.tagline, def.branding.tagline, 90),
+      arabicMark: cleanText(src.branding?.arabicMark, def.branding.arabicMark, 48),
+      logoUrl: normalizeBrandLogoValue(src.branding?.logoUrl),
+      attributionText: cleanOptionalText(
+        src.branding?.attributionText ?? def.branding.attributionText,
+        80
+      ),
+    },
+    themes: {
+      defaultTheme,
+      defaultColorMode,
+      defaultLanguage,
+      enabledThemes: safeEnabledThemes,
+      forcedKeys,
+    },
+    features,
+    tools,
+    tasbih: {
+      enabledModes: safeTasbihModes,
+      defaultMode: defaultTasbihMode,
+      targetPresets: targetPresets.length > 0 ? targetPresets : [...def.tasbih.targetPresets],
+      allowCustomDhikr:
+        typeof src.tasbih?.allowCustomDhikr === 'boolean'
+          ? src.tasbih.allowCustomDhikr
+          : def.tasbih.allowCustomDhikr,
+    },
+    operations: {
+      bannerEnabled: Boolean(src.operations?.bannerEnabled),
+      bannerTone,
+      bannerTitle: cleanOptionalText(src.operations?.bannerTitle, 80),
+      bannerMessage: cleanOptionalText(src.operations?.bannerMessage, 240),
+      bannerCtaLabel: cleanOptionalText(src.operations?.bannerCtaLabel, 40),
+      bannerCtaRoute: normalizeBannerRoute(src.operations?.bannerCtaRoute),
+      bannerId: cleanText(src.operations?.bannerId, 'banner-1', 64),
+    },
+  };
+}
+
+export function isFeatureEnabledInConfig(
+  config: AppRuntimeConfig,
+  feature: AppFeatureKey
+): boolean {
+  if (feature === 'printed-quran' && !config.features.quran) {
+    return false;
+  }
+  return config.features[feature] !== false;
+}
+
+export function isToolEnabledInConfig(
+  config: AppRuntimeConfig,
+  tool: ToolId
+): boolean {
+  if (tool === 'overview') return config.features.tools !== false;
+  if (!config.features.tools) return false;
+  if (tool === 'quiz' && !config.features.quiz) return false;
+  return config.tools[tool] !== false;
+}
+
+export function resolveEffectiveAppTheme(
+  requested: AppThemeId | undefined,
+  config: AppRuntimeConfig
+): AppThemeId {
+  const candidate = requested ?? config.themes.defaultTheme;
+  if (config.themes.enabledThemes[candidate]) {
+    return candidate;
+  }
+  return config.themes.enabledThemes[config.themes.defaultTheme]
+    ? config.themes.defaultTheme
+    : config.themes.enabledThemes.classic
+      ? 'classic'
+      : 'premium-3d';
+}
+
+export function countEnabledThemes(config: AppRuntimeConfig): number {
+  return (config.themes.enabledThemes.classic ? 1 : 0) +
+    (config.themes.enabledThemes['premium-3d'] ? 1 : 0);
+}

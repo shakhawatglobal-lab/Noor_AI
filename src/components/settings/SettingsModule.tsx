@@ -73,6 +73,7 @@ import type {
   QuranLayoutMode,
   SettingsDeepLinkSection,
 } from '../../types/noor';
+import { resolveBrandMediaUrl } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 import { navigateToInstallCenter } from '../../utils/installRoute';
 import {
@@ -136,9 +137,19 @@ export function SettingsModule() {
     profileDisplayName,
     hasCustomProfileName,
     profileAvatarUrl,
+    appConfig,
+    isFeatureEnabled,
   } = useNoor();
   const t = getTranslations(preferences.language);
   const lang = preferences.language;
+  const brandName = appConfig.branding.appName || 'QALB';
+  const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
+  const brandTagline = appConfig.branding.tagline || 'Connect Your Heart to Faith';
+  const adhanEnabled = isFeatureEnabled('adhan');
+  const learningEnabled = isFeatureEnabled('learning') || isFeatureEnabled('quiz');
+  const printedQuranEnabled = isFeatureEnabled('printed-quran');
+  const quranEnabled = isFeatureEnabled('quran');
+  const offlineSyncEnabled = isFeatureEnabled('offline-sync');
   const adhan = normalizeAdhanSettings(preferences.adhanSettings, preferences.notifications);
 
   const [selectedScreen, setSelectedScreen] = useState<SettingsScreen>(() =>
@@ -551,15 +562,35 @@ export function SettingsModule() {
   );
 
   const filteredRows = useMemo(() => {
+    const enabledRows = menuRows.filter((r) => {
+      if ((r.id === 'audio' || r.id === 'notifications') && !adhanEnabled) return false;
+      if (r.id === 'learning' && !learningEnabled) return false;
+      if (
+        (r.id === 'quran-style' || r.id === 'quran-translation' || r.id === 'quran-pronunciation') &&
+        !quranEnabled
+      ) {
+        return false;
+      }
+      if (r.id === 'storage' && !offlineSyncEnabled && !printedQuranEnabled) return false;
+      return true;
+    });
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return menuRows;
-    return menuRows.filter(
+    if (!q) return enabledRows;
+    return enabledRows.filter(
       (r) =>
         r.label.toLowerCase().includes(q) ||
         r.keywords.includes(q) ||
         (r.valueHint?.toLowerCase().includes(q) ?? false)
     );
-  }, [menuRows, searchQuery]);
+  }, [
+    menuRows,
+    searchQuery,
+    adhanEnabled,
+    learningEnabled,
+    quranEnabled,
+    offlineSyncEnabled,
+    printedQuranEnabled,
+  ]);
 
   const categories: Array<{
     key: SettingsRowDef['category'];
@@ -1619,14 +1650,16 @@ export function SettingsModule() {
               )}
 
               <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
-                <button
-                  type="button"
-                  onClick={openPrintedQuran}
-                  className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <HardDrive className="h-3.5 w-3.5" />
-                  <span>Manage in Printed Quran Library</span>
-                </button>
+                {printedQuranEnabled && (
+                  <button
+                    type="button"
+                    onClick={openPrintedQuran}
+                    className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <HardDrive className="h-3.5 w-3.5" />
+                    <span>Manage in Printed Quran Library</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1680,21 +1713,27 @@ export function SettingsModule() {
         <header className="pt-2 pb-1 flex flex-col items-center text-center">
           <div className="h-20 w-20 rounded-[22px] overflow-hidden border border-[#D99B2B]/45 bg-[#FDFBF7] p-1 shadow-[0_10px_28px_-12px_rgba(9,43,103,0.28)]">
             <img
-              src={resolvePublicAsset('qalb-logo.jpg')}
-              alt="QALB (قلب)"
+              src={brandLogoSrc}
+              alt={brandName}
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                if (e.currentTarget.dataset.fallbackApplied) return;
+                e.currentTarget.dataset.fallbackApplied = '1';
+                e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+              }}
               className="h-full w-full object-cover rounded-[16px]"
             />
           </div>
 
           <h1 className="mt-3 font-display text-2xl font-bold tracking-[0.06em] text-[#092B67] dark:text-[#FDFBF7]">
-            QALB
+            {brandName}
           </h1>
           <p className="text-xs font-medium text-[#5C728A] dark:text-[#8FB0D4] mt-0.5">
             {lang === 'bn'
               ? 'অ্যাপ সেটিংস ও পছন্দসমূহ'
               : lang === 'ar'
                 ? 'إعدادات تطبيق قلب'
-                : 'Settings · Connect Your Heart to Faith'}
+                : `Settings · ${brandTagline}`}
           </p>
 
           {/* 4 Quick Working Action Circles */}

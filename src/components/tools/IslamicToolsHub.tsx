@@ -98,9 +98,12 @@ const TOOLS_LIST: Array<{
 ];
 
 export function IslamicToolsHub() {
-  const { activeTool, openTool } = useNoor();
+  const { activeTool, openTool, isToolEnabled } = useNoor();
+  const visibleTools = TOOLS_LIST.filter((tool) => isToolEnabled(tool.id));
+  const resolvedTool =
+    activeTool !== 'overview' && !isToolEnabled(activeTool) ? 'overview' : activeTool;
 
-  if (activeTool !== 'overview') {
+  if (resolvedTool !== 'overview') {
     return (
       <div className="space-y-3.5 sm:space-y-5">
         <button
@@ -112,14 +115,14 @@ export function IslamicToolsHub() {
           <span>All Islamic Tools</span>
         </button>
 
-        {activeTool === 'prayer-times' && <PrayerTimesTool />}
-        {activeTool === 'qibla' && <QiblaTool />}
-        {activeTool === 'dua' && <DuaTool />}
-        {activeTool === 'hadith' && <HadithTool />}
-        {activeTool === 'tasbih' && <TasbihTool />}
-        {activeTool === 'quiz' && <QuizTool />}
-        {activeTool === 'zakat' && <ZakatTool />}
-        {activeTool === 'calendar' && <CalendarTool />}
+        {resolvedTool === 'prayer-times' && <PrayerTimesTool />}
+        {resolvedTool === 'qibla' && <QiblaTool />}
+        {resolvedTool === 'dua' && <DuaTool />}
+        {resolvedTool === 'hadith' && <HadithTool />}
+        {resolvedTool === 'tasbih' && <TasbihTool />}
+        {resolvedTool === 'quiz' && <QuizTool />}
+        {resolvedTool === 'zakat' && <ZakatTool />}
+        {resolvedTool === 'calendar' && <CalendarTool />}
       </div>
     );
   }
@@ -135,7 +138,7 @@ export function IslamicToolsHub() {
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {TOOLS_LIST.map((tool) => {
+        {visibleTools.map((tool) => {
           const Icon = tool.icon;
           return (
             <button

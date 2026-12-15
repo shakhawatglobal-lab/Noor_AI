@@ -54,7 +54,9 @@ import type {
   AnnouncementTargetRoute,
   AnnouncementUserRecord,
   AppAnnouncement,
+  AppFeatureKey,
   AppLanguage,
+  AppRuntimeConfig,
   AppThemeId,
   AuthConfigResponse,
   AuthMergeStrategy,
@@ -80,6 +82,13 @@ import type {
   UserLocation,
   UserPreferences,
 } from '../types/noor';
+import {
+  DEFAULT_APP_RUNTIME_CONFIG,
+  isFeatureEnabledInConfig,
+  isToolEnabledInConfig,
+  normalizeAppRuntimeConfig,
+  resolveEffectiveAppTheme,
+} from '../utils/appConfig';
 import { normalizeAppTheme } from '../utils/appTheme';
 import { navigateToInstallCenter } from '../utils/installRoute';
 import {
@@ -597,6 +606,23 @@ interface NoorContextValue {
     displayName: string;
     avatarDataUrl?: string | null;
   }) => Promise<{ ok: boolean; error?: string }>;
+
+  // Dynamic Runtime Config & Hidden Server-Verified Admin Control Panel
+  appConfig: AppRuntimeConfig;
+  isFeatureEnabled: (feature: AppFeatureKey) => boolean;
+  isToolEnabled: (tool: ToolId) => boolean;
+  adminPanelOpen: boolean;
+  openAdminControlPanel: () => void;
+  closeAdminControlPanel: () => void;
+  applyPublishedAppConfig: (nextConfig: AppRuntimeConfig) => Promise<void>;
+  refreshPublicConfig: () => Promise<void>;
+  claimInitialAdmin: (params: {
+    email: string;
+    name?: string;
+    password: string;
+  }) => Promise<boolean>;
+  isOperationsBannerVisible: boolean;
+  dismissOperationsBanner: () => void;
 }
 
 const NoorContext = createContext<NoorContextValue | null>(null);
@@ -746,6 +772,20 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   const [pendingMergeSummary, setPendingMergeSummary] =
     useState<GuestMergeSummary | null>(null);
   const pendingCloudSnapshotRef = useRef<UserAccountSnapshot | null>(null);
+
+  // Dynamic App Config & Hidden Admin Panel State
+  const [appConfig, setAppConfig] = useState<AppRuntimeConfig>(DEFAULT_APP_RUNTIME_CONFIG);
+  const appConfigRef = useRef<AppRuntimeConfig>(DEFAULT_APP_RUNTIME_CONFIG);
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
+  const [dismissedBannerId, setDismissedBannerId] = useState<string | null>(() => {
+    try {
+      return typeof window !== 'undefined'
+        ? window.localStorage.getItem('qalb_dismissed_banner_id')
+        : null;
+    } catch {
+      return null;
+    }
+  });
 
   const [announcementStates, setAnnouncementStates] = useState<
     Record<string, AnnouncementUserRecord>
@@ -955,19 +995,25 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     let mounted = true;
     (async () => {
       // Phase A: Immediate local hydration from IndexedDB (0 network blocking)
-      const [storedSession, storedGuest, storedLastGps] = await Promise.all([
+      const [storedSession, storedGuest, storedLastGps, storedConfig] = await Promise.all([
         offlineDb.getAuthSession(),
         offlineDb.getGuestSnapshot(),
         offlineDb.getLastGpsLocation(),
+        offlineDb.getAppConfig(),
       ]);
 
       if (!mounted) return;
+      const hydratedConfig = normalizeAppRuntimeConfig(storedConfig ?? DEFAULT_APP_RUNTIME_CONFIG);
+      appConfigRef.current = hydratedConfig;
+      setAppConfig(hydratedConfig);
+
       if (storedLastGps && Number.isFinite(storedLastGps.latitude) && Number.isFinite(storedLastGps.longitude)) {
         lastGpsFallbackRef.current = storedLastGps;
       }
 
       const withHydratedGpsFallback = (snap: UserAccountSnapshot): UserAccountSnapshot => {
         const sanitized = sanitizePreferences(snap.preferences);
+        const resolvedAppTheme = resolveEffectiveAppTheme(sanitized.appTheme, hydratedConfig);
         if (
           sanitized.locationAutoMode !== false &&
           sanitized.location.source === 'preset' &&
@@ -979,6 +1025,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             ...snap,
             preferences: {
               ...sanitized,
+              appTheme: resolvedAppTheme,
               location: gpsLoc,
               calculationMethod: effective.calculationMethod,
               calculationMethodAutoMode: effective.calculationMethodAutoMode,
@@ -989,7 +1036,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         }
         return {
           ...snap,
-          preferences: sanitized,
+          preferences: {
+            ...sanitized,
+            appTheme: resolvedAppTheme,
+          },
         };
       };
 
@@ -1021,12 +1071,15 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           setLastSyncedAt(accountEnv.updatedAt);
         } else if (storedGuest?.snapshot) {
           applySnapshotToState(withHydratedGpsFallback(storedGuest.snapshot));
-        } else if (lastGpsFallbackRef.current) {
+        } else {
           applySnapshotToState({
             ...stateSnapshotRef.current,
             preferences: sanitizePreferences({
               ...FALLBACK_PREFS,
-              location: lastGpsFallbackRef.current,
+              appTheme: resolveEffectiveAppTheme(hydratedConfig.themes.defaultTheme, hydratedConfig),
+              theme: hydratedConfig.themes.defaultColorMode,
+              language: hydratedConfig.themes.defaultLanguage,
+              location: lastGpsFallbackRef.current ?? FALLBACK_PREFS.location,
             }),
           });
         }
@@ -1036,12 +1089,15 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         );
         if (storedGuest?.snapshot) {
           applySnapshotToState(withHydratedGpsFallback(storedGuest.snapshot));
-        } else if (lastGpsFallbackRef.current) {
+        } else {
           applySnapshotToState({
             ...stateSnapshotRef.current,
             preferences: sanitizePreferences({
               ...FALLBACK_PREFS,
-              location: lastGpsFallbackRef.current,
+              appTheme: resolveEffectiveAppTheme(hydratedConfig.themes.defaultTheme, hydratedConfig),
+              theme: hydratedConfig.themes.defaultColorMode,
+              language: hydratedConfig.themes.defaultLanguage,
+              location: lastGpsFallbackRef.current ?? FALLBACK_PREFS.location,
             }),
           });
         }
@@ -1062,8 +1118,53 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        const cfg = await api.auth.getConfig();
-        if (mounted) setAuthConfig(cfg);
+        const [cfgRes, pubCfgRes] = await Promise.allSettled([
+          api.auth.getConfig(),
+          api.config.getPublic(),
+        ]);
+        if (mounted && cfgRes.status === 'fulfilled') {
+          setAuthConfig(cfgRes.value);
+        }
+        if (mounted && pubCfgRes.status === 'fulfilled' && pubCfgRes.value?.config) {
+          const freshConfig = normalizeAppRuntimeConfig(pubCfgRes.value.config);
+          appConfigRef.current = freshConfig;
+          setAppConfig(freshConfig);
+          void offlineDb.saveAppConfig(freshConfig);
+
+          let lastRev = 0;
+          try {
+            lastRev = Number(window.localStorage.getItem('qalb_applied_config_rev') || '0') || 0;
+          } catch {
+            lastRev = 0;
+          }
+          const curPrefs = stateSnapshotRef.current.preferences;
+          const patch: Partial<UserPreferences> = {};
+          if (freshConfig.overrideRevision > lastRev) {
+            if (freshConfig.themes.forcedKeys.includes('appTheme')) {
+              patch.appTheme = resolveEffectiveAppTheme(freshConfig.themes.defaultTheme, freshConfig);
+            }
+            if (freshConfig.themes.forcedKeys.includes('theme')) {
+              patch.theme = freshConfig.themes.defaultColorMode;
+            }
+            if (freshConfig.themes.forcedKeys.includes('language')) {
+              patch.language = freshConfig.themes.defaultLanguage;
+            }
+            try {
+              window.localStorage.setItem('qalb_applied_config_rev', String(freshConfig.overrideRevision));
+            } catch {
+              // ignore
+            }
+          }
+          const validAppTheme = resolveEffectiveAppTheme(patch.appTheme ?? curPrefs.appTheme, freshConfig);
+          if (validAppTheme !== curPrefs.appTheme) {
+            patch.appTheme = validAppTheme;
+          }
+          if (Object.keys(patch).length > 0) {
+            const nextPrefs = sanitizePreferences({ ...curPrefs, ...patch });
+            setPreferences(nextPrefs);
+            stateSnapshotRef.current = { ...stateSnapshotRef.current, preferences: nextPrefs };
+          }
+        }
       } catch {
         // non-fatal
       }
@@ -2115,17 +2216,22 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
   const setAppTheme = useCallback(
     async (themeId: AppThemeId) => {
+      const normalized = normalizeAppTheme(themeId);
+      const effective = resolveEffectiveAppTheme(normalized, appConfigRef.current);
       await updatePreferences({
-        appTheme: normalizeAppTheme(themeId),
+        appTheme: effective,
       });
     },
     [updatePreferences]
   );
 
   const toggleAppTheme = useCallback(() => {
+    const cfg = appConfigRef.current;
     const currentAppTheme = normalizeAppTheme(stateSnapshotRef.current.preferences.appTheme);
+    const candidate: AppThemeId = currentAppTheme === 'premium-3d' ? 'classic' : 'premium-3d';
+    const next = resolveEffectiveAppTheme(candidate, cfg);
     void updatePreferences({
-      appTheme: currentAppTheme === 'premium-3d' ? 'classic' : 'premium-3d',
+      appTheme: next,
     });
   }, [updatePreferences]);
 
@@ -2965,7 +3071,26 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     }
   }, [applySnapshotToState]);
 
+  const claimInitialAdmin = useCallback(
+    async (params: { email: string; name?: string; password: string }): Promise<boolean> => {
+      setAuthLoading(true);
+      setAuthError(null);
+      try {
+        const res = await api.admin.bootstrap(params);
+        await completeAuthenticatedSignIn(res.user, res.token);
+        return true;
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Unable to complete initial admin setup.');
+        return false;
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [completeAuthenticatedSignIn]
+  );
+
   const logoutAccount = useCallback(async () => {
+    setAdminPanelOpen(false);
     setAuthLoading(true);
     try {
       if (isOnline) {
@@ -3425,6 +3550,116 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
+  // Enforce runtime feature/tool gating & revoke admin panel access immediately when unauthorized
+  useEffect(() => {
+    if (!authUser?.isAdmin && adminPanelOpen) {
+      setAdminPanelOpen(false);
+    }
+  }, [authUser?.isAdmin, adminPanelOpen]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined' && appConfig.branding.appName) {
+      document.title = `${appConfig.branding.appName} — ${appConfig.branding.tagline}`;
+    }
+  }, [appConfig.branding.appName, appConfig.branding.tagline]);
+
+  useEffect(() => {
+    if (activeTab === 'quran' && !isFeatureEnabledInConfig(appConfig, 'quran')) {
+      setActiveTab('home');
+    } else if (activeTab === 'assistant' && !isFeatureEnabledInConfig(appConfig, 'assistant')) {
+      setActiveTab('home');
+    } else if (activeTab === 'tools' && !isFeatureEnabledInConfig(appConfig, 'tools')) {
+      setActiveTab('home');
+    } else if (
+      activeTab === 'tools' &&
+      activeTool !== 'overview' &&
+      !isToolEnabledInConfig(appConfig, activeTool)
+    ) {
+      setActiveTool('overview');
+    }
+  }, [appConfig, activeTab, activeTool]);
+
+  const isFeatureEnabled = useCallback(
+    (feature: AppFeatureKey) => isFeatureEnabledInConfig(appConfig, feature),
+    [appConfig]
+  );
+
+  const isToolEnabled = useCallback(
+    (tool: ToolId) => isToolEnabledInConfig(appConfig, tool),
+    [appConfig]
+  );
+
+  const openAdminControlPanel = useCallback(() => {
+    if (authUserRef.current?.isAdmin) {
+      setAdminPanelOpen(true);
+    }
+  }, []);
+
+  const closeAdminControlPanel = useCallback(() => {
+    setAdminPanelOpen(false);
+  }, []);
+
+  const applyPublishedAppConfig = useCallback(
+    async (nextConfig: AppRuntimeConfig) => {
+      const normalized = normalizeAppRuntimeConfig(nextConfig);
+      appConfigRef.current = normalized;
+      setAppConfig(normalized);
+      await offlineDb.saveAppConfig(normalized);
+
+      const curPrefs = stateSnapshotRef.current.preferences;
+      const patch: Partial<UserPreferences> = {};
+      if (normalized.themes.forcedKeys.includes('appTheme')) {
+        patch.appTheme = resolveEffectiveAppTheme(normalized.themes.defaultTheme, normalized);
+      }
+      if (normalized.themes.forcedKeys.includes('theme')) {
+        patch.theme = normalized.themes.defaultColorMode;
+      }
+      if (normalized.themes.forcedKeys.includes('language')) {
+        patch.language = normalized.themes.defaultLanguage;
+      }
+      const effectiveTheme = resolveEffectiveAppTheme(patch.appTheme ?? curPrefs.appTheme, normalized);
+      if (effectiveTheme !== curPrefs.appTheme) {
+        patch.appTheme = effectiveTheme;
+      }
+      try {
+        window.localStorage.setItem('qalb_applied_config_rev', String(normalized.overrideRevision));
+      } catch {
+        // ignore
+      }
+      if (Object.keys(patch).length > 0) {
+        await updatePreferences(patch);
+      }
+    },
+    [updatePreferences]
+  );
+
+  const refreshPublicConfig = useCallback(async () => {
+    try {
+      const res = await api.config.getPublic();
+      if (res?.config) {
+        await applyPublishedAppConfig(res.config);
+      }
+    } catch {
+      // keep cached config
+    }
+  }, [applyPublishedAppConfig]);
+
+  const dismissOperationsBanner = useCallback(() => {
+    const id = appConfig.operations.bannerId || 'banner-1';
+    setDismissedBannerId(id);
+    try {
+      window.localStorage.setItem('qalb_dismissed_banner_id', id);
+    } catch {
+      // ignore
+    }
+  }, [appConfig.operations.bannerId]);
+
+  const isOperationsBannerVisible = useMemo(() => {
+    if (!appConfig.operations.bannerEnabled) return false;
+    if (!appConfig.operations.bannerTitle && !appConfig.operations.bannerMessage) return false;
+    return dismissedBannerId !== (appConfig.operations.bannerId || 'banner-1');
+  }, [appConfig.operations, dismissedBannerId]);
+
   const value = useMemo<NoorContextValue>(
     () => ({
       activeTab,
@@ -3545,6 +3780,17 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       hasCustomProfileName,
       profileAvatarUrl,
       updateUserProfile,
+      appConfig,
+      isFeatureEnabled,
+      isToolEnabled,
+      adminPanelOpen,
+      openAdminControlPanel,
+      closeAdminControlPanel,
+      applyPublishedAppConfig,
+      refreshPublicConfig,
+      claimInitialAdmin,
+      isOperationsBannerVisible,
+      dismissOperationsBanner,
     }),
     [
       activeTab,
@@ -3660,6 +3906,17 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       hasCustomProfileName,
       profileAvatarUrl,
       updateUserProfile,
+      appConfig,
+      isFeatureEnabled,
+      isToolEnabled,
+      adminPanelOpen,
+      openAdminControlPanel,
+      closeAdminControlPanel,
+      applyPublishedAppConfig,
+      refreshPublicConfig,
+      claimInitialAdmin,
+      isOperationsBannerVisible,
+      dismissOperationsBanner,
     ]
   );
 

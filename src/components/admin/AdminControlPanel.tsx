@@ -1,0 +1,1271 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Compass,
+  ImagePlus,
+  Layers,
+  LayoutDashboard,
+  Megaphone,
+  Palette,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { useNoor } from '../../context/NoorContext';
+import { api } from '../../services/api';
+import type {
+  AdminBootstrapStatus,
+  AppConfigOverrideKey,
+  AppConfigToolKey,
+  AppFeatureKey,
+  AppLanguage,
+  AppRuntimeConfig,
+  AppTasbihMode,
+  AppThemeId,
+  MainTab,
+  SettingsDeepLinkSection,
+  ThemeMode,
+  ToolId,
+} from '../../types/noor';
+import {
+  APP_FEATURE_KEYS,
+  APP_TOOL_KEYS,
+  DEFAULT_BRAND_LOGO_ASSET,
+  normalizeAppRuntimeConfig,
+  resolveBrandMediaUrl,
+} from '../../utils/appConfig';
+import { resolvePublicAsset } from '../../utils/assetUrl';
+
+type AdminSectionId = 'overview' | 'branding' | 'themes' | 'features' | 'operations';
+
+const FEATURE_LABELS: Record<AppFeatureKey, { title: string; subtitle: string }> = {
+  quran: { title: 'Noble Quran Module', subtitle: 'Digital Surahs, audio & verse reader' },
+  'printed-quran': { title: 'Printed Mushaf (PDF)', subtitle: 'Mushaf PDF edition tab & viewer' },
+  assistant: { title: 'Islamic AI Assistant', subtitle: 'QALB scholarly Q&A companion' },
+  tools: { title: 'Islamic Tools Hub', subtitle: 'Bottom tab & Islamic utility suite' },
+  learning: { title: 'Islamic Learning Paths', subtitle: 'Structured Aqeedah, Salah & Seerah guides' },
+  quiz: { title: 'Islamic Knowledge Quiz', subtitle: 'Interactive quizzes & AI quiz generation' },
+  adhan: { title: 'Adhan & Prayer Alerts', subtitle: 'Scheduled Adhan audio & notification engine' },
+  'offline-sync': { title: 'Offline Pack & Cloud Sync', subtitle: 'Surah offline caching & sync controls' },
+};
+
+const TOOL_LABELS: Record<AppConfigToolKey, { title: string; subtitle: string }> = {
+  'prayer-times': { title: 'Prayer Times', subtitle: 'Daily Salah & astronomical schedule' },
+  qibla: { title: 'Qibla Compass', subtitle: 'Live Kaaba bearing & sensor compass' },
+  dua: { title: 'Duas & Adhkar', subtitle: 'Verified daily supplications library' },
+  hadith: { title: 'Authentic Hadith', subtitle: 'Curated Hadith collections' },
+  tasbih: { title: 'Digital & 3D Tasbih', subtitle: 'Classic chassis and interactive 3D beads' },
+  quiz: { title: 'Islamic Quiz', subtitle: 'Topic & difficulty assessments' },
+  zakat: { title: 'Zakat Calculator', subtitle: 'Nisab & annual wealth obligation calculator' },
+  calendar: { title: 'Hijri Calendar', subtitle: 'Lunar dates & Islamic milestones' },
+};
+
+function ToggleSwitch({
+  checked,
+  disabled,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 ${
+        checked
+          ? 'bg-teal-600 border-teal-500'
+          : 'bg-slate-200 dark:bg-[#132645] border-slate-300 dark:border-sky-400/25'
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+          checked ? 'translate-x-6' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  );
+}
+
+async function compressLogoFileToDataUrl(file: File): Promise<string> {
+  if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
+    throw new Error('Please choose a PNG, JPG, or WebP image file.');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not decode selected image.'));
+      el.src = objectUrl;
+    });
+    const maxDim = 512;
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const width = Math.max(32, Math.round(img.naturalWidth * scale));
+    const height = Math.max(32, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas image processing is unavailable in this browser.');
+    }
+    ctx.drawImage(img, 0, 0, width, height);
+    const preferredMime = file.type === 'image/png' ? 'image/png' : 'image/webp';
+    let out = canvas.toDataURL(preferredMime, 0.9);
+    if (out.length > 520_000) {
+      out = canvas.toDataURL('image/jpeg', 0.85);
+    }
+    if (out.length > 620_000) {
+      throw new Error('Image is still too large after compression. Choose a smaller logo.');
+    }
+    return out;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export function AdminControlPanel() {
+  const {
+    authUser,
+    appConfig,
+    closeAdminControlPanel,
+    applyPublishedAppConfig,
+  } = useNoor();
+
+  const [section, setSection] = useState<AdminSectionId>('overview');
+  const [draft, setDraft] = useState<AppRuntimeConfig>(() =>
+    normalizeAppRuntimeConfig(appConfig)
+  );
+  const [serverBaseline, setServerBaseline] = useState<AppRuntimeConfig>(() =>
+    normalizeAppRuntimeConfig(appConfig)
+  );
+  const [bootstrapStatus, setBootstrapStatus] = useState<AdminBootstrapStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [presetInput, setPresetInput] = useState(() =>
+    appConfig.tasbih.targetPresets.join(', ')
+  );
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadFromServer = useCallback(async () => {
+    setLoading(true);
+    setFeedback(null);
+    try {
+      const res = await api.admin.getStatus();
+      const normalized = normalizeAppRuntimeConfig(res.config);
+      setDraft(normalized);
+      setServerBaseline(normalized);
+      setPresetInput(normalized.tasbih.targetPresets.join(', '));
+      setBootstrapStatus(res.bootstrapStatus);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to verify administrator session with server.',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authUser?.isAdmin) {
+      closeAdminControlPanel();
+      return;
+    }
+    void loadFromServer();
+  }, [authUser?.isAdmin, closeAdminControlPanel, loadFromServer]);
+
+  const hasUnsavedChanges = useMemo(
+    () => JSON.stringify(draft) !== JSON.stringify(serverBaseline),
+    [draft, serverBaseline]
+  );
+
+  if (!authUser?.isAdmin) {
+    return null;
+  }
+
+  const handlePublish = async () => {
+    setSaving(true);
+    setFeedback(null);
+    try {
+      // Parse presetInput safely before saving
+      const parsedPresets = Array.from(
+        new Set(
+          presetInput
+            .split(/[\s,]+/)
+            .map((v) => Math.floor(Number(v.trim())))
+            .filter((n) => Number.isFinite(n) && n >= 1 && n <= 10000)
+        )
+      )
+        .sort((a, b) => a - b)
+        .slice(0, 8);
+
+      const nextPayload = normalizeAppRuntimeConfig({
+        ...draft,
+        tasbih: {
+          ...draft.tasbih,
+          targetPresets:
+            parsedPresets.length > 0 ? parsedPresets : draft.tasbih.targetPresets,
+        },
+      });
+
+      const res = await api.admin.saveConfig(nextPayload);
+      const published = normalizeAppRuntimeConfig(res.config);
+      setDraft(published);
+      setServerBaseline(published);
+      setPresetInput(published.tasbih.targetPresets.join(', '));
+      await applyPublishedAppConfig(published);
+      setFeedback({
+        type: 'success',
+        message: `Published revision #${published.overrideRevision} across QALB.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to publish configuration.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResetAll = async () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await api.admin.resetConfig();
+      const resetCfg = normalizeAppRuntimeConfig(res.config);
+      setDraft(resetCfg);
+      setServerBaseline(resetCfg);
+      setPresetInput(resetCfg.tasbih.targetPresets.join(', '));
+      setConfirmReset(false);
+      await applyPublishedAppConfig(resetCfg);
+      setFeedback({
+        type: 'success',
+        message: 'Restored default QALB branding, themes, and features.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to reset configuration.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingLogo(true);
+    setFeedback(null);
+    try {
+      const dataUrl = await compressLogoFileToDataUrl(file);
+      const res = await api.admin.uploadLogo(dataUrl);
+      const updated = normalizeAppRuntimeConfig(res.config);
+      setDraft((prev) => ({
+        ...prev,
+        overrideRevision: updated.overrideRevision,
+        updatedAt: updated.updatedAt,
+        updatedBy: updated.updatedBy,
+        branding: { ...prev.branding, logoUrl: res.logoUrl },
+      }));
+      setServerBaseline(updated);
+      await applyPublishedAppConfig(updated);
+      setFeedback({
+        type: 'success',
+        message: 'Uploaded and published new QALB brand logo.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Unable to upload brand logo.',
+      });
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    setUploadingLogo(true);
+    setFeedback(null);
+    try {
+      const res = await api.admin.removeLogo();
+      const updated = normalizeAppRuntimeConfig(res.config);
+      setDraft((prev) => ({
+        ...prev,
+        overrideRevision: updated.overrideRevision,
+        updatedAt: updated.updatedAt,
+        updatedBy: updated.updatedBy,
+        branding: { ...prev.branding, logoUrl: DEFAULT_BRAND_LOGO_ASSET },
+      }));
+      setServerBaseline(updated);
+      await applyPublishedAppConfig(updated);
+      setFeedback({
+        type: 'success',
+        message: 'Restored official QALB brand logo.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Unable to remove custom logo.',
+      });
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const toggleEnabledTheme = (themeId: AppThemeId) => {
+    setDraft((prev) => {
+      const other: AppThemeId = themeId === 'classic' ? 'premium-3d' : 'classic';
+      const nextValue = !prev.themes.enabledThemes[themeId];
+      if (!nextValue && !prev.themes.enabledThemes[other]) {
+        return prev; // Always keep at least 1 theme enabled
+      }
+      const nextEnabled = { ...prev.themes.enabledThemes, [themeId]: nextValue };
+      const nextDefault = nextEnabled[prev.themes.defaultTheme]
+        ? prev.themes.defaultTheme
+        : other;
+      return {
+        ...prev,
+        themes: {
+          ...prev.themes,
+          enabledThemes: nextEnabled,
+          defaultTheme: nextDefault,
+        },
+      };
+    });
+  };
+
+  const toggleForcedKey = (key: AppConfigOverrideKey) => {
+    setDraft((prev) => {
+      const exists = prev.themes.forcedKeys.includes(key);
+      return {
+        ...prev,
+        themes: {
+          ...prev.themes,
+          forcedKeys: exists
+            ? prev.themes.forcedKeys.filter((k) => k !== key)
+            : [...prev.themes.forcedKeys, key],
+        },
+      };
+    });
+  };
+
+  const toggleTasbihMode = (mode: AppTasbihMode) => {
+    setDraft((prev) => {
+      const other: AppTasbihMode = mode === 'classic' ? '3d' : 'classic';
+      const nextVal = !prev.tasbih.enabledModes[mode];
+      if (!nextVal && !prev.tasbih.enabledModes[other]) {
+        return prev;
+      }
+      const nextModes = { ...prev.tasbih.enabledModes, [mode]: nextVal };
+      const nextDefault = nextModes[prev.tasbih.defaultMode]
+        ? prev.tasbih.defaultMode
+        : other;
+      return {
+        ...prev,
+        tasbih: {
+          ...prev.tasbih,
+          enabledModes: nextModes,
+          defaultMode: nextDefault,
+        },
+      };
+    });
+  };
+
+  const enabledFeaturesCount = APP_FEATURE_KEYS.filter((k) => draft.features[k]).length;
+  const enabledToolsCount = APP_TOOL_KEYS.filter((k) => draft.tools[k]).length;
+
+  const navItems: Array<{ id: AdminSectionId; label: string; icon: React.ReactNode }> = [
+    { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { id: 'branding', label: 'Branding', icon: <ImagePlus className="h-4 w-4" /> },
+    { id: 'themes', label: 'Themes & Defaults', icon: <Palette className="h-4 w-4" /> },
+    { id: 'features', label: 'Features & Tools', icon: <Sliders className="h-4 w-4" /> },
+    { id: 'operations', label: 'Announcements', icon: <Megaphone className="h-4 w-4" /> },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F5F8FC] dark:bg-[#050D1D] text-[#092B67] dark:text-[#F2F6FA]">
+      {/* Top SaaS Admin Bar */}
+      <header className="shrink-0 border-b border-slate-200/90 dark:border-sky-400/15 bg-white/95 dark:bg-[#08152B]/95 backdrop-blur-md px-4 sm:px-6 py-3">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={closeAdminControlPanel}
+              className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50 dark:bg-[#0D1E3A] px-3 py-2 text-xs font-semibold text-[#092B67] dark:text-sky-100 hover:bg-slate-100 dark:hover:bg-[#132A4F] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Exit Panel</span>
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                <h1 className="font-display text-base sm:text-lg font-bold truncate">
+                  QALB Control Panel
+                </h1>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                Verified Admin: {authUser.email}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void loadFromServer()}
+              disabled={loading || saving}
+              aria-label="Refresh from server"
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132A4F] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+
+            {hasUnsavedChanges && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(serverBaseline);
+                  setPresetInput(serverBaseline.tasbih.targetPresets.join(', '));
+                  setFeedback(null);
+                }}
+                disabled={saving}
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Discard</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handlePublish()}
+              disabled={saving || loading}
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Save className="h-4 w-4" />
+              <span>{saving ? 'Publishing...' : 'Publish Changes'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Section Tabs */}
+        <div className="max-w-6xl mx-auto mt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {navItems.map((item) => {
+            const active = section === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSection(item.id)}
+                className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#092B67] dark:bg-teal-600 text-white'
+                    : 'bg-slate-100/80 dark:bg-[#0D1E3A] text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#132A4F]'
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Main Content Workspace */}
+      <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
+        <div className="max-w-5xl mx-auto space-y-5 pb-12">
+          {feedback && (
+            <div
+              role="status"
+              className={`rounded-2xl border px-4 py-3 text-xs sm:text-sm font-medium flex items-center justify-between gap-3 ${
+                feedback.type === 'success'
+                  ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/35 text-emerald-800 dark:text-emerald-200'
+                  : 'border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/35 text-rose-800 dark:text-rose-200'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {feedback.type === 'success' && <CheckCircle2 className="h-4 w-4 shrink-0" />}
+                <span>{feedback.message}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFeedback(null)}
+                className="text-xs font-semibold opacity-75 hover:opacity-100 cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {hasUnsavedChanges && (
+            <div className="rounded-2xl border border-amber-200 dark:border-amber-500/25 bg-amber-50/90 dark:bg-amber-950/25 px-4 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+              <span>You have unpublished draft changes. Click Publish Changes to make them live across QALB.</span>
+            </div>
+          )}
+
+          {section === 'overview' && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-4">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Config Revision
+                  </p>
+                  <p className="mt-1 font-mono-num text-2xl font-bold text-[#092B67] dark:text-white">
+                    #{serverBaseline.overrideRevision}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-4">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Active Modules
+                  </p>
+                  <p className="mt-1 font-mono-num text-2xl font-bold text-teal-700 dark:text-teal-300">
+                    {enabledFeaturesCount} / {APP_FEATURE_KEYS.length}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-4">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Active Islamic Tools
+                  </p>
+                  <p className="mt-1 font-mono-num text-2xl font-bold text-indigo-700 dark:text-sky-300">
+                    {enabledToolsCount} / {APP_TOOL_KEYS.length}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-4">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Default Theme
+                  </p>
+                  <p className="mt-1 text-lg font-bold text-[#092B67] dark:text-white truncate">
+                    {draft.themes.defaultTheme === 'premium-3d' ? 'Premium 3D' : 'Classic QALB'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold">Server Security & Configuration State</h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Last updated {new Date(serverBaseline.updatedAt).toLocaleString()}
+                      {serverBaseline.updatedBy ? ` by ${serverBaseline.updatedBy}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                      {bootstrapStatus?.envPasscodeConfigured
+                        ? 'Server ADMIN_PASSCODE active'
+                        : 'Account password protection active'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-100 dark:border-sky-400/10 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-rose-700 dark:text-rose-300">
+                      Restore Default App Configuration
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Resets branding, logo, themes, feature flags, Tasbih modes, and banners without touching user data.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {confirmReset && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(false)}
+                        className="min-h-[38px] rounded-xl border border-slate-200 dark:border-sky-400/20 px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleResetAll()}
+                      disabled={saving}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-rose-300 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/40 cursor-pointer whitespace-nowrap"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>{confirmReset ? 'Confirm Reset Defaults' : 'Reset to Defaults'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {section === 'branding' && (
+            <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-5">
+              <div>
+                <h2 className="text-base font-bold">Branding, Identity & Logo</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Updates the navigation header, splash screen, What’s New header, About page, and browser tab title.
+                </p>
+              </div>
+
+              {/* Logo Upload & Preview */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl border border-slate-200/80 dark:border-sky-400/15 bg-slate-50/70 dark:bg-[#081326] p-4">
+                <div className="h-20 w-20 rounded-2xl overflow-hidden border border-slate-200 dark:border-sky-400/25 bg-[#092B67] shrink-0 flex items-center justify-center">
+                  <img
+                    src={resolveBrandMediaUrl(draft.branding.logoUrl)}
+                    alt={`${draft.branding.appName} Brand Logo`}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.currentTarget.src = resolvePublicAsset(DEFAULT_BRAND_LOGO_ASSET);
+                    }}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+
+                <div className="flex-1 space-y-2 min-w-0">
+                  <p className="text-sm font-semibold">Application Logo</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Supports PNG, JPG, or WebP up to 500 KB (automatically resized to 512px).
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleLogoUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      disabled={uploadingLogo}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#092B67] dark:bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>{uploadingLogo ? 'Uploading...' : 'Upload Brand Logo'}</span>
+                    </button>
+
+                    {draft.branding.logoUrl !== DEFAULT_BRAND_LOGO_ASSET && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveLogo()}
+                        disabled={uploadingLogo}
+                        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-300 cursor-pointer whitespace-nowrap"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Restore Official QALB Logo</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Application Name
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={draft.branding.appName}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        branding: { ...prev.branding, appName: e.target.value },
+                      }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 text-sm"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Arabic Calligraphic Mark
+                  </span>
+                  <input
+                    type="text"
+                    dir="rtl"
+                    maxLength={48}
+                    value={draft.branding.arabicMark}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        branding: { ...prev.branding, arabicMark: e.target.value },
+                      }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 text-sm font-arabic"
+                  />
+                </label>
+
+                <label className="block space-y-1.5 sm:col-span-2">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Primary Tagline
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={90}
+                    value={draft.branding.tagline}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        branding: { ...prev.branding, tagline: e.target.value },
+                      }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 text-sm"
+                  />
+                </label>
+
+                <label className="block space-y-1.5 sm:col-span-2">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Attribution / Splash Footer Credit
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={draft.branding.attributionText}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        branding: { ...prev.branding, attributionText: e.target.value },
+                      }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 text-sm"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {section === 'themes' && (
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-4">
+                <div>
+                  <h2 className="text-base font-bold">Available App Themes</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Control which UI themes are offered in Settings and which theme new visitors start with.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 p-4 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold">Classic QALB</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Clean sanctuary & deep sapphire design
+                      </p>
+                    </div>
+                    <ToggleSwitch
+                      checked={draft.themes.enabledThemes.classic}
+                      disabled={
+                        draft.themes.enabledThemes.classic &&
+                        !draft.themes.enabledThemes['premium-3d']
+                      }
+                      onChange={() => toggleEnabledTheme('classic')}
+                      label="Enable Classic QALB Theme"
+                    />
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 p-4 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold">QALB Premium 3D</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Frosted glass, gradients & living mosque
+                      </p>
+                    </div>
+                    <ToggleSwitch
+                      checked={draft.themes.enabledThemes['premium-3d']}
+                      disabled={
+                        draft.themes.enabledThemes['premium-3d'] &&
+                        !draft.themes.enabledThemes.classic
+                      }
+                      onChange={() => toggleEnabledTheme('premium-3d')}
+                      label="Enable QALB Premium 3D Theme"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-4">
+                <div>
+                  <h2 className="text-base font-bold">Default Preferences & Rollout Overrides</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Defaults apply automatically to new visitors. Checking an override pushes that setting once to existing users on this revision.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold">Default App Theme</span>
+                    <select
+                      value={draft.themes.defaultTheme}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          themes: {
+                            ...prev.themes,
+                            defaultTheme: e.target.value as AppThemeId,
+                          },
+                        }))
+                      }
+                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm"
+                    >
+                      {draft.themes.enabledThemes.classic && (
+                        <option value="classic">Classic QALB</option>
+                      )}
+                      {draft.themes.enabledThemes['premium-3d'] && (
+                        <option value="premium-3d">QALB Premium 3D</option>
+                      )}
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold">Default Color Mode</span>
+                    <select
+                      value={draft.themes.defaultColorMode}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          themes: {
+                            ...prev.themes,
+                            defaultColorMode: e.target.value as ThemeMode,
+                          },
+                        }))
+                      }
+                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm"
+                    >
+                      <option value="light">Light Mode</option>
+                      <option value="dark">Dark Mode</option>
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold">Default Language</span>
+                    <select
+                      value={draft.themes.defaultLanguage}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          themes: {
+                            ...prev.themes,
+                            defaultLanguage: e.target.value as AppLanguage,
+                          },
+                        }))
+                      }
+                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm"
+                    >
+                      <option value="en">English (en)</option>
+                      <option value="bn">Bengali (bn)</option>
+                      <option value="ar">Arabic (ar)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="pt-2 space-y-2">
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Push defaults to existing devices on this publish:
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    {(
+                      [
+                        { key: 'appTheme', label: 'Apply App Theme' },
+                        { key: 'theme', label: 'Apply Light/Dark Mode' },
+                        { key: 'language', label: 'Apply Language' },
+                      ] as const
+                    ).map((opt) => (
+                      <label
+                        key={opt.key}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-sky-400/20 px-3 py-2 text-xs font-medium cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={draft.themes.forcedKeys.includes(opt.key)}
+                          onChange={() => toggleForcedKey(opt.key)}
+                          className="h-4 w-4 accent-teal-600"
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {section === 'features' && (
+            <div className="space-y-5">
+              {/* Major App Modules */}
+              <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Layers className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                  <h2 className="text-base font-bold">Core App Modules</h2>
+                </div>
+                <div className="divide-y divide-slate-100 dark:divide-sky-400/10">
+                  {APP_FEATURE_KEYS.map((key) => (
+                    <div
+                      key={key}
+                      className="py-3 flex items-center justify-between gap-4"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold">{FEATURE_LABELS[key].title}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {FEATURE_LABELS[key].subtitle}
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={draft.features[key]}
+                        onChange={(val) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            features: { ...prev.features, [key]: val },
+                            tools:
+                              key === 'quiz' && !val
+                                ? { ...prev.tools, quiz: false }
+                                : prev.tools,
+                          }))
+                        }
+                        label={`Toggle ${FEATURE_LABELS[key].title}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Islamic Tools */}
+              <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Compass className="h-4 w-4 text-indigo-600 dark:text-sky-400" />
+                  <h2 className="text-base font-bold">Islamic Tools Visibility</h2>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {APP_TOOL_KEYS.map((toolKey) => (
+                    <div
+                      key={toolKey}
+                      className="rounded-xl border border-slate-200/80 dark:border-sky-400/15 px-3.5 py-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold truncate">
+                          {TOOL_LABELS[toolKey].title}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          {TOOL_LABELS[toolKey].subtitle}
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={draft.tools[toolKey]}
+                        onChange={(val) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            tools: { ...prev.tools, [toolKey]: val },
+                          }))
+                        }
+                        label={`Toggle ${TOOL_LABELS[toolKey].title}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Tasbih & 3D Tasbih Controls */}
+              <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-amber-600 dark:text-amber-300" />
+                  <h2 className="text-base font-bold">Tasbih & 3D Tasbih Configuration</h2>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-slate-200/80 dark:border-sky-400/15 px-3.5 py-3 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold">Classic Digital Tasbih</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Physical counter dome mode
+                      </p>
+                    </div>
+                    <ToggleSwitch
+                      checked={draft.tasbih.enabledModes.classic}
+                      disabled={
+                        draft.tasbih.enabledModes.classic && !draft.tasbih.enabledModes['3d']
+                      }
+                      onChange={() => toggleTasbihMode('classic')}
+                      label="Enable Classic Tasbih"
+                    />
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200/80 dark:border-sky-400/15 px-3.5 py-3 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold">Interactive 3D Tasbih</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Real-time WebGL bead physics mode
+                      </p>
+                    </div>
+                    <ToggleSwitch
+                      checked={draft.tasbih.enabledModes['3d']}
+                      disabled={
+                        draft.tasbih.enabledModes['3d'] && !draft.tasbih.enabledModes.classic
+                      }
+                      onChange={() => toggleTasbihMode('3d')}
+                      label="Enable 3D Tasbih"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold">Default Tasbih Mode</span>
+                    <select
+                      value={draft.tasbih.defaultMode}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          tasbih: {
+                            ...prev.tasbih,
+                            defaultMode: e.target.value as AppTasbihMode,
+                          },
+                        }))
+                      }
+                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm"
+                    >
+                      {draft.tasbih.enabledModes.classic && (
+                        <option value="classic">Classic Tasbih</option>
+                      )}
+                      {draft.tasbih.enabledModes['3d'] && (
+                        <option value="3d">3D Tasbih</option>
+                      )}
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold">
+                      Target Presets (comma-separated numbers)
+                    </span>
+                    <input
+                      type="text"
+                      value={presetInput}
+                      onChange={(e) => setPresetInput(e.target.value)}
+                      placeholder="33, 99, 100, 1000"
+                      className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 text-sm font-mono-num"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 pt-1">
+                  <div>
+                    <p className="text-sm font-semibold">Allow Custom User Dhikr</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Existing user counts and lifetime totals are always preserved.
+                    </p>
+                  </div>
+                  <ToggleSwitch
+                    checked={draft.tasbih.allowCustomDhikr}
+                    onChange={(val) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        tasbih: { ...prev.tasbih, allowCustomDhikr: val },
+                      }))
+                    }
+                    label="Allow custom user Dhikr"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {section === 'operations' && (
+            <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-bold">Global Announcement Banner</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Display a clean dismissible banner above the app workspace for notices, Ramadan schedules, or release notes.
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={draft.operations.bannerEnabled}
+                  onChange={(val) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      operations: { ...prev.operations, bannerEnabled: val },
+                    }))
+                  }
+                  label="Enable Global Banner"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Banner Title</span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={draft.operations.bannerTitle}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        operations: { ...prev.operations, bannerTitle: e.target.value },
+                      }))
+                    }
+                    placeholder="e.g. Ramadan Mubarak from QALB"
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 text-sm"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Banner Tone</span>
+                  <select
+                    value={draft.operations.bannerTone}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        operations: {
+                          ...prev.operations,
+                          bannerTone: e.target.value as 'info' | 'emerald' | 'amber',
+                        },
+                      }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm"
+                  >
+                    <option value="info">Sapphire Info</option>
+                    <option value="emerald">Emerald Highlight</option>
+                    <option value="amber">Amber Notice</option>
+                  </select>
+                </label>
+
+                <label className="block space-y-1.5 sm:col-span-2">
+                  <span className="text-xs font-semibold">Banner Message</span>
+                  <textarea
+                    rows={3}
+                    maxLength={240}
+                    value={draft.operations.bannerMessage}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        operations: { ...prev.operations, bannerMessage: e.target.value },
+                      }))
+                    }
+                    placeholder="Share a concise community update or guide..."
+                    className="w-full rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] p-3 text-sm"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Action Button Label (optional)</span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={draft.operations.bannerCtaLabel}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        operations: { ...prev.operations, bannerCtaLabel: e.target.value },
+                      }))
+                    }
+                    placeholder="e.g. Open Tasbih"
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 text-sm"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Action Target</span>
+                  <select
+                    value={
+                      draft.operations.bannerCtaRoute.kind === 'none'
+                        ? 'none'
+                        : draft.operations.bannerCtaRoute.kind === 'tab'
+                          ? `tab:${draft.operations.bannerCtaRoute.tab}`
+                          : draft.operations.bannerCtaRoute.kind === 'tool'
+                            ? `tool:${draft.operations.bannerCtaRoute.tool}`
+                            : `settings:${draft.operations.bannerCtaRoute.settingsSection}`
+                    }
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      let route: AppRuntimeConfig['operations']['bannerCtaRoute'] = {
+                        kind: 'none',
+                      };
+                      if (raw.startsWith('tab:')) {
+                        route = { kind: 'tab', tab: raw.slice(4) as MainTab };
+                      } else if (raw.startsWith('tool:')) {
+                        route = { kind: 'tool', tool: raw.slice(5) as ToolId };
+                      } else if (raw.startsWith('settings:')) {
+                        route = {
+                          kind: 'settings',
+                          settingsSection: raw.slice(9) as SettingsDeepLinkSection,
+                        };
+                      }
+                      setDraft((prev) => ({
+                        ...prev,
+                        operations: { ...prev.operations, bannerCtaRoute: route },
+                      }));
+                    }}
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm"
+                  >
+                    <option value="none">No button</option>
+                    <option value="tab:quran">Tab · Noble Quran</option>
+                    <option value="tab:assistant">Tab · Islamic AI</option>
+                    <option value="tab:tools">Tab · Islamic Tools</option>
+                    <option value="tool:tasbih">Tool · Tasbih & 3D Tasbih</option>
+                    <option value="tool:prayer-times">Tool · Prayer Times</option>
+                    <option value="tool:qibla">Tool · Qibla Compass</option>
+                    <option value="tool:dua">Tool · Duas</option>
+                    <option value="tool:hadith">Tool · Hadith</option>
+                    <option value="settings:appearance">Settings · App Theme</option>
+                    <option value="settings:whats-new">Settings · What’s New</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 dark:border-sky-400/10">
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+                  Notice ID: {draft.operations.bannerId}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      operations: {
+                        ...prev.operations,
+                        bannerId: `banner-${Date.now()}`,
+                      },
+                    }))
+                  }
+                  className="min-h-[36px] rounded-xl border border-slate-200 dark:border-sky-400/20 px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  Re-show to users who dismissed
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

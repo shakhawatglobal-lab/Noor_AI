@@ -373,6 +373,8 @@ export function HomeDashboard() {
     profileDisplayName,
     hasCustomProfileName,
     profileAvatarUrl,
+    isFeatureEnabled,
+    isToolEnabled,
   } = useNoor();
 
   const lang = preferences.language ?? 'en';
@@ -588,7 +590,7 @@ export function HomeDashboard() {
     askAiWithPrompt(trimmed);
   };
 
-  const quickShortcuts = [
+  const rawShortcuts = [
     {
       id: 'quran-read',
       label: t.nav.quran,
@@ -674,6 +676,36 @@ export function HomeDashboard() {
       onClick: () => setActiveTab('settings'),
     },
   ];
+
+  const toolsHubEnabled = isFeatureEnabled('tools');
+  const quickShortcuts = rawShortcuts.filter((item) => {
+    switch (item.id) {
+      case 'quran-read':
+        return isFeatureEnabled('quran');
+      case 'printed-pdf':
+        return isFeatureEnabled('quran') && isFeatureEnabled('printed-quran');
+      case 'ai':
+        return isFeatureEnabled('assistant');
+      case 'quiz':
+        return toolsHubEnabled && isToolEnabled('quiz') && (isFeatureEnabled('learning') || isFeatureEnabled('quiz'));
+      case 'prayers':
+        return toolsHubEnabled && isToolEnabled('prayer-times');
+      case 'tasbih':
+        return toolsHubEnabled && isToolEnabled('tasbih');
+      case 'qibla':
+        return toolsHubEnabled && isToolEnabled('qibla');
+      case 'zakat':
+        return toolsHubEnabled && isToolEnabled('zakat');
+      case 'dua':
+        return toolsHubEnabled && isToolEnabled('dua');
+      case 'hadith':
+        return toolsHubEnabled && isToolEnabled('hadith');
+      case 'calendar':
+        return toolsHubEnabled && isToolEnabled('calendar');
+      default:
+        return true;
+    }
+  });
 
   if (preferences.appTheme === 'premium-3d') {
     return (
@@ -1355,34 +1387,36 @@ export function HomeDashboard() {
 
             <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {/* Continue Quran Card */}
-              <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-400/20 bg-emerald-50/55 dark:bg-emerald-950/20 p-4 flex flex-col justify-between gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                      {t.home.continueQuran}
-                    </p>
-                    <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-white mt-0.5 truncate">
-                      {readingProgress.surahNameEnglish}
-                    </h3>
-                    <p className="font-mono-num text-xs text-[#496584] dark:text-[#98B4D4]">
-                      Ayah {readingProgress.ayahNumber} · Surah {readingProgress.surahNumber}
-                    </p>
+              {isFeatureEnabled('quran') && (
+                <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-400/20 bg-emerald-50/55 dark:bg-emerald-950/20 p-4 flex flex-col justify-between gap-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                        {t.home.continueQuran}
+                      </p>
+                      <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-white mt-0.5 truncate">
+                        {readingProgress.surahNameEnglish}
+                      </h3>
+                      <p className="font-mono-num text-xs text-[#496584] dark:text-[#98B4D4]">
+                        Ayah {readingProgress.ayahNumber} · Surah {readingProgress.surahNumber}
+                      </p>
+                    </div>
+                    <span className="font-arabic text-xl text-emerald-700 dark:text-emerald-300 shrink-0">
+                      {readingProgress.surahNameArabic}
+                    </span>
                   </div>
-                  <span className="font-arabic text-xl text-emerald-700 dark:text-emerald-300 shrink-0">
-                    {readingProgress.surahNameArabic}
-                  </span>
-                </div>
 
-                <button
-                  type="button"
-                  onClick={() => openSurah(readingProgress.surahNumber)}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-md shadow-emerald-500/25 hover:brightness-105 cursor-pointer"
-                >
-                  <BookOpen className="h-4 w-4" />
-                  <span>{t.home.openQuran}</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => openSurah(readingProgress.surahNumber)}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-md shadow-emerald-500/25 hover:brightness-105 cursor-pointer"
+                  >
+                    <BookOpen className="h-4 w-4" />
+                    <span>{t.home.openQuran}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
 
               {/* Quick Spiritual Metrics Card */}
               <div className="rounded-2xl border border-violet-200/80 dark:border-violet-400/20 bg-violet-50/55 dark:bg-violet-950/20 p-4 flex flex-col justify-between gap-3">
@@ -1422,48 +1456,50 @@ export function HomeDashboard() {
           </section>
 
           {/* 5. QUICK AI SCHOLAR ASK PANEL */}
-          <section className="noor-card p-4 sm:p-5 space-y-3 border-blue-200/80 dark:border-blue-400/20">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 text-white flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0">
-                  <Sparkles className="h-4 w-4" />
-                </span>
-                <div>
-                  <h3 className="text-sm font-bold text-[#0C1E38] dark:text-white">
-                    {t.home.askAiTitle}
-                  </h3>
-                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                    {t.assistant.subtitle}
-                  </p>
+          {isFeatureEnabled('assistant') && (
+            <section className="noor-card p-4 sm:p-5 space-y-3 border-blue-200/80 dark:border-blue-400/20">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 text-white flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-bold text-[#0C1E38] dark:text-white">
+                      {t.home.askAiTitle}
+                    </h3>
+                    <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+                      {t.assistant.subtitle}
+                    </p>
+                  </div>
                 </div>
+                {!isOnline && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-300 shrink-0">
+                    <WifiOff className="h-3.5 w-3.5" />
+                    {t.status.offline}
+                  </span>
+                )}
               </div>
-              {!isOnline && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-300 shrink-0">
-                  <WifiOff className="h-3.5 w-3.5" />
-                  {t.status.offline}
-                </span>
-              )}
-            </div>
 
-            <form onSubmit={handleQuickAiSubmit} className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="text"
-                value={aiQuestion}
-                onChange={(e) => setAiQuestion(e.target.value)}
-                placeholder={t.home.askAiPlaceholder}
-                aria-label={t.home.askAiTitle}
-                className="flex-1 min-h-[44px] rounded-xl border border-sky-200 dark:border-sky-400/25 bg-sky-50/50 dark:bg-[#09152B] px-3.5 py-2 text-sm text-[#0C1E38] dark:text-white placeholder:text-[#6B85A3] focus:outline-none focus:border-sky-500"
-              />
-              <button
-                type="submit"
-                disabled={!aiQuestion.trim()}
-                className="noor-btn-3d inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                <Send className="h-4 w-4" />
-                <span>{t.home.askAiButton}</span>
-              </button>
-            </form>
-          </section>
+              <form onSubmit={handleQuickAiSubmit} className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  value={aiQuestion}
+                  onChange={(e) => setAiQuestion(e.target.value)}
+                  placeholder={t.home.askAiPlaceholder}
+                  aria-label={t.home.askAiTitle}
+                  className="flex-1 min-h-[44px] rounded-xl border border-sky-200 dark:border-sky-400/25 bg-sky-50/50 dark:bg-[#09152B] px-3.5 py-2 text-sm text-[#0C1E38] dark:text-white placeholder:text-[#6B85A3] focus:outline-none focus:border-sky-500"
+                />
+                <button
+                  type="submit"
+                  disabled={!aiQuestion.trim()}
+                  className="noor-btn-3d inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <Send className="h-4 w-4" />
+                  <span>{t.home.askAiButton}</span>
+                </button>
+              </form>
+            </section>
+          )}
 
           {/* 6. DAILY SPIRITUAL REFLECTIONS GRID */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

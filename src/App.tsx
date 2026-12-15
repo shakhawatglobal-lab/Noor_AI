@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AIAssistantModule } from './components/assistant/AIAssistantModule';
+import { AdminControlPanel } from './components/admin/AdminControlPanel';
 import { HomeDashboard } from './components/home/HomeDashboard';
 import { InstallCenterPage } from './components/install/InstallCenterPage';
 import { NavigationShell } from './components/layout/NavigationShell';
@@ -23,7 +24,8 @@ import {
 } from './utils/installRoute';
 
 function NoorContent() {
-  const { activeTab, loadingState, preferences, setActiveTab } = useNoor();
+  const { activeTab, loadingState, preferences, setActiveTab, authUser, adminPanelOpen, appConfig } =
+    useNoor();
   const [isInstallRoute, setIsInstallRoute] = useState<boolean>(() =>
     isInstallRouteActive()
   );
@@ -95,7 +97,7 @@ function NoorContent() {
   if (loadingState) {
     return (
       <NavigationShell>
-        <LoadingState message="Initializing QALB sanctuary..." />
+        <LoadingState message={`Initializing ${appConfig.branding.appName || 'QALB'} sanctuary...`} />
       </NavigationShell>
     );
   }
@@ -140,6 +142,7 @@ function NoorContent() {
       <NotificationOnboardingModal />
       <WhatsNewModal />
       <FeatureWalkthroughBanner />
+      {adminPanelOpen && authUser?.isAdmin && <AdminControlPanel />}
     </NavigationShell>
   );
 }

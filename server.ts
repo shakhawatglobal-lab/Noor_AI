@@ -15,28 +15,37 @@ import {
   getGoogleCallbackUrl,
   hashPassword,
   hashSessionToken,
+  isAdminEmail,
   isGoogleOAuthConfigured,
   isValidEmail,
   mergeUserAccountSnapshots,
   normalizeEmail,
   setSessionCookie,
   validatePasswordStrength,
+  verifyAdminEnvPasscode,
   verifyAndConsumeGoogleState,
+  verifyCookieOriginIfNeeded,
   verifyPassword,
 } from './server/auth.ts';
 import {
   appendChatMessages,
   checkDatabaseIntegrity,
+  claimInitialAdminPassword,
   clearChatMessages,
   closeDatabase,
   createEmailUser,
   createUserSession,
   deleteBookmark,
+  deleteBrandLogoMedia,
   deleteConversation,
   deleteFavorite,
   deleteUserSession,
   ensureConversation,
+  ensureEnvAdminUserRecord,
+  getAdminBootstrapStatus,
+  getAppRuntimeConfig,
   getBookmarks,
+  getBrandLogoMedia,
   getChatMessages,
   getFavorites,
   getLearningProgress,
@@ -50,6 +59,9 @@ import {
   getUserBySessionTokenHash,
   getUserDataSnapshot,
   listConversations,
+  resetAppRuntimeConfig,
+  saveAppRuntimeConfig,
+  saveBrandLogoMedia,
   saveLearningProgress,
   savePrayerLogDay,
   savePreferences,
@@ -57,6 +69,7 @@ import {
   saveReadingProgress,
   saveTasbihItems,
   saveUserDataSnapshot,
+  toPublicAuthUser,
   updateConversationTitleIfDefault,
   updateUserPassword,
   updateUserProfile,
@@ -247,6 +260,70 @@ function requireAuth(
     return null;
   }
   return user;
+}
+
+function requireAdmin(
+  req: express.Request,
+  res: express.Response
+): AuthUser | null {
+  const user = resolveAuthUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Administrator authentication required.' });
+    return null;
+  }
+  if (!user.isAdmin || !isAdminEmail(user.email)) {
+    res.status(403).json({ error: 'Forbidden: administrator authorization required.' });
+    return null;
+  }
+  return user;
+}
+
+function requireAdminMutation(
+  req: express.Request,
+  res: express.Response
+): AuthUser | null {
+  if (!verifyCookieOriginIfNeeded(req)) {
+    res.status(403).json({ error: 'Cross-origin administrative mutation rejected.' });
+    return null;
+  }
+  return requireAdmin(req, res);
+}
+
+function validateAndDecodeBrandLogoDataUrl(raw: unknown): {
+  mimeType: string;
+  base64: string;
+} | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
+  if (!match) return null;
+  const mimeType = match[1].toLowerCase();
+  const base64 = match[2];
+  if (base64.length > 720_000) return null;
+  const buf = Buffer.from(base64, 'base64');
+  if (buf.length === 0 || buf.length > 500 * 1024) return null;
+
+  const isPng =
+    mimeType === 'image/png' &&
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47;
+  const isJpeg =
+    mimeType === 'image/jpeg' &&
+    buf.length >= 4 &&
+    buf[0] === 0xff &&
+    buf[1] === 0xd8 &&
+    buf[2] === 0xff;
+  const isWebp =
+    mimeType === 'image/webp' &&
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP';
+
+  if (!isPng && !isJpeg && !isWebp) return null;
+  return { mimeType, base64 };
 }
 
 function safeJsonForInlineScript(value: unknown): string {
@@ -440,6 +517,16 @@ async function startServer() {
     });
   });
 
+  app.get('/api/auth/admin-setup-status', (req, res) => {
+    const email = normalizeEmail(req.query?.email);
+    if (!isAdminEmail(email)) {
+      res.json({ canClaimInitialPassword: false });
+      return;
+    }
+    const status = getAdminBootstrapStatus();
+    res.json({ canClaimInitialPassword: status.canClaimInitialPassword });
+  });
+
   app.post('/api/auth/register', async (req, res) => {
     try {
       const email = normalizeEmail(req.body?.email);
@@ -448,6 +535,13 @@ async function startServer() {
 
       if (!isValidEmail(email)) {
         res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+      if (isAdminEmail(email)) {
+        res.status(403).json({
+          error:
+            'This email is reserved for the QALB administrator. Please sign in using your configured passcode, Google Sign-In, or first-run admin setup.',
+        });
         return;
       }
       if (!name || name.length < 2) {
@@ -495,6 +589,18 @@ async function startServer() {
         return;
       }
 
+      if (isAdminEmail(email) && verifyAdminEnvPasscode(password)) {
+        const adminRow = ensureEnvAdminUserRecord(email);
+        const token = generateSessionToken();
+        createUserSession(adminRow.id, hashSessionToken(token));
+        setSessionCookie(res, req, token);
+        res.json({
+          user: toPublicAuthUser(adminRow),
+          token,
+        });
+        return;
+      }
+
       const existing = getUserByEmail(email);
       if (!existing) {
         res.status(401).json({ error: 'Invalid email or password.' });
@@ -502,7 +608,10 @@ async function startServer() {
       }
       if (!existing.passwordHash || !existing.passwordSalt) {
         res.status(400).json({
-          error: 'This account uses Google Sign-In. Please continue with Google.',
+          error:
+            existing.authProvider === 'google'
+              ? 'This account uses Google Sign-In. Please continue with Google.'
+              : 'Password login is not enabled for this account yet.',
         });
         return;
       }
@@ -523,17 +632,7 @@ async function startServer() {
 
       const user = getUserById(existing.id);
       res.json({
-        user: user
-          ? {
-              id: user.id,
-              email: user.email,
-              name: user.name,
-              authProvider: user.authProvider,
-              avatarUrl: user.avatarUrl ?? undefined,
-              hasPassword: Boolean(user.passwordHash && user.passwordSalt),
-              createdAt: user.createdAt,
-            }
-          : null,
+        user: user ? toPublicAuthUser(user) : null,
         token,
       });
     } catch (err) {
@@ -541,6 +640,168 @@ async function startServer() {
         error: err instanceof Error ? err.message : 'Unable to sign in.',
       });
     }
+  });
+
+  app.post('/api/admin/bootstrap', async (req, res) => {
+    try {
+      const ip = req.ip || 'local';
+      const limit = hitMemoryBucket(`admin-bootstrap:${ip}`, 10, Date.now());
+      if (!limit.allowed) {
+        res.status(429).json({
+          error: 'Too many setup attempts. Please wait a moment and try again.',
+        });
+        return;
+      }
+
+      const email = normalizeEmail(req.body?.email);
+      const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 60) : '';
+      const password = req.body?.password;
+
+      if (!isAdminEmail(email)) {
+        res.status(403).json({
+          error: 'Only the authorized administrator email may claim initial admin access.',
+        });
+        return;
+      }
+
+      const status = getAdminBootstrapStatus();
+      if (!status.canClaimInitialPassword) {
+        res.status(409).json({
+          error: status.envPasscodeConfigured
+            ? 'Administrator login uses the server environment passcode.'
+            : 'Administrator password has already been claimed. Please sign in normally.',
+        });
+        return;
+      }
+
+      const pwCheck = validatePasswordStrength(password);
+      if (!pwCheck.ok) {
+        res.status(400).json({ error: pwCheck.error });
+        return;
+      }
+
+      const { salt, hash } = await hashPassword(password);
+      const user = claimInitialAdminPassword({
+        email,
+        name: name || 'QALB Administrator',
+        passwordHash: hash,
+        passwordSalt: salt,
+      });
+
+      const token = generateSessionToken();
+      createUserSession(user.id, hashSessionToken(token));
+      setSessionCookie(res, req, token);
+      res.status(201).json({ user, token });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to complete admin setup.',
+      });
+    }
+  });
+
+  // Public Runtime Configuration & Branding Media
+  app.get('/api/config', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    res.json({ config: getAppRuntimeConfig() });
+  });
+
+  app.get('/api/config/logo', (_req, res) => {
+    const media = getBrandLogoMedia();
+    if (!media) {
+      res.status(404).json({ error: 'No custom brand logo uploaded.' });
+      return;
+    }
+    const buf = Buffer.from(media.dataBase64, 'base64');
+    res.setHeader('Content-Type', media.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(buf);
+  });
+
+  // Server-Verified Administrator Control Panel APIs
+  app.get('/api/admin/status', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+    res.json({
+      admin,
+      bootstrapStatus: getAdminBootstrapStatus(),
+      config: getAppRuntimeConfig(),
+    });
+  });
+
+  app.get('/api/admin/config', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+    res.json({ config: getAppRuntimeConfig() });
+  });
+
+  app.put('/api/admin/config', (req, res) => {
+    const admin = requireAdminMutation(req, res);
+    if (!admin) return;
+    try {
+      const payload = req.body?.config;
+      if (!payload || typeof payload !== 'object') {
+        res.status(400).json({ error: 'Configuration payload is required.' });
+        return;
+      }
+      const saved = saveAppRuntimeConfig(payload, admin.email);
+      res.json({ config: saved });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to save configuration.',
+      });
+    }
+  });
+
+  app.post('/api/admin/config/reset', (req, res) => {
+    const admin = requireAdminMutation(req, res);
+    if (!admin) return;
+    const config = resetAppRuntimeConfig(admin.email);
+    res.json({ config });
+  });
+
+  app.post('/api/admin/logo', (req, res) => {
+    const admin = requireAdminMutation(req, res);
+    if (!admin) return;
+    const decoded = validateAndDecodeBrandLogoDataUrl(req.body?.imageDataUrl);
+    if (!decoded) {
+      res.status(400).json({
+        error: 'Brand logo must be a valid PNG, JPG, or WebP image under 500 KB.',
+      });
+      return;
+    }
+    saveBrandLogoMedia(decoded.mimeType, decoded.base64);
+    const current = getAppRuntimeConfig();
+    const logoUrl = `/api/config/logo?v=${Date.now()}`;
+    const updatedConfig = saveAppRuntimeConfig(
+      {
+        ...current,
+        branding: {
+          ...current.branding,
+          logoUrl,
+        },
+      },
+      admin.email
+    );
+    res.json({ logoUrl, config: updatedConfig });
+  });
+
+  app.delete('/api/admin/logo', (req, res) => {
+    const admin = requireAdminMutation(req, res);
+    if (!admin) return;
+    deleteBrandLogoMedia();
+    const current = getAppRuntimeConfig();
+    const updatedConfig = saveAppRuntimeConfig(
+      {
+        ...current,
+        branding: {
+          ...current.branding,
+          logoUrl: 'qalb-logo.jpg',
+        },
+      },
+      admin.email
+    );
+    res.json({ logoUrl: 'qalb-logo.jpg', config: updatedConfig });
   });
 
   app.post('/api/auth/logout', (req, res) => {

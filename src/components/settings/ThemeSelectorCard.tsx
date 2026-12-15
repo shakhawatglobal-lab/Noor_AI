@@ -6,9 +6,13 @@ import { APP_THEMES, normalizeAppTheme } from '../../utils/appTheme';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 
 export function ThemeSelectorCard() {
-  const { preferences, setAppTheme } = useNoor();
+  const { preferences, setAppTheme, appConfig } = useNoor();
   const lang = preferences.language ?? 'en';
   const activeThemeId: AppThemeId = normalizeAppTheme(preferences.appTheme);
+  const enabledThemes = APP_THEMES.filter(
+    (def) => appConfig.themes.enabledThemes[def.id] !== false
+  );
+  const visibleThemes = enabledThemes.length > 0 ? enabledThemes : APP_THEMES;
 
   const heading =
     lang === 'bn'
@@ -35,8 +39,12 @@ export function ThemeSelectorCard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5" role="radiogroup" aria-label="App theme selection">
-        {APP_THEMES.map((themeDef) => {
+      <div
+        className={`grid grid-cols-1 ${visibleThemes.length > 1 ? 'md:grid-cols-2' : ''} gap-3.5`}
+        role="radiogroup"
+        aria-label="App theme selection"
+      >
+        {visibleThemes.map((themeDef) => {
           const isSelected = activeThemeId === themeDef.id;
           const isPremium = themeDef.id === 'premium-3d';
 

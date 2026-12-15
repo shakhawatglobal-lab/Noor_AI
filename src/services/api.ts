@@ -1,8 +1,10 @@
 import type {
+  AdminBootstrapStatus,
   AIChatMessage,
   AIConversation,
   AnnouncementUserRecord,
   AppLanguage,
+  AppRuntimeConfig,
   AuthConfigResponse,
   AuthMergeStrategy,
   AuthUser,
@@ -698,6 +700,11 @@ export const api = {
   // Optional Accounts & Isolated Cloud Data Sync
   auth: {
     getConfig: () => requestJson<AuthConfigResponse>('/api/auth/config', { timeoutMs: 6000 }),
+    getAdminSetupStatus: (email: string) =>
+      requestJson<{ canClaimInitialPassword: boolean }>(
+        `/api/auth/admin-setup-status?email=${encodeURIComponent(email)}`,
+        { timeoutMs: 6000 }
+      ),
     me: () =>
       requestJson<{ authenticated: boolean; user: AuthUser | null }>('/api/auth/me', {
         timeoutMs: 6000,
@@ -732,6 +739,45 @@ export const api = {
       requestJson<{ user: AuthUser }>('/api/auth/profile', {
         method: 'PUT',
         body: JSON.stringify(params),
+      }),
+  },
+
+  config: {
+    getPublic: () =>
+      requestJson<{ config: AppRuntimeConfig }>('/api/config', { timeoutMs: 6000 }),
+  },
+
+  admin: {
+    bootstrap: (params: { email: string; name?: string; password: string }) =>
+      requestJson<{ user: AuthUser; token: string }>('/api/admin/bootstrap', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }),
+    getStatus: () =>
+      requestJson<{
+        admin: AuthUser;
+        bootstrapStatus: AdminBootstrapStatus;
+        config: AppRuntimeConfig;
+      }>('/api/admin/status', { timeoutMs: 8000 }),
+    getConfig: () =>
+      requestJson<{ config: AppRuntimeConfig }>('/api/admin/config', { timeoutMs: 8000 }),
+    saveConfig: (config: AppRuntimeConfig) =>
+      requestJson<{ config: AppRuntimeConfig }>('/api/admin/config', {
+        method: 'PUT',
+        body: JSON.stringify({ config }),
+      }),
+    resetConfig: () =>
+      requestJson<{ config: AppRuntimeConfig }>('/api/admin/config/reset', {
+        method: 'POST',
+      }),
+    uploadLogo: (imageDataUrl: string) =>
+      requestJson<{ logoUrl: string; config: AppRuntimeConfig }>('/api/admin/logo', {
+        method: 'POST',
+        body: JSON.stringify({ imageDataUrl }),
+      }),
+    removeLogo: () =>
+      requestJson<{ logoUrl: string; config: AppRuntimeConfig }>('/api/admin/logo', {
+        method: 'DELETE',
       }),
   },
 

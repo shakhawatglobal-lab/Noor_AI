@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useNoor } from '../../context/NoorContext';
+import { resolveBrandMediaUrl } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 import {
   preloadHeroAsset,
@@ -163,8 +164,14 @@ function FlyingBirdFlock({
 
 export function SplashScreen({ onFinish }: SplashScreenProps) {
   const uid = useId().replace(/:/g, '');
-  const { loadingState, prayerTimes } = useNoor();
+  const { loadingState, prayerTimes, appConfig } = useNoor();
   const prefersReducedMotion = usePrefersReducedMotion();
+  const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
+  const brandName = appConfig.branding.appName || 'QALB';
+  const brandArabicMark = appConfig.branding.arabicMark || 'قلب · بسم الله';
+  const brandTagline = appConfig.branding.tagline || 'Connect Your Heart to Faith';
+  const brandAttribution =
+    appConfig.branding.attributionText || 'Powered by - Shakhawat Hossain';
 
   const [fadingOut, setFadingOut] = useState(false);
   const [assetsReady, setAssetsReady] = useState(false);
@@ -660,19 +667,25 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           />
           <div className="relative h-[76px] w-[76px] sm:h-[90px] sm:w-[90px] rounded-[22px] sm:rounded-[26px] overflow-hidden border-2 border-[#FDE68A]/90 bg-[#FDFBF7] shadow-[0_0_32px_rgba(234,179,8,0.42),0_12px_28px_rgba(2,12,27,0.68)]">
             <img
-              src={resolvePublicAsset('qalb-logo.jpg')}
-              alt="QALB (قلب)"
+              src={brandLogoSrc}
+              alt={brandName}
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                if (e.currentTarget.dataset.fallbackApplied) return;
+                e.currentTarget.dataset.fallbackApplied = '1';
+                e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+              }}
               className="h-full w-full object-cover scale-[1.06]"
             />
           </div>
         </div>
 
-        {/* Main Title: QALB */}
+        {/* Main Title */}
         <h1 className="mt-2.5 sm:mt-3 font-display text-[36px] sm:text-[46px] font-bold tracking-[0.06em] leading-none bg-gradient-to-b from-[#FFFDF7] via-[#F9D67A] to-[#D99B2B] bg-clip-text text-transparent drop-shadow-[0_3px_10px_rgba(3,18,40,0.68)]">
-          QALB
+          {brandName}
         </h1>
 
-        {/* Arabic Branding: قلب · بسم الله with flanking gold hairline rules */}
+        {/* Arabic Branding */}
         <div className="mt-1.5 sm:mt-2 flex items-center justify-center gap-2.5 sm:gap-3.5 w-full max-w-[300px] sm:max-w-[340px]">
           <span
             aria-hidden="true"
@@ -685,7 +698,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
             dir="rtl"
             className="font-arabic text-base sm:text-xl font-medium text-white drop-shadow-[0_2px_6px_rgba(3,18,40,0.68)] whitespace-nowrap leading-none"
           >
-            قلب · بسم الله
+            {brandArabicMark}
           </p>
           <span
             aria-hidden="true"
@@ -696,9 +709,9 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           </span>
         </div>
 
-        {/* Tagline: Connect Your Heart to Faith */}
+        {/* Tagline */}
         <p className="mt-1 font-display italic text-[14px] sm:text-[17px] text-white/95 tracking-wide drop-shadow-[0_2px_6px_rgba(3,18,40,0.65)]">
-          Connect Your Heart to Faith
+          {brandTagline}
         </p>
 
         {/* Delicate Golden Diamond Divider */}
@@ -826,9 +839,9 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           <circle cx="40" cy="2.5" r="1.8" fill="#FDE68A" />
         </svg>
 
-        {/* Exact Footer Attribution */}
+        {/* Footer Attribution */}
         <p className="mt-1 text-xs sm:text-sm font-medium tracking-wide text-white/95 drop-shadow-[0_2px_6px_rgba(2,14,32,0.8)]">
-          Powered by - Shakhawat Hossain
+          {brandAttribution}
         </p>
       </footer>
     </div>

@@ -34,9 +34,26 @@ interface FeedbackSettings {
 }
 
 export function TasbihTool() {
-  const { tasbihItems, updateTasbihItems, preferences } = useNoor();
+  const { tasbihItems, updateTasbihItems, preferences, appConfig } = useNoor();
   const lang = preferences.language ?? 'en';
   const t = getTranslations(lang);
+  const tasbihCfg = appConfig.tasbih;
+  const classicEnabled = tasbihCfg.enabledModes.classic !== false;
+  const mode3dEnabled = tasbihCfg.enabledModes['3d'] !== false;
+  const bothModesEnabled = classicEnabled && mode3dEnabled;
+  const effectiveDefaultMode: TasbihDesignMode =
+    tasbihCfg.defaultMode === '3d' && mode3dEnabled
+      ? '3d'
+      : classicEnabled
+        ? 'classic'
+        : '3d';
+  const targetPresets = useMemo(
+    () =>
+      tasbihCfg.targetPresets && tasbihCfg.targetPresets.length > 0
+        ? tasbihCfg.targetPresets
+        : [...TARGET_PRESETS],
+    [tasbihCfg.targetPresets]
+  );
 
   const [selectedId, setSelectedId] = useState<string>(
     tasbihItems[0]?.id ?? 'tasbih-subhanallah'
@@ -71,11 +88,12 @@ export function TasbihTool() {
   const [designMode, setDesignMode] = useState<TasbihDesignMode>(() => {
     try {
       const saved = window.localStorage.getItem(TASBIH_DESIGN_KEY);
-      if (saved === '3d' || saved === 'classic') return saved;
+      if (saved === '3d' && mode3dEnabled) return '3d';
+      if (saved === 'classic' && classicEnabled) return 'classic';
     } catch {
       // ignore
     }
-    return 'classic';
+    return effectiveDefaultMode;
   });
 
   const [sessions, setSessions] = useState<TasbihSessionRecord[]>([]);
@@ -94,12 +112,20 @@ export function TasbihTool() {
   }, [feedbackPrefs]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(TASBIH_DESIGN_KEY, designMode);
-    } catch {
-      // ignore
+    if (designMode === '3d' && !mode3dEnabled && classicEnabled) {
+      setDesignMode('classic');
+      return;
     }
-  }, [designMode]);
+    if (designMode === 'classic' && !classicEnabled && mode3dEnabled) {
+      setDesignMode('3d');
+    }
+  }, [designMode, classicEnabled, mode3dEnabled]);
+
+  useEffect(() => {
+    if (!tasbihCfg.allowCustomDhikr && showCustomForm) {
+      setShowCustomForm(false);
+    }
+  }, [tasbihCfg.allowCustomDhikr, showCustomForm]);
 
   useEffect(() => {
     if (tasbihItems.length > 0 && !tasbihItems.some((item) => item.id === selectedId)) {
@@ -394,44 +420,60 @@ export function TasbihTool() {
         </div>
       </div>
 
-      {/* Design Mode Selector: Classic Tasbih | 3D Tasbih */}
-      <div className="flex items-center justify-center sm:justify-start">
-        <div
-          role="tablist"
-          aria-label="Tasbih Design Mode"
-          className="inline-flex items-center gap-1 rounded-2xl border border-sky-200/85 dark:border-sky-400/20 bg-white/90 dark:bg-[#0D1E3A] p-1 shadow-sm"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={designMode === 'classic'}
-            onClick={() => setDesignMode('classic')}
-            className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              designMode === 'classic'
-                ? 'bg-gradient-to-r from-[#0F2B52] via-[#1D4ED8] to-[#0D9488] text-white shadow-sm'
-                : 'text-[#395574] dark:text-[#A5C0DC] hover:text-[#0C1E38] dark:hover:text-white'
-            }`}
+      {/* Design Mode Selector: Classic Tasbih | 3D Tasbih (shown when both modes are enabled) */}
+      {bothModesEnabled && (
+        <div className="flex items-center justify-center sm:justify-start">
+          <div
+            role="tablist"
+            aria-label="Tasbih Design Mode"
+            className="inline-flex items-center gap-1 rounded-2xl border border-sky-200/85 dark:border-sky-400/20 bg-white/90 dark:bg-[#0D1E3A] p-1 shadow-sm"
           >
-            <CircleDot className="h-3.5 w-3.5 shrink-0" />
-            <span>{t.tasbih.classicMode}</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={designMode === 'classic'}
+              onClick={() => {
+                setDesignMode('classic');
+                try {
+                  window.localStorage.setItem(TASBIH_DESIGN_KEY, 'classic');
+                } catch {
+                  // ignore
+                }
+              }}
+              className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                designMode === 'classic'
+                  ? 'bg-gradient-to-r from-[#0F2B52] via-[#1D4ED8] to-[#0D9488] text-white shadow-sm'
+                  : 'text-[#395574] dark:text-[#A5C0DC] hover:text-[#0C1E38] dark:hover:text-white'
+              }`}
+            >
+              <CircleDot className="h-3.5 w-3.5 shrink-0" />
+              <span>{t.tasbih.classicMode}</span>
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={designMode === '3d'}
-            onClick={() => setDesignMode('3d')}
-            className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              designMode === '3d'
-                ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-violet-600 text-white shadow-sm'
-                : 'text-[#395574] dark:text-[#A5C0DC] hover:text-[#0C1E38] dark:hover:text-white'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5 shrink-0" />
-            <span>{t.tasbih.mode3d}</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={designMode === '3d'}
+              onClick={() => {
+                setDesignMode('3d');
+                try {
+                  window.localStorage.setItem(TASBIH_DESIGN_KEY, '3d');
+                } catch {
+                  // ignore
+                }
+              }}
+              className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                designMode === '3d'
+                  ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-violet-600 text-white shadow-sm'
+                  : 'text-[#395574] dark:text-[#A5C0DC] hover:text-[#0C1E38] dark:hover:text-white'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span>{t.tasbih.mode3d}</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Horizontal Touch-Friendly Dhikr Selection Rail */}
       <div
@@ -484,17 +526,19 @@ export function TasbihTool() {
           );
         })}
 
-        <button
-          type="button"
-          onClick={() => setShowCustomForm((v) => !v)}
-          className="min-h-[48px] shrink-0 inline-flex items-center gap-1.5 rounded-2xl border border-dashed border-violet-400/70 bg-violet-500/10 px-3.5 py-2 text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-500/20 cursor-pointer whitespace-nowrap"
-        >
-          <Plus className="h-4 w-4" />
-          <span>{t.tasbih.newCustom}</span>
-        </button>
+        {tasbihCfg.allowCustomDhikr && (
+          <button
+            type="button"
+            onClick={() => setShowCustomForm((v) => !v)}
+            className="min-h-[48px] shrink-0 inline-flex items-center gap-1.5 rounded-2xl border border-dashed border-violet-400/70 bg-violet-500/10 px-3.5 py-2 text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-500/20 cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{t.tasbih.newCustom}</span>
+          </button>
+        )}
       </div>
 
-      {showCustomForm && (
+      {tasbihCfg.allowCustomDhikr && showCustomForm && (
         <SurfaceCard accent="violet" className="p-4 sm:p-5">
           <form
             onSubmit={handleAddCustomDhikr}
@@ -567,6 +611,7 @@ export function TasbihTool() {
                   cycleJustCompleted={cycleJustCompleted}
                   saveConfirm={saveConfirm}
                   canUndo={activeItem.count > 0}
+                  targetPresets={targetPresets}
                   onToggleSound={() =>
                     setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
                   }
@@ -733,8 +778,16 @@ export function TasbihTool() {
                 <span className="pl-2 text-[11px] font-semibold text-[#496584] dark:text-[#98B4D4] whitespace-nowrap">
                   {t.tasbih.targetLabel}
                 </span>
-                <div className="grid grid-cols-4 gap-1 flex-1 max-w-[260px]">
-                  {TARGET_PRESETS.map((targetVal) => {
+                <div
+                  className={`grid gap-1 flex-1 max-w-[260px] ${
+                    targetPresets.length <= 2
+                      ? 'grid-cols-2'
+                      : targetPresets.length === 3
+                        ? 'grid-cols-3'
+                        : 'grid-cols-4'
+                  }`}
+                >
+                  {targetPresets.map((targetVal) => {
                     const isActiveTarget = activeItem.target === targetVal;
                     return (
                       <button

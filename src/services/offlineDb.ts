@@ -1,5 +1,6 @@
 import type {
   AnnouncementDeferralRecord,
+  AppRuntimeConfig,
   AuthUser,
   SurahDetail,
   TasbihSessionRecord,
@@ -504,4 +505,13 @@ export const offlineDb = {
   async saveWidgetSnapshot(payload: QalbPrayerWidgetPayload): Promise<void> {
     await kvSet('qalb_widget_snapshot_v1', payload);
   },
+
+  async getAppConfig(): Promise<AppRuntimeConfig | null> {
+    return kvGet<AppRuntimeConfig>('qalb_runtime_config_v1');
+  },
+
+  async saveAppConfig(config: AppRuntimeConfig): Promise<void> {
+    await kvSet('qalb_runtime_config_v1', config);
+  },
 };
+

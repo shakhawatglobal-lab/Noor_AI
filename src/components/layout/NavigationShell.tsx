@@ -1,9 +1,11 @@
 import React from 'react';
 import {
+  ArrowRight,
   BookOpen,
   Compass,
   Home,
   Layers,
+  Megaphone,
   Moon,
   RefreshCw,
   Settings,
@@ -11,11 +13,13 @@ import {
   Sun,
   User,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
 import { usePWAInstall } from '../../services/pwa';
 import type { MainTab } from '../../types/noor';
+import { countEnabledThemes, resolveBrandMediaUrl } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 import { UserAvatar } from '../profile/UserAvatar';
 import { AdhanPlayerBar } from './AdhanPlayerBar';
@@ -67,6 +71,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     setActiveTab,
     openTool,
     openNobleQuran,
+    openSettingsSection,
     preferences,
     toggleTheme,
     toggleAppTheme,
@@ -77,15 +82,28 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     profileDisplayName,
     hasCustomProfileName,
     profileAvatarUrl,
+    appConfig,
+    isFeatureEnabled,
+    isOperationsBannerVisible,
+    dismissOperationsBanner,
   } = useNoor();
   const t = getTranslations(preferences.language);
   const { swNeedsRefresh, applySwUpdate } = usePWAInstall();
   const isPremium3D = preferences.appTheme === 'premium-3d';
   const isHomeTab = activeTab === 'home';
-  const hasTopBanners = swNeedsRefresh || adhanPlayerState.status !== 'idle';
+  const canSwitchAppTheme = countEnabledThemes(appConfig) >= 2;
+  const brandName = appConfig.branding.appName || t.appName;
+  const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
+  const ops = appConfig.operations;
+  const showOpsBanner =
+    isOperationsBannerVisible &&
+    ops.bannerEnabled &&
+    Boolean(ops.bannerTitle.trim() || ops.bannerMessage.trim());
+  const hasTopBanners =
+    swNeedsRefresh || adhanPlayerState.status !== 'idle' || showOpsBanner;
   const isAtmosphericHome = isPremium3D && isHomeTab && !hasTopBanners;
 
-  const navItems: Array<{
+  const allNavItems: Array<{
     id: MainTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
@@ -96,6 +114,44 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     { id: 'tools', label: t.nav.tools, icon: Compass },
     { id: 'profile', label: t.nav.profile, icon: User },
   ];
+
+  const navItems = allNavItems.filter((item) => {
+    if (item.id === 'quran') return isFeatureEnabled('quran');
+    if (item.id === 'assistant') return isFeatureEnabled('assistant');
+    if (item.id === 'tools') return isFeatureEnabled('tools');
+    return true;
+  });
+
+  const mobileGridColsClass =
+    navItems.length <= 2
+      ? 'grid-cols-2'
+      : navItems.length === 3
+        ? 'grid-cols-3'
+        : navItems.length === 4
+          ? 'grid-cols-4'
+          : 'grid-cols-5';
+
+  const handleBannerCta = () => {
+    const route = ops.bannerCtaRoute;
+    if (!route || route.kind === 'none') return;
+    if (route.kind === 'settings' && route.settingsSection) {
+      openSettingsSection(route.settingsSection);
+      return;
+    }
+    if (route.kind === 'tool' && route.tool) {
+      openTool(route.tool);
+      return;
+    }
+    if (route.kind === 'tab' && route.tab) {
+      if (route.tab === 'quran') {
+        openNobleQuran();
+      } else if (route.tab === 'tools') {
+        openTool('overview');
+      } else {
+        setActiveTab(route.tab);
+      }
+    }
+  };
 
   const handleNavClick = (id: MainTab) => {
     if (id === 'tools') {
@@ -136,8 +192,14 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               }
             >
               <img
-                src={resolvePublicAsset('qalb-logo.jpg')}
-                alt="QALB"
+                src={brandLogoSrc}
+                alt={brandName}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  if (e.currentTarget.dataset.fallbackApplied) return;
+                  e.currentTarget.dataset.fallbackApplied = '1';
+                  e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+                }}
                 className="h-full w-full object-cover rounded-[9px]"
               />
             </span>
@@ -148,7 +210,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                   : 'font-display text-xl font-bold tracking-[0.04em] bg-gradient-to-r from-[#092B67] via-[#0D9488] to-[#B7791F] dark:from-[#FDFBF7] dark:via-teal-300 dark:to-[#FDE68A] bg-clip-text text-transparent'
               }
             >
-              {t.appName}
+              {brandName}
             </span>
           </button>
 
@@ -250,31 +312,33 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={toggleAppTheme}
-              aria-label={
-                isPremium3D
-                  ? 'Switch to Classic QALB theme'
-                  : 'Switch to QALB Premium 3D theme'
-              }
-              title={
-                isPremium3D
-                  ? 'Active: QALB Premium 3D · Click for Classic QALB'
-                  : 'Active: Classic QALB · Click for QALB Premium 3D'
-              }
-              data-testid="header-app-theme-toggle"
-              className={
-                isPremium3D
-                  ? 'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-white/80 dark:border-cyan-400/35 bg-gradient-to-r from-cyan-400/25 via-sky-400/20 to-emerald-400/25 px-3 py-1.5 text-xs font-bold text-[#0D3868] dark:text-cyan-200 shadow-[0_6px_16px_-6px_rgba(14,165,233,0.42),inset_0_1px_0_rgba(255,255,255,0.85)] hover:brightness-105 transition-all cursor-pointer'
-                  : 'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] px-2.5 py-1.5 text-xs font-medium text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer'
-              }
-            >
-              <Layers className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-300" />
-              <span className="hidden xl:inline">
-                {isPremium3D ? '3D Glass' : 'Classic'}
-              </span>
-            </button>
+            {canSwitchAppTheme && (
+              <button
+                type="button"
+                onClick={toggleAppTheme}
+                aria-label={
+                  isPremium3D
+                    ? 'Switch to Classic QALB theme'
+                    : 'Switch to QALB Premium 3D theme'
+                }
+                title={
+                  isPremium3D
+                    ? 'Active: QALB Premium 3D · Click for Classic QALB'
+                    : 'Active: Classic QALB · Click for QALB Premium 3D'
+                }
+                data-testid="header-app-theme-toggle"
+                className={
+                  isPremium3D
+                    ? 'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-white/80 dark:border-cyan-400/35 bg-gradient-to-r from-cyan-400/25 via-sky-400/20 to-emerald-400/25 px-3 py-1.5 text-xs font-bold text-[#0D3868] dark:text-cyan-200 shadow-[0_6px_16px_-6px_rgba(14,165,233,0.42),inset_0_1px_0_rgba(255,255,255,0.85)] hover:brightness-105 transition-all cursor-pointer'
+                    : 'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] px-2.5 py-1.5 text-xs font-medium text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer'
+                }
+              >
+                <Layers className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-300" />
+                <span className="hidden xl:inline">
+                  {isPremium3D ? '3D Glass' : 'Classic'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -357,8 +421,14 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               }
             >
               <img
-                src={resolvePublicAsset('qalb-logo.jpg')}
-                alt="QALB"
+                src={brandLogoSrc}
+                alt={brandName}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  if (e.currentTarget.dataset.fallbackApplied) return;
+                  e.currentTarget.dataset.fallbackApplied = '1';
+                  e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+                }}
                 className="h-full w-full object-cover rounded-[7px]"
               />
             </span>
@@ -369,7 +439,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
                   : 'font-display text-lg font-bold tracking-[0.04em] bg-gradient-to-r from-[#092B67] via-[#0D9488] to-[#B7791F] dark:from-[#FDFBF7] dark:via-teal-300 dark:to-[#FDE68A] bg-clip-text text-transparent'
               }
             >
-              {t.appName}
+              {brandName}
             </span>
           </button>
 
@@ -388,28 +458,30 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={toggleAppTheme}
-              aria-label={
-                isPremium3D
-                  ? 'Switch to Classic QALB theme'
-                  : 'Switch to QALB Premium 3D theme'
-              }
-              title={
-                isPremium3D
-                  ? 'Active: QALB Premium 3D · Tap for Classic QALB'
-                  : 'Active: Classic QALB · Tap for QALB Premium 3D'
-              }
-              data-testid="mobile-app-theme-toggle"
-              className={
-                isPremium3D
-                  ? 'h-[38px] w-[38px] flex items-center justify-center rounded-full border border-white/85 dark:border-cyan-400/35 bg-gradient-to-br from-cyan-400/25 to-emerald-400/25 text-sky-700 dark:text-cyan-200 shadow-[0_6px_14px_-6px_rgba(14,165,233,0.45),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all cursor-pointer'
-                  : 'min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15 transition-colors cursor-pointer'
-              }
-            >
-              <Layers className="h-4 w-4" />
-            </button>
+            {canSwitchAppTheme && (
+              <button
+                type="button"
+                onClick={toggleAppTheme}
+                aria-label={
+                  isPremium3D
+                    ? 'Switch to Classic QALB theme'
+                    : 'Switch to QALB Premium 3D theme'
+                }
+                title={
+                  isPremium3D
+                    ? 'Active: QALB Premium 3D · Tap for Classic QALB'
+                    : 'Active: Classic QALB · Tap for QALB Premium 3D'
+                }
+                data-testid="mobile-app-theme-toggle"
+                className={
+                  isPremium3D
+                    ? 'h-[38px] w-[38px] flex items-center justify-center rounded-full border border-white/85 dark:border-cyan-400/35 bg-gradient-to-br from-cyan-400/25 to-emerald-400/25 text-sky-700 dark:text-cyan-200 shadow-[0_6px_14px_-6px_rgba(14,165,233,0.45),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all cursor-pointer'
+                    : 'min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15 transition-colors cursor-pointer'
+                }
+              >
+                <Layers className="h-4 w-4" />
+              </button>
+            )}
 
             <button
               type="button"
@@ -481,6 +553,55 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
         <AdhanPlayerBar />
       </div>
 
+      {/* Operations / Admin Broadcast Banner (Dismissible) */}
+      {showOpsBanner && (
+        <div
+          role="region"
+          aria-label="App announcement"
+          className={`relative z-10 px-safe border-b ${
+            ops.bannerTone === 'emerald'
+              ? 'border-emerald-300/60 dark:border-emerald-400/25 bg-emerald-50/95 dark:bg-emerald-950/60 text-emerald-950 dark:text-emerald-100'
+              : ops.bannerTone === 'amber'
+                ? 'border-amber-300/65 dark:border-amber-400/25 bg-amber-50/95 dark:bg-amber-950/55 text-amber-950 dark:text-amber-100'
+                : 'border-sky-300/60 dark:border-sky-400/25 bg-sky-50/95 dark:bg-[#0C2144]/92 text-[#0C1E38] dark:text-sky-100'
+          }`}
+        >
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+              <Megaphone className="h-4 w-4 shrink-0 mt-0.5 sm:mt-0 opacity-85" />
+              <div className="min-w-0">
+                {ops.bannerTitle && (
+                  <span className="font-bold mr-1.5">{ops.bannerTitle}</span>
+                )}
+                {ops.bannerMessage && (
+                  <span className="opacity-90">{ops.bannerMessage}</span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {ops.bannerCtaRoute.kind !== 'none' && ops.bannerCtaLabel.trim() && (
+                <button
+                  type="button"
+                  onClick={handleBannerCta}
+                  className="min-h-[30px] inline-flex items-center gap-1 rounded-lg bg-[#092B67] dark:bg-sky-400 px-2.5 py-1 text-[11px] font-bold text-white dark:text-[#041023] hover:brightness-110 cursor-pointer whitespace-nowrap"
+                >
+                  <span>{ops.bannerCtaLabel}</span>
+                  <ArrowRight className="h-3 w-3 rtl:rotate-180" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={dismissOperationsBanner}
+                aria-label="Dismiss announcement"
+                className="h-7 w-7 rounded-lg inline-flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main Content Canvas */}
       <main
         className={
@@ -509,7 +630,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
             : 'lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#09162D]/95 backdrop-blur-xl border-t border-sky-200/80 dark:border-sky-400/20 pb-safe px-safe shadow-[0_-10px_32px_-14px_rgba(2,132,199,0.28)]'
         }
       >
-        <div className="grid grid-cols-5 h-[68px] items-center max-w-lg mx-auto px-1.5">
+        <div className={`grid ${mobileGridColsClass} h-[68px] items-center max-w-lg mx-auto px-1.5`}>
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;

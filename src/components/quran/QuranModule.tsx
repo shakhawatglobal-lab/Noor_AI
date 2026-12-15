@@ -64,8 +64,11 @@ export function QuranModule() {
     toggleBookmark,
     isBookmarked,
     isOnline,
+    isFeatureEnabled,
   } = useNoor();
   const t = getTranslations(preferences.language);
+  const printedQuranEnabled = isFeatureEnabled('printed-quran');
+  const effectiveQuranSubView = printedQuranEnabled ? quranSubView : 'digital';
 
   const [activeSurahNumber, setActiveSurahNumber] = useState<number | null>(
     selectedSurahToOpen
@@ -1318,14 +1321,14 @@ export function QuranModule() {
         arabicTitle="ٱلْقُرْآنُ ٱلْكَرِيمُ"
         title={t.quran.title}
         subtitle={
-          quranSubView === 'printed'
+          effectiveQuranSubView === 'printed'
             ? preferences.language === 'bn'
               ? 'প্রিন্টেড কুরআন লাইব্রেরি · অফলাইনে পড়ার জন্য অনুমোদিত মুসহাফ পিডিএফ'
               : 'Printed Quran Library · Verified Mushaf PDFs for offline reading'
             : `All 114 Surahs · ${offlineSurahSet.size} saved offline · Verified Uthmani script, বাংলা & English layers`
         }
         action={
-          quranSubView === 'digital' ? (
+          effectiveQuranSubView === 'digital' ? (
             <div className="flex flex-wrap items-center gap-2 max-w-full">
               <button
                 type="button"
@@ -1353,45 +1356,47 @@ export function QuranModule() {
 
       {/* Digital Quran vs Printed Quran Library Top Switcher + Global Arabic Style Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Quran reading mode"
-          data-walkthrough-id="quran-mode-switcher"
-          className="w-full sm:w-auto grid grid-cols-2 sm:inline-grid gap-1 p-1 rounded-2xl bg-sky-100/80 dark:bg-[#0D1E3A] border border-sky-200 dark:border-sky-400/20"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={quranSubView === 'digital'}
-            onClick={() => openNobleQuran()}
-            className={`min-h-[40px] px-2 sm:px-4 py-1.5 rounded-xl text-[11px] sm:text-sm font-semibold leading-tight text-center cursor-pointer transition-all ${
-              quranSubView === 'digital'
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
-                : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
-            }`}
+        {printedQuranEnabled && (
+          <div
+            role="tablist"
+            aria-label="Quran reading mode"
+            data-walkthrough-id="quran-mode-switcher"
+            className="w-full sm:w-auto grid grid-cols-2 sm:inline-grid gap-1 p-1 rounded-2xl bg-sky-100/80 dark:bg-[#0D1E3A] border border-sky-200 dark:border-sky-400/20"
           >
-            {preferences.language === 'bn'
-              ? 'ডিজিটাল কুরআন (১১৪ সূরা)'
-              : 'Digital Quran · 114 Surahs'}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={quranSubView === 'printed'}
-            onClick={() => openPrintedQuran()}
-            className={`min-h-[40px] px-2 sm:px-4 py-1.5 rounded-xl text-[11px] sm:text-sm font-semibold leading-tight text-center cursor-pointer transition-all ${
-              quranSubView === 'printed'
-                ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm'
-                : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
-            }`}
-          >
-            {preferences.language === 'bn'
-              ? 'প্রিন্টেড কুরআন লাইব্রেরি (PDF)'
-              : 'Printed Quran Library (PDF)'}
-          </button>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveQuranSubView === 'digital'}
+              onClick={() => openNobleQuran()}
+              className={`min-h-[40px] px-2 sm:px-4 py-1.5 rounded-xl text-[11px] sm:text-sm font-semibold leading-tight text-center cursor-pointer transition-all ${
+                effectiveQuranSubView === 'digital'
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
+                  : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
+              }`}
+            >
+              {preferences.language === 'bn'
+                ? 'ডিজিটাল কুরআন (১১৪ সূরা)'
+                : 'Digital Quran · 114 Surahs'}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveQuranSubView === 'printed'}
+              onClick={() => openPrintedQuran()}
+              className={`min-h-[40px] px-2 sm:px-4 py-1.5 rounded-xl text-[11px] sm:text-sm font-semibold leading-tight text-center cursor-pointer transition-all ${
+                effectiveQuranSubView === 'printed'
+                  ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm'
+                  : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-white'
+              }`}
+            >
+              {preferences.language === 'bn'
+                ? 'প্রিন্টেড কুরআন লাইব্রেরি (PDF)'
+                : 'Printed Quran Library (PDF)'}
+            </button>
+          </div>
+        )}
 
-        {quranSubView === 'digital' && (
+        {effectiveQuranSubView === 'digital' && (
           <div className="flex flex-wrap items-center gap-2.5">
             <div
               role="tablist"
@@ -1443,7 +1448,7 @@ export function QuranModule() {
         )}
       </div>
 
-      {quranSubView === 'printed' ? (
+      {effectiveQuranSubView === 'printed' ? (
         <PrintedQuranGallery />
       ) : (
         <>

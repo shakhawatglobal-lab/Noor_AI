@@ -588,10 +588,87 @@ export interface AuthUser {
   authProvider: 'email' | 'google';
   avatarUrl?: string;
   hasPassword?: boolean;
+  role?: 'admin' | 'user';
+  isAdmin?: boolean;
   createdAt: string;
 }
 
 export type AuthMergeStrategy = 'keep_guest' | 'keep_account' | 'latest';
+
+export type AppFeatureKey =
+  | 'quran'
+  | 'printed-quran'
+  | 'assistant'
+  | 'tools'
+  | 'learning'
+  | 'quiz'
+  | 'adhan'
+  | 'offline-sync';
+
+export type AppConfigToolKey = Exclude<ToolId, 'overview'>;
+
+export type AppConfigOverrideKey = 'appTheme' | 'theme' | 'language';
+
+export type AppTasbihMode = 'classic' | '3d';
+
+export interface AppBrandingConfig {
+  appName: string;
+  tagline: string;
+  arabicMark: string;
+  logoUrl: string;
+  attributionText: string;
+}
+
+export interface AppThemesConfig {
+  defaultTheme: AppThemeId;
+  defaultColorMode: ThemeMode;
+  defaultLanguage: AppLanguage;
+  enabledThemes: Record<AppThemeId, boolean>;
+  forcedKeys: AppConfigOverrideKey[];
+}
+
+export interface AppTasbihConfig {
+  enabledModes: Record<AppTasbihMode, boolean>;
+  defaultMode: AppTasbihMode;
+  targetPresets: number[];
+  allowCustomDhikr: boolean;
+}
+
+export interface AppBannerCtaRoute {
+  kind: 'none' | 'tab' | 'tool' | 'settings';
+  tab?: MainTab;
+  tool?: ToolId;
+  settingsSection?: SettingsDeepLinkSection;
+}
+
+export interface AppOperationsConfig {
+  bannerEnabled: boolean;
+  bannerTone: 'info' | 'emerald' | 'amber';
+  bannerTitle: string;
+  bannerMessage: string;
+  bannerCtaLabel: string;
+  bannerCtaRoute: AppBannerCtaRoute;
+  bannerId: string;
+}
+
+export interface AppRuntimeConfig {
+  version: number;
+  overrideRevision: number;
+  updatedAt: string;
+  updatedBy?: string;
+  branding: AppBrandingConfig;
+  themes: AppThemesConfig;
+  features: Record<AppFeatureKey, boolean>;
+  tools: Record<AppConfigToolKey, boolean>;
+  tasbih: AppTasbihConfig;
+  operations: AppOperationsConfig;
+}
+
+export interface AdminBootstrapStatus {
+  adminEmailConfigured: boolean;
+  envPasscodeConfigured: boolean;
+  canClaimInitialPassword: boolean;
+}
 
 export type AnnouncementCategory =
   | 'new_feature'
@@ -712,6 +789,7 @@ export interface AuthConfigResponse {
   callbackUrl: string;
   passwordResetEmailConfigured: boolean;
 }
+
 
 
 

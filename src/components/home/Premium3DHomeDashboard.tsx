@@ -454,6 +454,8 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
     profileDisplayName,
     hasCustomProfileName,
     profileAvatarUrl,
+    isFeatureEnabled,
+    isToolEnabled,
   } = useNoor();
   const { swNeedsRefresh } = usePWAInstall();
 
@@ -528,7 +530,9 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
   const hasTopBanners = swNeedsRefresh || adhanPlayerState.status !== 'idle';
   const hasActiveWindowInStates = Object.values(prayerCardStates).some((s) => s.isActivePeriod);
 
-  const primaryQuickCards = [
+  const toolsHubEnabled = isFeatureEnabled('tools');
+
+  const rawPrimaryQuickCards = [
     {
       id: 'quran',
       label: t.nav.quran,
@@ -567,7 +571,15 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
     },
   ];
 
-  const sanctuaryToolboxItems = [
+  const primaryQuickCards = rawPrimaryQuickCards.filter((card) => {
+    if (card.id === 'quran') return isFeatureEnabled('quran');
+    if (card.id === 'ai') return isFeatureEnabled('assistant');
+    if (card.id === 'tools') return toolsHubEnabled;
+    if (card.id === 'qibla') return toolsHubEnabled && isToolEnabled('qibla');
+    return true;
+  });
+
+  const rawToolboxItems = [
     {
       id: 'printed-pdf',
       label: 'Mushaf PDF',
@@ -625,6 +637,29 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
       onClick: () => openTool('prayer-times'),
     },
   ];
+
+  const sanctuaryToolboxItems = rawToolboxItems.filter((item) => {
+    switch (item.id) {
+      case 'printed-pdf':
+        return isFeatureEnabled('quran') && isFeatureEnabled('printed-quran');
+      case 'quiz':
+        return toolsHubEnabled && isToolEnabled('quiz') && (isFeatureEnabled('learning') || isFeatureEnabled('quiz'));
+      case 'prayers':
+        return toolsHubEnabled && isToolEnabled('prayer-times');
+      case 'tasbih':
+        return toolsHubEnabled && isToolEnabled('tasbih');
+      case 'zakat':
+        return toolsHubEnabled && isToolEnabled('zakat');
+      case 'dua':
+        return toolsHubEnabled && isToolEnabled('dua');
+      case 'hadith':
+        return toolsHubEnabled && isToolEnabled('hadith');
+      case 'calendar':
+        return toolsHubEnabled && isToolEnabled('calendar');
+      default:
+        return true;
+    }
+  });
 
   return (
     <div className="w-full space-y-4 sm:space-y-5">
@@ -1056,41 +1091,54 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
         </button>
 
         {/* CONTINUE READING BANNER WITH LUSH FOLIAGE QURAN ARTWORK */}
-        <div className="noor-p3d-quran-banner relative w-full rounded-[22px] text-white overflow-hidden flex items-center justify-between gap-2 sm:gap-3 min-h-[90px] pr-3 sm:pr-4">
-          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
-            <div className="relative h-[90px] w-[112px] sm:w-[138px] shrink-0 overflow-hidden">
-              <img
-                src={resolvePublicAsset('assets/themes/noor-premium-quran-book.webp')}
-                alt=""
-                className="h-full w-full object-cover object-center scale-105 [mask-image:linear-gradient(to_right,black_62%,transparent_100%)]"
-              />
+        {isFeatureEnabled('quran') && (
+          <div className="noor-p3d-quran-banner relative w-full rounded-[22px] text-white overflow-hidden flex items-center justify-between gap-2 sm:gap-3 min-h-[90px] pr-3 sm:pr-4">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
+              <div className="relative h-[90px] w-[112px] sm:w-[138px] shrink-0 overflow-hidden">
+                <img
+                  src={resolvePublicAsset('assets/themes/noor-premium-quran-book.webp')}
+                  alt=""
+                  className="h-full w-full object-cover object-center scale-105 [mask-image:linear-gradient(to_right,black_62%,transparent_100%)]"
+                />
+              </div>
+              <div className="min-w-0 py-2">
+                <p className="text-xs font-bold tracking-wide text-cyan-100">
+                  {t.home.continueQuran}
+                </p>
+                <h3 className="font-display text-base sm:text-lg font-bold text-white truncate">
+                  {readingProgress.surahNameEnglish}
+                </h3>
+                <p className="font-mono-num text-[11px] text-sky-100/90 truncate">
+                  Ayah {readingProgress.ayahNumber} · Surah {readingProgress.surahNumber}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0 py-2">
-              <p className="text-xs font-bold tracking-wide text-cyan-100">
-                {t.home.continueQuran}
-              </p>
-              <h3 className="font-display text-base sm:text-lg font-bold text-white truncate">
-                {readingProgress.surahNameEnglish}
-              </h3>
-              <p className="font-mono-num text-[11px] text-sky-100/90 truncate">
-                Ayah {readingProgress.ayahNumber} · Surah {readingProgress.surahNumber}
-              </p>
-            </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={() => openSurah(readingProgress.surahNumber)}
-            className="min-h-[40px] rounded-full bg-white hover:bg-cyan-50 text-[#09274D] px-4 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shadow-[0_8px_20px_-6px_rgba(4,20,48,0.6),inset_0_-2px_0_rgba(14,165,233,0.2)] cursor-pointer shrink-0 transition-all active:scale-95"
-          >
-            <Play className="h-3.5 w-3.5 fill-sky-500 text-sky-500" />
-            <span>Resume</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => openSurah(readingProgress.surahNumber)}
+              className="min-h-[40px] rounded-full bg-white hover:bg-cyan-50 text-[#09274D] px-4 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shadow-[0_8px_20px_-6px_rgba(4,20,48,0.6),inset_0_-2px_0_rgba(14,165,233,0.2)] cursor-pointer shrink-0 transition-all active:scale-95"
+            >
+              <Play className="h-3.5 w-3.5 fill-sky-500 text-sky-500" />
+              <span>Resume</span>
+            </button>
+          </div>
+        )}
 
         {/* 4 QUICK ACCESS GLASS CARDS (QURAN | AI SCHOLAR | TOOLS | QIBLA) */}
-        <div className="grid grid-cols-4 gap-2 sm:gap-3">
-          {primaryQuickCards.map((tile) => {
+        {primaryQuickCards.length > 0 && (
+          <div
+            className={`grid gap-2 sm:gap-3 ${
+              primaryQuickCards.length === 1
+                ? 'grid-cols-1'
+                : primaryQuickCards.length === 2
+                  ? 'grid-cols-2'
+                  : primaryQuickCards.length === 3
+                    ? 'grid-cols-3'
+                    : 'grid-cols-4'
+            }`}
+          >
+            {primaryQuickCards.map((tile) => {
             const Icon = tile.icon;
             return (
               <button
@@ -1112,6 +1160,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
             );
           })}
         </div>
+        )}
 
         {/* INTEGRATED 5-PRAYER DAILY SALAH CHECK-IN BAR (Preserves prayer logging) */}
         <section
@@ -1162,59 +1211,62 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
 
         {/* SANCTUARY TOOLS & QUICK AI SCHOLAR */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          <section
-            aria-label={t.home.dailyTools}
-            className="lg:col-span-7 noor-card p-4 sm:p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white flex items-center justify-center shadow-md shadow-sky-500/30">
-                  <Compass className="h-4 w-4" />
-                </span>
-                <div>
-                  <h2 className="font-display text-base font-bold text-[#0C1E38] dark:text-white">
-                    {t.home.dailyTools}
-                  </h2>
-                  <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
-                    {totalTasbihCount.toLocaleString()} Total Dhikr · {quizAttempts.length} Quizzes ·{' '}
-                    {completedCount}/5 Salah
-                  </p>
+          {sanctuaryToolboxItems.length > 0 && (
+            <section
+              aria-label={t.home.dailyTools}
+              className="lg:col-span-7 noor-card p-4 sm:p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white flex items-center justify-center shadow-md shadow-sky-500/30">
+                    <Compass className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-base font-bold text-[#0C1E38] dark:text-white">
+                      {t.home.dailyTools}
+                    </h2>
+                    <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
+                      {totalTasbihCount.toLocaleString()} Total Dhikr · {quizAttempts.length} Quizzes ·{' '}
+                      {completedCount}/5 Salah
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => openTool('overview')}
+                  className="text-xs font-semibold text-sky-600 dark:text-cyan-300 hover:underline cursor-pointer shrink-0"
+                >
+                  All Tools →
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => openTool('overview')}
-                className="text-xs font-semibold text-sky-600 dark:text-cyan-300 hover:underline cursor-pointer shrink-0"
-              >
-                All Tools →
-              </button>
-            </div>
 
-            <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
-              {sanctuaryToolboxItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={item.onClick}
-                    className="group rounded-2xl border border-white/80 dark:border-sky-400/20 bg-white/60 dark:bg-[#0D2148]/70 p-2.5 flex flex-col items-center gap-1.5 text-center shadow-sm hover:-translate-y-0.5 hover:border-sky-300 transition-all cursor-pointer"
-                  >
-                    <span
-                      className={`h-10 w-10 rounded-full bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-md group-hover:scale-105 transition-transform`}
+              <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
+                {sanctuaryToolboxItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={item.onClick}
+                      className="group rounded-2xl border border-white/80 dark:border-sky-400/20 bg-white/60 dark:bg-[#0D2148]/70 p-2.5 flex flex-col items-center gap-1.5 text-center shadow-sm hover:-translate-y-0.5 hover:border-sky-300 transition-all cursor-pointer"
                     >
-                      <Icon className="h-6 w-6" />
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#0C1E38] dark:text-sky-100 leading-tight line-clamp-1 max-w-full">
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                      <span
+                        className={`h-10 w-10 rounded-full bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-md group-hover:scale-105 transition-transform`}
+                      >
+                        <Icon className="h-6 w-6" />
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#0C1E38] dark:text-sky-100 leading-tight line-clamp-1 max-w-full">
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-          <section className="lg:col-span-5 noor-card p-4 sm:p-5 space-y-3">
+          {isFeatureEnabled('assistant') && (
+            <section className={`${sanctuaryToolboxItems.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'} noor-card p-4 sm:p-5 space-y-3`}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 via-cyan-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-sky-500/30 shrink-0">
@@ -1256,6 +1308,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
               </button>
             </form>
           </section>
+          )}
         </div>
 
         {/* DAILY SPIRITUAL REFLECTIONS GRID */}

@@ -152,6 +152,56 @@ export function clearSessionCookie(res: express.Response, req: express.Request):
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
+const DEFAULT_PRIMARY_ADMIN_EMAIL = 'shakhawatsvlog@gmail.com';
+
+export function getPrimaryAdminEmail(): string {
+  const configured = normalizeEmail(process.env.ADMIN_EMAIL);
+  return configured && isValidEmail(configured) ? configured : DEFAULT_PRIMARY_ADMIN_EMAIL;
+}
+
+export function isAdminEmail(email: unknown): boolean {
+  const normalized = normalizeEmail(email);
+  return Boolean(normalized) && normalized === getPrimaryAdminEmail();
+}
+
+export function isAdminPasscodeConfigured(): boolean {
+  return (process.env.ADMIN_PASSCODE || '').trim().length > 0;
+}
+
+export function verifyAdminEnvPasscode(candidate: unknown): boolean {
+  const secret = (process.env.ADMIN_PASSCODE || '').trim();
+  if (!secret || typeof candidate !== 'string' || !candidate) {
+    return false;
+  }
+  const secretDigest = crypto.createHash('sha256').update(secret).digest();
+  const candidateDigest = crypto.createHash('sha256').update(candidate).digest();
+  return crypto.timingSafeEqual(secretDigest, candidateDigest);
+}
+
+export function verifyCookieOriginIfNeeded(req: express.Request): boolean {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && /^Bearer\s+[a-f0-9]{64}$/i.test(authHeader.trim())) {
+    return true;
+  }
+  if (req.headers['x-requested-with'] === 'XMLHttpRequest') {
+    return true;
+  }
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (!host) return false;
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+  const refererHeader = typeof req.headers.referer === 'string' ? req.headers.referer : '';
+  const source = originHeader || refererHeader;
+  if (!source) return false;
+  try {
+    return new URL(source).host.toLowerCase() === host;
+  } catch {
+    return false;
+  }
+}
+
 export function isGoogleOAuthConfigured(): boolean {
   const id = (process.env.GOOGLE_CLIENT_ID || '').trim();
   const secret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();

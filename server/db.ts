@@ -23,9 +23,20 @@ import {
   normalizeLearningProgress,
 } from '../src/utils/learningEngine.ts';
 import { normalizeAnnouncementStates } from '../src/utils/updateTracker.ts';
+import {
+  createDefaultAppRuntimeConfig,
+  normalizeAppRuntimeConfig,
+} from '../src/utils/appConfig.ts';
+import {
+  getPrimaryAdminEmail,
+  isAdminEmail,
+  isAdminPasscodeConfigured,
+} from './auth.ts';
 import type {
+  AdminBootstrapStatus,
   AIChatMessage,
   AIConversation,
+  AppRuntimeConfig,
   AuthUser,
   BookmarkItem,
   CalculationMethodId,
@@ -260,6 +271,21 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_push_log_sub_sent
     ON push_delivery_log(subscription_id, sent_at_ms);
+
+  CREATE TABLE IF NOT EXISTS app_config (
+    id TEXT PRIMARY KEY,
+    payload_json TEXT NOT NULL,
+    override_revision INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL,
+    updated_by TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS app_media (
+    key TEXT PRIMARY KEY,
+    mime_type TEXT NOT NULL,
+    data_base64 TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
 `);
 
 // Seamless migration: ensure conversation_id column exists on pre-Phase-3 chat_messages tables
@@ -769,6 +795,7 @@ function mapUserRow(row: {
 }
 
 export function toPublicAuthUser(row: StoredUserRow): AuthUser {
+  const admin = isAdminEmail(row.email);
   return {
     id: row.id,
     email: row.email,
@@ -776,6 +803,8 @@ export function toPublicAuthUser(row: StoredUserRow): AuthUser {
     authProvider: row.authProvider,
     avatarUrl: row.avatarUrl ?? undefined,
     hasPassword: Boolean(row.passwordHash && row.passwordSalt),
+    role: admin ? 'admin' : 'user',
+    isAdmin: admin,
     createdAt: row.createdAt,
   };
 }
@@ -1459,4 +1488,200 @@ export function pruneOldNodePushDeliveryLogs(nowMs: number): void {
   const cutoff = nowMs - 7 * 24 * 60 * 60 * 1000;
   db.prepare('DELETE FROM push_delivery_log WHERE sent_at_ms < ?').run(cutoff);
 }
+
+// =====================================================================
+// Admin Control Panel, Bootstrap Claim & Runtime App Configuration
+// =====================================================================
+export function ensureEnvAdminUserRecord(email: string): StoredUserRow {
+  const normalized = email.toLowerCase().trim();
+  const existing = getUserByEmail(normalized);
+  if (existing) {
+    return existing;
+  }
+  const now = new Date().toISOString();
+  const id = `usr-admin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  db.prepare(
+    `INSERT INTO users (id, email, name, password_hash, password_salt, auth_provider, google_sub, avatar_url, created_at, updated_at)
+     VALUES (?, ?, ?, NULL, NULL, 'email', NULL, NULL, ?, ?)`
+  ).run(id, normalized, 'QALB Administrator', now, now);
+  const created = getUserById(id);
+  if (!created) {
+    throw new Error('Unable to initialize admin record.');
+  }
+  return created;
+}
+
+export function getAdminBootstrapStatus(): AdminBootstrapStatus {
+  const primaryEmail = getPrimaryAdminEmail();
+  const envPasscodeConfigured = isAdminPasscodeConfigured();
+  const existing = getUserByEmail(primaryEmail);
+  const hasSavedPassword = Boolean(existing?.passwordHash && existing?.passwordSalt);
+  return {
+    adminEmailConfigured: Boolean(primaryEmail),
+    envPasscodeConfigured,
+    canClaimInitialPassword: !envPasscodeConfigured && !hasSavedPassword,
+  };
+}
+
+export function claimInitialAdminPassword(params: {
+  email: string;
+  name?: string;
+  passwordHash: string;
+  passwordSalt: string;
+}): AuthUser {
+  const normalized = params.email.toLowerCase().trim();
+  if (!isAdminEmail(normalized)) {
+    throw new Error('Only the authorized administrator email may complete initial setup.');
+  }
+  if (isAdminPasscodeConfigured()) {
+    throw new Error('Administrator passcode is managed by server environment configuration.');
+  }
+
+  return runInTransaction(() => {
+    const existing = getUserByEmail(normalized);
+    const now = new Date().toISOString();
+    if (existing) {
+      if (existing.passwordHash && existing.passwordSalt) {
+        throw new Error('Administrator password has already been claimed. Please sign in normally.');
+      }
+      const nextName =
+        params.name && params.name.trim().length >= 2
+          ? params.name.trim().slice(0, 60)
+          : existing.name || 'QALB Administrator';
+      db.prepare(
+        `UPDATE users SET name = ?, password_hash = ?, password_salt = ?, updated_at = ? WHERE id = ?`
+      ).run(nextName, params.passwordHash, params.passwordSalt, now, existing.id);
+      return toPublicAuthUser(getUserById(existing.id)!);
+    }
+
+    const id = `usr-admin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const displayName =
+      params.name && params.name.trim().length >= 2
+        ? params.name.trim().slice(0, 60)
+        : 'QALB Administrator';
+    db.prepare(
+      `INSERT INTO users (id, email, name, password_hash, password_salt, auth_provider, google_sub, avatar_url, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'email', NULL, NULL, ?, ?)`
+    ).run(id, normalized, displayName, params.passwordHash, params.passwordSalt, now, now);
+    return toPublicAuthUser(getUserById(id)!);
+  });
+}
+
+export function getAppRuntimeConfig(): AppRuntimeConfig {
+  const row = db
+    .prepare('SELECT payload_json, override_revision, updated_at, updated_by FROM app_config WHERE id = ?')
+    .get('active') as
+    | {
+        payload_json: string;
+        override_revision: number;
+        updated_at: string;
+        updated_by: string | null;
+      }
+    | undefined;
+  if (!row) {
+    return createDefaultAppRuntimeConfig();
+  }
+  try {
+    const parsed = JSON.parse(row.payload_json) as Partial<AppRuntimeConfig>;
+    return normalizeAppRuntimeConfig({
+      ...parsed,
+      overrideRevision: Number(row.override_revision) || parsed.overrideRevision || 1,
+      updatedAt: row.updated_at || parsed.updatedAt,
+      updatedBy: row.updated_by ?? parsed.updatedBy,
+    });
+  } catch {
+    return createDefaultAppRuntimeConfig();
+  }
+}
+
+export function saveAppRuntimeConfig(nextConfig: unknown, updatedBy: string): AppRuntimeConfig {
+  return runInTransaction(() => {
+    const existingRow = db
+      .prepare('SELECT override_revision FROM app_config WHERE id = ?')
+      .get('active') as { override_revision: number } | undefined;
+    const prevRevision = existingRow ? Number(existingRow.override_revision) || 1 : 1;
+    const nextRevision = prevRevision + 1;
+    const now = new Date().toISOString();
+    const normalized = normalizeAppRuntimeConfig({
+      ...(typeof nextConfig === 'object' && nextConfig ? nextConfig : {}),
+      overrideRevision: nextRevision,
+      updatedAt: now,
+      updatedBy,
+    });
+    db.prepare(
+      `INSERT INTO app_config (id, payload_json, override_revision, updated_at, updated_by)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         payload_json = excluded.payload_json,
+         override_revision = excluded.override_revision,
+         updated_at = excluded.updated_at,
+         updated_by = excluded.updated_by`
+    ).run('active', JSON.stringify(normalized), nextRevision, now, updatedBy);
+    return normalized;
+  });
+}
+
+export function resetAppRuntimeConfig(updatedBy: string): AppRuntimeConfig {
+  return runInTransaction(() => {
+    const existingRow = db
+      .prepare('SELECT override_revision FROM app_config WHERE id = ?')
+      .get('active') as { override_revision: number } | undefined;
+    const nextRevision = (existingRow ? Number(existingRow.override_revision) || 1 : 1) + 1;
+    const now = new Date().toISOString();
+    const defaults = createDefaultAppRuntimeConfig();
+    const resetConfig: AppRuntimeConfig = {
+      ...defaults,
+      overrideRevision: nextRevision,
+      updatedAt: now,
+      updatedBy,
+    };
+    db.prepare('DELETE FROM app_media WHERE key = ?').run('brand_logo');
+    db.prepare(
+      `INSERT INTO app_config (id, payload_json, override_revision, updated_at, updated_by)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         payload_json = excluded.payload_json,
+         override_revision = excluded.override_revision,
+         updated_at = excluded.updated_at,
+         updated_by = excluded.updated_by`
+    ).run('active', JSON.stringify(resetConfig), nextRevision, now, updatedBy);
+    return resetConfig;
+  });
+}
+
+export function saveBrandLogoMedia(mimeType: string, dataBase64: string): { updatedAt: string } {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO app_media (key, mime_type, data_base64, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET
+       mime_type = excluded.mime_type,
+       data_base64 = excluded.data_base64,
+       updated_at = excluded.updated_at`
+  ).run('brand_logo', mimeType, dataBase64, now);
+  return { updatedAt: now };
+}
+
+export function getBrandLogoMedia(): {
+  mimeType: string;
+  dataBase64: string;
+  updatedAt: string;
+} | null {
+  const row = db
+    .prepare('SELECT mime_type, data_base64, updated_at FROM app_media WHERE key = ?')
+    .get('brand_logo') as
+    | { mime_type: string; data_base64: string; updated_at: string }
+    | undefined;
+  if (!row) return null;
+  return {
+    mimeType: row.mime_type,
+    dataBase64: row.data_base64,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function deleteBrandLogoMedia(): void {
+  db.prepare('DELETE FROM app_media WHERE key = ?').run('brand_logo');
+}
+
 

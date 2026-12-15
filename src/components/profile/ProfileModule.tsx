@@ -25,6 +25,7 @@ import {
   Settings,
   Share2,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Sun,
@@ -133,6 +134,11 @@ export function ProfileModule() {
     hasCustomProfileName,
     profileAvatarUrl,
     updateUserProfile,
+    appConfig,
+    isFeatureEnabled,
+    isToolEnabled,
+    openAdminControlPanel,
+    claimInitialAdmin,
   } = useNoor();
   const t = getTranslations(preferences.language);
   const lang = preferences.language;
@@ -160,6 +166,7 @@ export function ProfileModule() {
   const [currentPasswordInput, setCurrentPasswordInput] = useState('');
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [accountNotice, setAccountNotice] = useState<string | null>(null);
+  const [canClaimAdminSetup, setCanClaimAdminSetup] = useState(false);
 
   // Edit Profile draft state
   const uploadInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -351,10 +358,50 @@ export function ProfileModule() {
     }
   };
 
+  useEffect(() => {
+    if (subView !== 'account' || authUser) {
+      setCanClaimAdminSetup(false);
+      return;
+    }
+    const candidate = emailInput.trim().toLowerCase();
+    if (!candidate.includes('@') || !candidate.includes('.')) {
+      setCanClaimAdminSetup(false);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void api.auth
+        .getAdminSetupStatus(candidate)
+        .then((res) => {
+          if (active) setCanClaimAdminSetup(Boolean(res.canClaimInitialPassword));
+        })
+        .catch(() => {
+          if (active) setCanClaimAdminSetup(false);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [subView, authUser, emailInput]);
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     clearAuthError();
     setAccountNotice(null);
+    if (canClaimAdminSetup) {
+      const ok = await claimInitialAdmin({
+        email: emailInput,
+        name: nameInput.trim() || undefined,
+        password: passwordInput,
+      });
+      if (ok) {
+        setPasswordInput('');
+        setCanClaimAdminSetup(false);
+        setAccountNotice('Administrator account initialized and signed in.');
+      }
+      return;
+    }
     if (authTab === 'login') {
       const ok = await loginWithEmail(emailInput, passwordInput);
       if (ok) {
@@ -935,13 +982,18 @@ export function ProfileModule() {
                     onSubmit={(e) => void handleAuthSubmit(e)}
                     className="grid grid-cols-1 sm:grid-cols-2 gap-3"
                   >
-                    {authTab === 'register' && (
+                    {canClaimAdminSetup && (
+                      <div className="sm:col-span-2 rounded-xl border border-teal-500/30 bg-teal-500/10 px-3.5 py-2.5 text-xs text-teal-900 dark:text-teal-100">
+                        First-run administrator setup: choose a strong password (8+ characters) to protect and activate your admin session.
+                      </div>
+                    )}
+                    {(authTab === 'register' || canClaimAdminSetup) && (
                       <input
                         type="text"
-                        required
+                        required={authTab === 'register'}
                         value={nameInput}
                         onChange={(e) => setNameInput(e.target.value)}
-                        placeholder={t.profile.nameLabel}
+                        placeholder={canClaimAdminSetup ? 'Admin display name (optional)' : t.profile.nameLabel}
                         aria-label={t.profile.nameLabel}
                         className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                       />
@@ -961,7 +1013,7 @@ export function ProfileModule() {
                       minLength={8}
                       value={passwordInput}
                       onChange={(e) => setPasswordInput(e.target.value)}
-                      placeholder={t.profile.passwordLabel}
+                      placeholder={canClaimAdminSetup ? 'Create admin password (8+ chars)' : t.profile.passwordLabel}
                       aria-label={t.profile.passwordLabel}
                       className="min-h-[42px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
                     />
@@ -970,7 +1022,12 @@ export function ProfileModule() {
                       disabled={authLoading}
                       className="noor-btn-3d min-h-[42px] px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                     >
-                      {authTab === 'login' ? (
+                      {canClaimAdminSetup ? (
+                        <>
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>Set Admin Password &amp; Sign In</span>
+                        </>
+                      ) : authTab === 'login' ? (
                         <>
                           <LogIn className="h-3.5 w-3.5" />
                           <span>{t.profile.signInBtn}</span>
@@ -1440,7 +1497,7 @@ export function ProfileModule() {
 
             <div className="min-w-0">
               <p className="text-[11px] font-semibold tracking-wide text-[#0B6878] dark:text-cyan-300">
-                QALB (قلب) ·{' '}
+                {appConfig.branding.appName} (قلب) ·{' '}
                 {authUser
                   ? `${t.status.signedIn} (${authUser.authProvider === 'google' ? 'Google' : 'Email'})`
                   : t.status.guestMode}
@@ -1540,67 +1597,84 @@ export function ProfileModule() {
 
         {/* Compact 4-Metric Journey Summary Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => openTool('prayer-times')}
-            className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
-              <span>Salah Today</span>
-              <Sun className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-300" />
-            </div>
-            <p className="mt-1 font-mono-num text-xl font-bold text-[#092B67] dark:text-[#F0F7FF]">
-              {todayPrayersDone} / 5
-            </p>
-          </button>
+          {isToolEnabled('prayer-times') && (
+            <button
+              type="button"
+              onClick={() => openTool('prayer-times')}
+              className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
+                <span>Salah Today</span>
+                <Sun className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-300" />
+              </div>
+              <p className="mt-1 font-mono-num text-xl font-bold text-[#092B67] dark:text-[#F0F7FF]">
+                {todayPrayersDone} / 5
+              </p>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => openSurah(readingProgress.surahNumber)}
-            className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
-              <span>Last Surah</span>
-              <BookOpen className="h-3.5 w-3.5 text-[#0D9488] dark:text-emerald-300" />
-            </div>
-            <p className="mt-1 text-sm font-bold text-[#092B67] dark:text-[#F0F7FF] truncate">
-              {readingProgress.surahNameEnglish} · {readingProgress.ayahNumber}
-            </p>
-          </button>
+          {isFeatureEnabled('quran') && (
+            <button
+              type="button"
+              onClick={() => openSurah(readingProgress.surahNumber)}
+              className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
+                <span>Last Surah</span>
+                <BookOpen className="h-3.5 w-3.5 text-[#0D9488] dark:text-emerald-300" />
+              </div>
+              <p className="mt-1 text-sm font-bold text-[#092B67] dark:text-[#F0F7FF] truncate">
+                {readingProgress.surahNameEnglish} · {readingProgress.ayahNumber}
+              </p>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => openTool('tasbih')}
-            className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
-              <span>{t.profile.lifetimeTasbih}</span>
-              <Sparkles className="h-3.5 w-3.5 text-[#B7791F] dark:text-amber-300" />
-            </div>
-            <p className="mt-1 font-mono-num text-xl font-bold text-[#092B67] dark:text-[#F0F7FF]">
-              {totalTasbihLifetime.toLocaleString()}
-            </p>
-          </button>
+          {isToolEnabled('tasbih') && (
+            <button
+              type="button"
+              onClick={() => openTool('tasbih')}
+              className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
+                <span>{t.profile.lifetimeTasbih}</span>
+                <Sparkles className="h-3.5 w-3.5 text-[#B7791F] dark:text-amber-300" />
+              </div>
+              <p className="mt-1 font-mono-num text-xl font-bold text-[#092B67] dark:text-[#F0F7FF]">
+                {totalTasbihLifetime.toLocaleString()}
+              </p>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => openTool('quiz')}
-            className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
-              <span>Learning</span>
-              <Award className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" />
-            </div>
-            <p className="mt-1 font-mono-num text-xl font-bold text-[#092B67] dark:text-[#F0F7FF]">
-              {learningProgress.completedTopicIds.length}/27
-            </p>
-          </button>
+          {isFeatureEnabled('learning') && isToolEnabled('quiz') && (
+            <button
+              type="button"
+              onClick={() => openTool('quiz')}
+              className="rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E5E9F0] dark:border-sky-400/18 p-3.5 text-start transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs text-[#5C728A] dark:text-[#8FB0D4]">
+                <span>Learning</span>
+                <Award className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" />
+              </div>
+              <p className="mt-1 font-mono-num text-xl font-bold text-[#092B67] dark:text-[#F0F7FF]">
+                {learningProgress.completedTopicIds.length}/27
+              </p>
+            </button>
+          )}
         </div>
 
         {/* B. Account Section */}
         <MenuCategoryGroup
           title={lang === 'bn' ? 'অ্যাকাউন্ট' : lang === 'ar' ? 'الحساب' : 'Account'}
         >
+          {authUser?.isAdmin && (
+            <MenuListRow
+              testId="profile-row-control-panel"
+              icon={<SlidersHorizontal className="h-[18px] w-[18px] text-teal-600 dark:text-teal-300" />}
+              label="Control Panel"
+              valueHint="Admin Configuration"
+              onClick={openAdminControlPanel}
+            />
+          )}
           <MenuListRow
             testId="profile-row-personal-info"
             icon={<User className="h-[18px] w-[18px]" />}
@@ -1625,22 +1699,24 @@ export function ProfileModule() {
             testId="profile-row-account-preferences"
             icon={<Settings className="h-[18px] w-[18px]" />}
             label="Account Preferences"
-            valueHint={`${preferences.appTheme === 'premium-3d' ? 'QALB Premium 3D' : 'Classic QALB'} · ${preferences.language.toUpperCase()}`}
+            valueHint={`${preferences.appTheme === 'premium-3d' ? `${appConfig.branding.appName} Premium 3D` : `Classic ${appConfig.branding.appName}`} · ${preferences.language.toUpperCase()}`}
             onClick={() => setActiveTab('settings')}
           />
-          <MenuListRow
-            testId="profile-row-backup"
-            icon={<Cloud className="h-[18px] w-[18px]" />}
-            label="Backup & Restore"
-            valueHint={
-              authUser
-                ? isOnline
-                  ? 'Cloud Synced'
-                  : 'Offline'
-                : `${offlineSurahCount} Surahs Saved`
-            }
-            onClick={() => setSubView('backup')}
-          />
+          {isFeatureEnabled('offline-sync') && (
+            <MenuListRow
+              testId="profile-row-backup"
+              icon={<Cloud className="h-[18px] w-[18px]" />}
+              label="Backup & Restore"
+              valueHint={
+                authUser
+                  ? isOnline
+                    ? 'Cloud Synced'
+                    : 'Offline'
+                  : `${offlineSurahCount} Surahs Saved`
+              }
+              onClick={() => setSubView('backup')}
+            />
+          )}
         </MenuCategoryGroup>
 
         {/* C. Personal Islamic Journey */}
@@ -1653,27 +1729,33 @@ export function ProfileModule() {
                 : 'Personal Islamic Journey'
           }
         >
-          <MenuListRow
-            testId="profile-row-quran-progress"
-            icon={<BookOpen className="h-[18px] w-[18px]" />}
-            label="Quran Reading Progress"
-            valueHint={`${readingProgress.surahNameEnglish} · ${readingProgress.ayahNumber}`}
-            onClick={() => openSurah(readingProgress.surahNumber)}
-          />
-          <MenuListRow
-            testId="profile-row-learning-progress"
-            icon={<Award className="h-[18px] w-[18px]" />}
-            label="Learning Progress"
-            valueHint={`${learningProgress.completedTopicIds.length}/27 Topics · ${quizAttempts.length} Quizzes`}
-            onClick={() => openTool('quiz')}
-          />
-          <MenuListRow
-            testId="profile-row-tasbih-progress"
-            icon={<Sparkles className="h-[18px] w-[18px]" />}
-            label="Tasbih Progress"
-            valueHint={`${totalTasbihLifetime.toLocaleString()} Counts`}
-            onClick={() => openTool('tasbih')}
-          />
+          {isFeatureEnabled('quran') && (
+            <MenuListRow
+              testId="profile-row-quran-progress"
+              icon={<BookOpen className="h-[18px] w-[18px]" />}
+              label="Quran Reading Progress"
+              valueHint={`${readingProgress.surahNameEnglish} · ${readingProgress.ayahNumber}`}
+              onClick={() => openSurah(readingProgress.surahNumber)}
+            />
+          )}
+          {isFeatureEnabled('learning') && isToolEnabled('quiz') && (
+            <MenuListRow
+              testId="profile-row-learning-progress"
+              icon={<Award className="h-[18px] w-[18px]" />}
+              label="Learning Progress"
+              valueHint={`${learningProgress.completedTopicIds.length}/27 Topics · ${quizAttempts.length} Quizzes`}
+              onClick={() => openTool('quiz')}
+            />
+          )}
+          {isToolEnabled('tasbih') && (
+            <MenuListRow
+              testId="profile-row-tasbih-progress"
+              icon={<Sparkles className="h-[18px] w-[18px]" />}
+              label="Tasbih Progress"
+              valueHint={`${totalTasbihLifetime.toLocaleString()} Counts`}
+              onClick={() => openTool('tasbih')}
+            />
+          )}
           <MenuListRow
             testId="profile-row-saved-items"
             icon={<Bookmark className="h-[18px] w-[18px]" />}
@@ -1697,7 +1779,7 @@ export function ProfileModule() {
           <MenuListRow
             testId="profile-open-whats-new-btn"
             icon={<Bell className="h-[18px] w-[18px]" />}
-            label="What's New in QALB"
+            label={`What's New in ${appConfig.branding.appName}`}
             valueHint={`v${CURRENT_APP_VERSION}`}
             badgeCount={unreadAnnouncementsCount}
             onClick={openWhatsNewCenter}
@@ -1705,7 +1787,7 @@ export function ProfileModule() {
           <MenuListRow
             testId="profile-row-about"
             icon={<Info className="h-[18px] w-[18px]" />}
-            label="About QALB"
+            label={`About ${appConfig.branding.appName}`}
             valueHint={`v${CURRENT_APP_VERSION}`}
             onClick={() => setSubView('about')}
           />

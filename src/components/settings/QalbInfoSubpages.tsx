@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import { CURRENT_APP_VERSION } from '../../data/appUpdates';
+import { resolveBrandMediaUrl } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 import { navigateToInstallCenter } from '../../utils/installRoute';
 import { SurfaceCard } from '../ui/CommonUI';
@@ -29,8 +30,11 @@ export function QalbInfoSubpage({
   onResetDisplayDefaults?: () => void;
   resetStatusNote?: string | null;
 }) {
-  const { preferences, setActiveTab, openSettingsSection, authUser, isOnline } = useNoor();
+  const { preferences, setActiveTab, openSettingsSection, authUser, isOnline, appConfig } =
+    useNoor();
   const lang = preferences.language ?? 'en';
+  const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
+  const brandName = appConfig.branding.appName || 'QALB';
 
   if (kind === 'about') {
     return (
@@ -38,21 +42,27 @@ export function QalbInfoSubpage({
         <div className="flex flex-wrap items-center gap-4">
           <div className="h-16 w-16 rounded-2xl overflow-hidden border border-[#D99B2B]/45 bg-[#FDFBF7] p-1 shadow-sm shrink-0">
             <img
-              src={resolvePublicAsset('qalb-logo.jpg')}
-              alt="QALB (قلب)"
+              src={brandLogoSrc}
+              alt={brandName}
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                if (e.currentTarget.dataset.fallbackApplied) return;
+                e.currentTarget.dataset.fallbackApplied = '1';
+                e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+              }}
               className="h-full w-full object-cover rounded-[12px]"
             />
           </div>
           <div className="min-w-0">
             <h3 className="font-display text-xl font-bold text-[#092B67] dark:text-[#F0F7FF]">
-              QALB (قلب)
+              {brandName} (قلب)
             </h3>
             <p className="text-sm font-medium text-[#0B6878] dark:text-cyan-300">
               {lang === 'bn'
                 ? 'ঈমানের সাথে হৃদয়ের সংযোগ · সম্পূর্ণ ইসলামিক সঙ্গী'
                 : lang === 'ar'
                   ? 'اربط قلبك بالإيمان · رفيقك الإسلامي المتكامل'
-                  : 'Connect Your Heart to Faith · Your Complete Islamic Companion'}
+                  : `${appConfig.branding.tagline || 'Connect Your Heart to Faith'} · Your Complete Islamic Companion`}
             </p>
             <p className="text-xs text-[#5C7896] dark:text-[#8FB0D4] mt-0.5 tabular-nums">
               Version v{CURRENT_APP_VERSION} · Offline-First PWA
