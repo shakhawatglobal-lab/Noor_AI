@@ -14,3 +14,8 @@ GOOGLE_CLIENT_SECRET=""
 # Generate locally with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 OAUTH_STATE_SECRET="REPLACE_WITH_LOCAL_RANDOM_HEX_SECRET"
 GUEST_SIGNING_SECRET="REPLACE_WITH_LOCAL_RANDOM_HEX_SECRET"
+
+# Optional Admin Control Panel configuration (server-side only; set via `wrangler secret put` in production)
+ADMIN_EMAIL=""
+ADMIN_PASSCODE=""
+

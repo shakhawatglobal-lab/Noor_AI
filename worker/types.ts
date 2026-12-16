@@ -13,6 +13,8 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  ADMIN_EMAIL?: string;
+  ADMIN_PASSCODE?: string;
 }
 
 export interface RequestContextMeta {

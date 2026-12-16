@@ -54,6 +54,7 @@ import {
   getGoogleCallbackUrl,
   hashPassword,
   hashSessionToken,
+  isAdminEmail,
   isGoogleOAuthConfigured,
   isRequestOriginAllowed,
   isValidEmail,
@@ -61,21 +62,29 @@ import {
   normalizeEmail,
   resolveOrCreateGuestIdentity,
   validatePasswordStrength,
+  verifyAdminEnvPasscode,
   verifyAndConsumeGoogleState,
+  verifyCookieOriginIfNeeded,
   verifyPassword,
 } from './auth.ts';
 import {
   appendChatMessages,
   checkD1Health,
   checkD1RateLimit,
+  claimInitialAdminPassword,
   clearChatMessages,
   createEmailUser,
   createUserSession,
+  deleteBrandLogoMedia,
   deleteConversation,
   deleteGuestBookmark,
   deleteGuestFavorite,
   deleteUserSession,
   ensureConversation,
+  ensureEnvAdminUserRecord,
+  getAdminBootstrapStatus,
+  getAppRuntimeConfig,
+  getBrandLogoMedia,
   getChatMessages,
   getGuestSnapshot,
   getUserByEmail,
@@ -83,7 +92,10 @@ import {
   getUserBySessionTokenHash,
   getUserDataSnapshot,
   listConversations,
+  resetAppRuntimeConfig,
   revokeOtherUserSessions,
+  saveAppRuntimeConfig,
+  saveBrandLogoMedia,
   saveGuestLearningProgress,
   saveGuestPrayerLogDay,
   saveGuestPreferences,
@@ -91,6 +103,7 @@ import {
   saveGuestReadingProgress,
   saveGuestTasbihItems,
   saveUserDataSnapshot,
+  toPublicAuthUser,
   updateConversationTitleIfDefault,
   updateUserPassword,
   updateUserProfile,
@@ -346,7 +359,91 @@ async function resolveAuthUser(request: Request, env: Env): Promise<AuthUser | n
   const token = extractSessionToken(request);
   if (!token) return null;
   const hash = await hashSessionToken(token);
-  return getUserBySessionTokenHash(env.DB, hash);
+  return getUserBySessionTokenHash(env.DB, env, hash);
+}
+
+async function requireAdmin(
+  request: Request,
+  env: Env
+): Promise<{ user: AuthUser } | { response: Response }> {
+  const user = await resolveAuthUser(request, env);
+  if (!user) {
+    return { response: jsonResponse({ error: 'Administrator authentication required.' }, 401) };
+  }
+  if (!user.isAdmin || !isAdminEmail(user.email, env)) {
+    return {
+      response: jsonResponse({ error: 'Forbidden: administrator authorization required.' }, 403),
+    };
+  }
+  return { user };
+}
+
+async function requireAdminMutation(
+  request: Request,
+  env: Env
+): Promise<{ user: AuthUser } | { response: Response }> {
+  if (!verifyCookieOriginIfNeeded(request, env)) {
+    return {
+      response: jsonResponse({ error: 'Cross-origin administrative mutation rejected.' }, 403),
+    };
+  }
+  return requireAdmin(request, env);
+}
+
+function decodeBase64ToBytes(base64: string): Uint8Array | null {
+  try {
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+function validateAndDecodeBrandLogoDataUrl(raw: unknown): {
+  mimeType: string;
+  base64: string;
+} | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
+  if (!match) return null;
+  const mimeType = match[1].toLowerCase();
+  const base64 = match[2];
+  if (base64.length > 720_000) return null;
+  const buf = decodeBase64ToBytes(base64);
+  if (!buf || buf.length === 0 || buf.length > 500 * 1024) return null;
+
+  const isPng =
+    mimeType === 'image/png' &&
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47;
+  const isJpeg =
+    mimeType === 'image/jpeg' &&
+    buf.length >= 4 &&
+    buf[0] === 0xff &&
+    buf[1] === 0xd8 &&
+    buf[2] === 0xff;
+  const isWebp =
+    mimeType === 'image/webp' &&
+    buf.length >= 12 &&
+    buf[0] === 0x52 && // R
+    buf[1] === 0x49 && // I
+    buf[2] === 0x46 && // F
+    buf[3] === 0x46 && // F
+    buf[8] === 0x57 && // W
+    buf[9] === 0x45 && // E
+    buf[10] === 0x42 && // B
+    buf[11] === 0x50; // P
+
+  if (!isPng && !isJpeg && !isWebp) return null;
+  return { mimeType, base64 };
 }
 
 function applyCorsHeaders(request: Request, env: Env, response: Response): Response {
@@ -366,7 +463,7 @@ function applyCorsHeaders(request: Request, env: Env, response: Response): Respo
         headers.set('Access-Control-Allow-Credentials', 'true');
         headers.set(
           'Access-Control-Allow-Headers',
-          'Content-Type, Accept, Authorization, X-Noor-Guest-Token, Range'
+          'Content-Type, Accept, Authorization, X-Noor-Guest-Token, X-Requested-With, Range'
         );
         headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, HEAD');
         headers.set(
@@ -459,6 +556,16 @@ async function routeRequest(
     });
   }
 
+  // 3b. Admin setup status check (does not reveal admin email)
+  if (method === 'GET' && pathname === '/api/auth/admin-setup-status') {
+    const email = normalizeEmail(url.searchParams.get('email'));
+    if (!isAdminEmail(email, env)) {
+      return jsonResponse({ canClaimInitialPassword: false });
+    }
+    const status = await getAdminBootstrapStatus(env.DB, env);
+    return jsonResponse({ canClaimInitialPassword: status.canClaimInitialPassword });
+  }
+
   // 4. Register
   if (method === 'POST' && pathname === '/api/auth/register') {
     const ip = getClientIpKey(request);
@@ -482,6 +589,15 @@ async function routeRequest(
       if (!isValidEmail(email)) {
         return jsonResponse({ error: 'Please enter a valid email address.' }, 400);
       }
+      if (isAdminEmail(email, env)) {
+        return jsonResponse(
+          {
+            error:
+              'This email is reserved for the QALB administrator. Please sign in using your configured passcode, Google Sign-In, or first-run admin setup.',
+          },
+          403
+        );
+      }
       if (!name || name.length < 2) {
         return jsonResponse({ error: 'Please enter your name (at least 2 characters).' }, 400);
       }
@@ -497,7 +613,7 @@ async function routeRequest(
       }
 
       const { salt, hash } = await hashPassword(password as string);
-      const user = await createEmailUser(env.DB, {
+      const user = await createEmailUser(env.DB, env, {
         id: `usr-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
         email,
         name,
@@ -521,7 +637,7 @@ async function routeRequest(
     }
   }
 
-  // 5. Login (with transparent legacy scrypt -> PBKDF2 upgrade on success)
+  // 5. Login (with ADMIN_PASSCODE support + transparent legacy scrypt -> PBKDF2 upgrade on success)
   if (method === 'POST' && pathname === '/api/auth/login') {
     const ip = getClientIpKey(request);
     const rl = await checkD1RateLimit(env.DB, `auth-login:${ip}`, RATE_WINDOW_MS, AUTH_RATE_MAX_REQUESTS);
@@ -541,6 +657,21 @@ async function routeRequest(
         return jsonResponse({ error: 'Email and password are required.' }, 400);
       }
 
+      if (isAdminEmail(email, env) && (await verifyAdminEnvPasscode(password, env))) {
+        const adminRow = await ensureEnvAdminUserRecord(env.DB, env, email);
+        const token = generateSessionToken();
+        await createUserSession(env.DB, adminRow.id, await hashSessionToken(token));
+        return jsonResponse(
+          {
+            user: toPublicAuthUser(adminRow, env),
+            token,
+          },
+          200,
+          undefined,
+          [buildSessionCookieHeader(request, token, false)]
+        );
+      }
+
       const existing = await getUserByEmail(env.DB, email);
       if (!existing) {
         await dummyPasswordCheck(password);
@@ -548,7 +679,12 @@ async function routeRequest(
       }
       if (!existing.passwordHash || !existing.passwordSalt) {
         return jsonResponse(
-          { error: 'This account uses Google Sign-In. Please continue with Google.' },
+          {
+            error:
+              existing.authProvider === 'google'
+                ? 'This account uses Google Sign-In. Please continue with Google.'
+                : 'Password login is not enabled for this account yet.',
+          },
           400
         );
       }
@@ -570,17 +706,7 @@ async function routeRequest(
 
       return jsonResponse(
         {
-          user: user
-            ? {
-                id: user.id,
-                email: user.email,
-                name: user.name,
-                authProvider: user.authProvider,
-                avatarUrl: user.avatarUrl ?? undefined,
-                hasPassword: Boolean(user.passwordHash && user.passwordSalt),
-                createdAt: user.createdAt,
-              }
-            : null,
+          user: user ? toPublicAuthUser(user, env) : null,
           token,
         },
         200,
@@ -596,6 +722,208 @@ async function routeRequest(
         500
       );
     }
+  }
+
+  // 5b. One-time First-Run Admin Password Claim (locked once ADMIN_PASSCODE is configured or claimed)
+  if (method === 'POST' && pathname === '/api/admin/bootstrap') {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `admin-bootstrap:${ip}`, RATE_WINDOW_MS, 10);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many setup attempts. Please wait a moment and try again.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+
+    try {
+      const body = await parseJsonBody<{ email?: unknown; name?: unknown; password?: unknown }>(
+        request
+      );
+      const email = normalizeEmail(body.email);
+      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 60) : '';
+      const password = body.password;
+
+      if (!isAdminEmail(email, env)) {
+        return jsonResponse(
+          { error: 'Only the authorized administrator email may claim initial admin access.' },
+          403
+        );
+      }
+
+      const status = await getAdminBootstrapStatus(env.DB, env);
+      if (!status.canClaimInitialPassword) {
+        return jsonResponse(
+          {
+            error: status.envPasscodeConfigured
+              ? 'Administrator login uses the server environment passcode.'
+              : 'Administrator password has already been claimed. Please sign in normally.',
+          },
+          409
+        );
+      }
+
+      const pwCheck = validatePasswordStrength(password);
+      if (!pwCheck.ok) {
+        return jsonResponse({ error: pwCheck.error }, 400);
+      }
+
+      const { salt, hash } = await hashPassword(password as string);
+      const user = await claimInitialAdminPassword(env.DB, env, {
+        email,
+        name: name || 'QALB Administrator',
+        passwordHash: hash,
+        passwordSalt: salt,
+      });
+
+      const token = generateSessionToken();
+      await createUserSession(env.DB, user.id, await hashSessionToken(token));
+      return jsonResponse({ user, token }, 201, undefined, [
+        buildSessionCookieHeader(request, token, false),
+      ]);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to complete admin setup.' },
+        400
+      );
+    }
+  }
+
+  // 5c. Public Runtime Configuration & Branding Media
+  if (method === 'GET' && pathname === '/api/config') {
+    const config = await getAppRuntimeConfig(env.DB);
+    return jsonResponse({ config }, 200, {
+      'Cache-Control': 'no-cache, must-revalidate',
+    });
+  }
+
+  if (method === 'GET' && pathname === '/api/config/logo') {
+    const media = await getBrandLogoMedia(env.DB);
+    if (!media) {
+      return jsonResponse({ error: 'No custom brand logo uploaded.' }, 404);
+    }
+    const bytes = decodeBase64ToBytes(media.dataBase64);
+    if (!bytes) {
+      return jsonResponse({ error: 'Stored brand logo is corrupted.' }, 500);
+    }
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'Content-Type': media.mimeType,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'public, max-age=300',
+      },
+    });
+  }
+
+  // 5d. Server-Verified Administrator Control Panel APIs
+  if (method === 'GET' && pathname === '/api/admin/status') {
+    const check = await requireAdmin(request, env);
+    if ('response' in check) return check.response;
+    const [bootstrapStatus, config] = await Promise.all([
+      getAdminBootstrapStatus(env.DB, env),
+      getAppRuntimeConfig(env.DB),
+    ]);
+    return jsonResponse({
+      admin: check.user,
+      bootstrapStatus,
+      config,
+    });
+  }
+
+  if (method === 'GET' && pathname === '/api/admin/config') {
+    const check = await requireAdmin(request, env);
+    if ('response' in check) return check.response;
+    const config = await getAppRuntimeConfig(env.DB);
+    return jsonResponse({ config });
+  }
+
+  if (method === 'PUT' && pathname === '/api/admin/config') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<{ config?: unknown }>(request);
+      if (!body.config || typeof body.config !== 'object') {
+        return jsonResponse({ error: 'Configuration payload is required.' }, 400);
+      }
+      const saved = await saveAppRuntimeConfig(env.DB, body.config, check.user.email);
+      return jsonResponse({ config: saved });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to save configuration.' },
+        400
+      );
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/config/reset') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    const config = await resetAppRuntimeConfig(env.DB, check.user.email);
+    return jsonResponse({ config });
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/logo') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<{ imageDataUrl?: unknown }>(request);
+      const decoded = validateAndDecodeBrandLogoDataUrl(body.imageDataUrl);
+      if (!decoded) {
+        return jsonResponse(
+          { error: 'Brand logo must be a valid PNG, JPG, or WebP image under 500 KB.' },
+          400
+        );
+      }
+      await saveBrandLogoMedia(env.DB, decoded.mimeType, decoded.base64);
+      const current = await getAppRuntimeConfig(env.DB);
+      const logoUrl = `/api/config/logo?v=${Date.now()}`;
+      const updatedConfig = await saveAppRuntimeConfig(
+        env.DB,
+        {
+          ...current,
+          branding: {
+            ...current.branding,
+            logoUrl,
+          },
+        },
+        check.user.email
+      );
+      return jsonResponse({ logoUrl, config: updatedConfig });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to upload brand logo.' },
+        400
+      );
+    }
+  }
+
+  if (method === 'DELETE' && pathname === '/api/admin/logo') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    await deleteBrandLogoMedia(env.DB);
+    const current = await getAppRuntimeConfig(env.DB);
+    const updatedConfig = await saveAppRuntimeConfig(
+      env.DB,
+      {
+        ...current,
+        branding: {
+          ...current.branding,
+          logoUrl: 'qalb-logo.jpg',
+        },
+      },
+      check.user.email
+    );
+    return jsonResponse({ logoUrl: 'qalb-logo.jpg', config: updatedConfig });
   }
 
   // 6. Logout
@@ -666,7 +994,7 @@ async function routeRequest(
         nextAvatarUrl = trimmedAvatar;
       }
 
-      const updatedUser = await updateUserProfile(env.DB, authUser.id, {
+      const updatedUser = await updateUserProfile(env.DB, env, authUser.id, {
         name: cleanName,
         avatarUrl: nextAvatarUrl,
       });
@@ -863,7 +1191,7 @@ async function routeRequest(
 
     try {
       const profile = await exchangeGoogleCodeForProfile(code, request, env);
-      const user = await upsertGoogleUser(env.DB, {
+      const user = await upsertGoogleUser(env.DB, env, {
         id: `usr-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
         email: profile.email,
         name: profile.name,

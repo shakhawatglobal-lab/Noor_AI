@@ -7,8 +7,10 @@ import {
   VERIFIED_TASBIH_PRESETS,
 } from '../src/data/tasbihPresets.ts';
 import type {
+  AdminBootstrapStatus,
   AIChatMessage,
   AIConversation,
+  AppRuntimeConfig,
   AuthUser,
   BookmarkItem,
   FavoriteItem,
@@ -21,6 +23,16 @@ import type {
   UserAccountSnapshot,
   UserPreferences,
 } from '../src/types/noor.ts';
+import {
+  createDefaultAppRuntimeConfig,
+  normalizeAppRuntimeConfig,
+} from '../src/utils/appConfig.ts';
+import {
+  getPrimaryAdminEmail,
+  isAdminEmail,
+  isAdminPasscodeConfigured,
+} from './auth.ts';
+import type { Env } from './types.ts';
 import {
   DEFAULT_DUA_REMINDERS,
   normalizeDuaReminders,
@@ -805,7 +817,8 @@ function mapUserRow(row: RawUserRecord): StoredUserRow {
   };
 }
 
-export function toPublicAuthUser(row: StoredUserRow): AuthUser {
+export function toPublicAuthUser(row: StoredUserRow, env: Env): AuthUser {
+  const admin = isAdminEmail(row.email, env);
   return {
     id: row.id,
     email: row.email,
@@ -813,6 +826,8 @@ export function toPublicAuthUser(row: StoredUserRow): AuthUser {
     authProvider: row.authProvider,
     avatarUrl: row.avatarUrl ?? undefined,
     hasPassword: Boolean(row.passwordHash && row.passwordSalt),
+    role: admin ? 'admin' : 'user',
+    isAdmin: admin,
     createdAt: row.createdAt,
   };
 }
@@ -841,6 +856,7 @@ export async function getUserById(db: D1Database, id: string): Promise<StoredUse
 
 export async function createEmailUser(
   db: D1Database,
+  env: Env,
   params: {
     id: string;
     email: string;
@@ -870,11 +886,12 @@ export async function createEmailUser(
   if (!created) {
     throw new Error('Failed to create user account.');
   }
-  return toPublicAuthUser(created);
+  return toPublicAuthUser(created, env);
 }
 
 export async function upsertGoogleUser(
   db: D1Database,
+  env: Env,
   params: {
     id: string;
     email: string;
@@ -911,7 +928,7 @@ export async function upsertGoogleUser(
       .run();
     const updated = await getUserById(db, existingBySub.id);
     if (!updated) throw new Error('User record missing after Google update.');
-    return toPublicAuthUser(updated);
+    return toPublicAuthUser(updated, env);
   }
 
   const existingByEmail = await getUserByEmail(db, normalizedEmail);
@@ -942,7 +959,7 @@ export async function upsertGoogleUser(
       .run();
     const updated = await getUserById(db, existingByEmail.id);
     if (!updated) throw new Error('User record missing after email link.');
-    return toPublicAuthUser(updated);
+    return toPublicAuthUser(updated, env);
   }
 
   await db
@@ -963,11 +980,12 @@ export async function upsertGoogleUser(
 
   const created = await getUserById(db, params.id);
   if (!created) throw new Error('Failed to create Google user account.');
-  return toPublicAuthUser(created);
+  return toPublicAuthUser(created, env);
 }
 
 export async function updateUserProfile(
   db: D1Database,
+  env: Env,
   userId: string,
   params: { name: string; avatarUrl?: string | null }
 ): Promise<AuthUser> {
@@ -987,7 +1005,7 @@ export async function updateUserProfile(
   if (!updated) {
     throw new Error('Account record not found.');
   }
-  return toPublicAuthUser(updated);
+  return toPublicAuthUser(updated, env);
 }
 
 export async function updateUserPassword(
@@ -1025,6 +1043,7 @@ export async function createUserSession(
 
 export async function getUserBySessionTokenHash(
   db: D1Database,
+  env: Env,
   tokenHash: string
 ): Promise<AuthUser | null> {
   if (!/^[a-f0-9]{64}$/i.test(tokenHash)) {
@@ -1046,7 +1065,7 @@ export async function getUserBySessionTokenHash(
     await db.prepare('DELETE FROM user_sessions WHERE token_hash = ?').bind(tokenHash).run();
     return null;
   }
-  return toPublicAuthUser(mapUserRow(row));
+  return toPublicAuthUser(mapUserRow(row), env);
 }
 
 export async function deleteUserSession(db: D1Database, tokenHash: string): Promise<void> {
@@ -1109,3 +1128,290 @@ export async function saveUserDataSnapshot(
     .run();
   return { snapshot: normalized, updatedAt: now };
 }
+
+// =====================================================================
+// Admin Control Panel, Bootstrap Claim & Runtime App Configuration (D1)
+// =====================================================================
+export async function ensureEnvAdminUserRecord(
+  db: D1Database,
+  env: Env,
+  email: string
+): Promise<StoredUserRow> {
+  const normalized = email.toLowerCase().trim();
+  if (!isAdminEmail(normalized, env)) {
+    throw new Error('Unauthorized administrator email.');
+  }
+  const existing = await getUserByEmail(db, normalized);
+  if (existing) {
+    return existing;
+  }
+  const now = new Date().toISOString();
+  const id = `usr-admin-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO users (id, email, name, password_hash, password_salt, auth_provider, google_sub, avatar_url, created_at, updated_at)
+       VALUES (?, ?, ?, NULL, NULL, 'email', NULL, NULL, ?, ?)`
+    )
+    .bind(id, normalized, 'QALB Administrator', now, now)
+    .run();
+  const created = await getUserByEmail(db, normalized);
+  if (!created) {
+    throw new Error('Unable to initialize admin record.');
+  }
+  return created;
+}
+
+export async function getAdminBootstrapStatus(
+  db: D1Database,
+  env: Env
+): Promise<AdminBootstrapStatus> {
+  const primaryEmail = getPrimaryAdminEmail(env);
+  const envPasscodeConfigured = isAdminPasscodeConfigured(env);
+  const existing = await getUserByEmail(db, primaryEmail);
+  const hasSavedPassword = Boolean(existing?.passwordHash && existing?.passwordSalt);
+  return {
+    adminEmailConfigured: Boolean(primaryEmail),
+    envPasscodeConfigured,
+    canClaimInitialPassword: !envPasscodeConfigured && !hasSavedPassword,
+  };
+}
+
+export async function claimInitialAdminPassword(
+  db: D1Database,
+  env: Env,
+  params: {
+    email: string;
+    name?: string;
+    passwordHash: string;
+    passwordSalt: string;
+  }
+): Promise<AuthUser> {
+  const normalized = params.email.toLowerCase().trim();
+  if (!isAdminEmail(normalized, env)) {
+    throw new Error('Only the authorized administrator email may complete initial setup.');
+  }
+  if (isAdminPasscodeConfigured(env)) {
+    throw new Error('Administrator passcode is managed by server environment configuration.');
+  }
+
+  const now = new Date().toISOString();
+  const existing = await getUserByEmail(db, normalized);
+
+  if (existing) {
+    if (existing.passwordHash && existing.passwordSalt) {
+      throw new Error('Administrator password has already been claimed. Please sign in normally.');
+    }
+    const nextName =
+      params.name && params.name.trim().length >= 2
+        ? params.name.trim().slice(0, 60)
+        : existing.name || 'QALB Administrator';
+
+    const updateRes = await db
+      .prepare(
+        `UPDATE users
+         SET name = ?, password_hash = ?, password_salt = ?, updated_at = ?
+         WHERE id = ? AND (password_hash IS NULL OR password_salt IS NULL)`
+      )
+      .bind(nextName, params.passwordHash, params.passwordSalt, now, existing.id)
+      .run();
+
+    if (Number(updateRes.meta?.changes ?? 0) === 0) {
+      throw new Error('Administrator password has already been claimed. Please sign in normally.');
+    }
+    const updated = await getUserById(db, existing.id);
+    if (!updated) {
+      throw new Error('Unable to load updated administrator record.');
+    }
+    return toPublicAuthUser(updated, env);
+  }
+
+  const id = `usr-admin-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+  const displayName =
+    params.name && params.name.trim().length >= 2
+      ? params.name.trim().slice(0, 60)
+      : 'QALB Administrator';
+
+  const insertRes = await db
+    .prepare(
+      `INSERT OR IGNORE INTO users (id, email, name, password_hash, password_salt, auth_provider, google_sub, avatar_url, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'email', NULL, NULL, ?, ?)`
+    )
+    .bind(id, normalized, displayName, params.passwordHash, params.passwordSalt, now, now)
+    .run();
+
+  if (Number(insertRes.meta?.changes ?? 0) === 0) {
+    // Concurrent creation (e.g. Google OAuth row created right before bootstrap)
+    const raced = await getUserByEmail(db, normalized);
+    if (!raced || (raced.passwordHash && raced.passwordSalt)) {
+      throw new Error('Administrator password has already been claimed. Please sign in normally.');
+    }
+    const updateRaced = await db
+      .prepare(
+        `UPDATE users
+         SET name = ?, password_hash = ?, password_salt = ?, updated_at = ?
+         WHERE id = ? AND (password_hash IS NULL OR password_salt IS NULL)`
+      )
+      .bind(displayName, params.passwordHash, params.passwordSalt, now, raced.id)
+      .run();
+    if (Number(updateRaced.meta?.changes ?? 0) === 0) {
+      throw new Error('Administrator password has already been claimed. Please sign in normally.');
+    }
+    const updated = await getUserById(db, raced.id);
+    if (!updated) throw new Error('Unable to load updated administrator record.');
+    return toPublicAuthUser(updated, env);
+  }
+
+  const created = await getUserById(db, id);
+  if (!created) {
+    throw new Error('Unable to create administrator record.');
+  }
+  return toPublicAuthUser(created, env);
+}
+
+export async function getAppRuntimeConfig(db: D1Database): Promise<AppRuntimeConfig> {
+  try {
+    const row = await db
+      .prepare(
+        'SELECT payload_json, override_revision, updated_at, updated_by FROM app_config WHERE id = ?'
+      )
+      .bind('active')
+      .first<{
+        payload_json: string;
+        override_revision: number;
+        updated_at: string;
+        updated_by: string | null;
+      }>();
+
+    if (!row) {
+      return createDefaultAppRuntimeConfig();
+    }
+    const parsed = JSON.parse(row.payload_json) as Partial<AppRuntimeConfig>;
+    return normalizeAppRuntimeConfig({
+      ...parsed,
+      overrideRevision: Number(row.override_revision) || parsed.overrideRevision || 1,
+      updatedAt: row.updated_at || parsed.updatedAt,
+      updatedBy: row.updated_by ?? parsed.updatedBy,
+    });
+  } catch {
+    return createDefaultAppRuntimeConfig();
+  }
+}
+
+export async function saveAppRuntimeConfig(
+  db: D1Database,
+  nextConfig: unknown,
+  updatedBy: string
+): Promise<AppRuntimeConfig> {
+  const existingRow = await db
+    .prepare('SELECT override_revision FROM app_config WHERE id = ?')
+    .bind('active')
+    .first<{ override_revision: number }>();
+
+  const prevRevision = existingRow ? Number(existingRow.override_revision) || 1 : 1;
+  const nextRevision = prevRevision + 1;
+  const now = new Date().toISOString();
+  const normalized = normalizeAppRuntimeConfig({
+    ...(typeof nextConfig === 'object' && nextConfig ? nextConfig : {}),
+    overrideRevision: nextRevision,
+    updatedAt: now,
+    updatedBy,
+  });
+
+  await db
+    .prepare(
+      `INSERT INTO app_config (id, payload_json, override_revision, updated_at, updated_by)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         payload_json = excluded.payload_json,
+         override_revision = excluded.override_revision,
+         updated_at = excluded.updated_at,
+         updated_by = excluded.updated_by`
+    )
+    .bind('active', JSON.stringify(normalized), nextRevision, now, updatedBy)
+    .run();
+
+  return normalized;
+}
+
+export async function resetAppRuntimeConfig(
+  db: D1Database,
+  updatedBy: string
+): Promise<AppRuntimeConfig> {
+  const existingRow = await db
+    .prepare('SELECT override_revision FROM app_config WHERE id = ?')
+    .bind('active')
+    .first<{ override_revision: number }>();
+
+  const nextRevision = (existingRow ? Number(existingRow.override_revision) || 1 : 1) + 1;
+  const now = new Date().toISOString();
+  const defaults = createDefaultAppRuntimeConfig();
+  const resetConfig: AppRuntimeConfig = {
+    ...defaults,
+    overrideRevision: nextRevision,
+    updatedAt: now,
+    updatedBy,
+  };
+
+  await db.batch([
+    db.prepare('DELETE FROM app_media WHERE key = ?').bind('brand_logo'),
+    db
+      .prepare(
+        `INSERT INTO app_config (id, payload_json, override_revision, updated_at, updated_by)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           payload_json = excluded.payload_json,
+           override_revision = excluded.override_revision,
+           updated_at = excluded.updated_at,
+           updated_by = excluded.updated_by`
+      )
+      .bind('active', JSON.stringify(resetConfig), nextRevision, now, updatedBy),
+  ]);
+
+  return resetConfig;
+}
+
+export async function saveBrandLogoMedia(
+  db: D1Database,
+  mimeType: string,
+  dataBase64: string
+): Promise<{ updatedAt: string }> {
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO app_media (key, mime_type, data_base64, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET
+         mime_type = excluded.mime_type,
+         data_base64 = excluded.data_base64,
+         updated_at = excluded.updated_at`
+    )
+    .bind('brand_logo', mimeType, dataBase64, now)
+    .run();
+  return { updatedAt: now };
+}
+
+export async function getBrandLogoMedia(db: D1Database): Promise<{
+  mimeType: string;
+  dataBase64: string;
+  updatedAt: string;
+} | null> {
+  try {
+    const row = await db
+      .prepare('SELECT mime_type, data_base64, updated_at FROM app_media WHERE key = ?')
+      .bind('brand_logo')
+      .first<{ mime_type: string; data_base64: string; updated_at: string }>();
+    if (!row) return null;
+    return {
+      mimeType: row.mime_type,
+      dataBase64: row.data_base64,
+      updatedAt: row.updated_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteBrandLogoMedia(db: D1Database): Promise<void> {
+  await db.prepare('DELETE FROM app_media WHERE key = ?').bind('brand_logo').run();
+}
+

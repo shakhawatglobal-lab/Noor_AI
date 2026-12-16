@@ -275,6 +275,73 @@ export function buildSessionCookieHeader(
 }
 
 // =====================================================================
+// Server-Verified Administrator Authentication Helpers
+// =====================================================================
+const DEFAULT_PRIMARY_ADMIN_EMAIL = 'shakhawatsvlog@gmail.com';
+
+export function getPrimaryAdminEmail(env: Env): string {
+  const configured = normalizeEmail(env.ADMIN_EMAIL);
+  return configured && isValidEmail(configured) ? configured : DEFAULT_PRIMARY_ADMIN_EMAIL;
+}
+
+export function isAdminEmail(email: unknown, env: Env): boolean {
+  const normalized = normalizeEmail(email);
+  return Boolean(normalized) && normalized === getPrimaryAdminEmail(env);
+}
+
+export function isAdminPasscodeConfigured(env: Env): boolean {
+  return (env.ADMIN_PASSCODE || '').trim().length > 0;
+}
+
+export async function verifyAdminEnvPasscode(
+  candidate: unknown,
+  env: Env
+): Promise<boolean> {
+  const secret = (env.ADMIN_PASSCODE || '').trim();
+  if (!secret || typeof candidate !== 'string' || !candidate) {
+    return false;
+  }
+  const enc = new TextEncoder();
+  const [secretDigest, candidateDigest] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(secret)),
+    crypto.subtle.digest('SHA-256', enc.encode(candidate)),
+  ]);
+  return timingSafeBytesEqual(new Uint8Array(secretDigest), new Uint8Array(candidateDigest));
+}
+
+export function verifyCookieOriginIfNeeded(request: Request, env: Env): boolean {
+  const authHeader = request.headers.get('authorization');
+  if (authHeader && /^Bearer\s+[a-f0-9]{64}$/i.test(authHeader.trim())) {
+    return true;
+  }
+  if (request.headers.get('x-requested-with') === 'XMLHttpRequest') {
+    return isRequestOriginAllowed(request, env);
+  }
+  const originHeader = request.headers.get('origin') || '';
+  const refererHeader = request.headers.get('referer') || '';
+  const source = originHeader || refererHeader;
+  if (!source) return false;
+  try {
+    const sourceOrigin = new URL(source).origin;
+    const allowed = getAllowedOrigins(env);
+    if (allowed.has(sourceOrigin)) {
+      return true;
+    }
+    const reqOrigin = new URL(request.url).origin;
+    if (sourceOrigin === reqOrigin) {
+      return true;
+    }
+    const fwdHost = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    return Boolean(fwdHost) && new URL(source).host.toLowerCase() === fwdHost;
+  } catch {
+    return false;
+  }
+}
+
+// =====================================================================
 // Signed Anonymous Guest Identifier (isolates every visitor)
 // =====================================================================
 async function hmacSignHex(secret: string, message: string): Promise<string> {

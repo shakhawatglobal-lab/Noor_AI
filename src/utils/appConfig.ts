@@ -12,6 +12,7 @@ import type {
   ThemeMode,
   ToolId,
 } from '../types/noor';
+import { getEffectiveApiBase } from '../services/apiBase';
 import { resolvePublicAsset } from './assetUrl';
 
 export const DEFAULT_BRAND_LOGO_ASSET = 'qalb-logo.jpg';
@@ -182,7 +183,11 @@ export function normalizeBrandLogoValue(raw: unknown): string {
 
 export function resolveBrandMediaUrl(logoUrl?: string): string {
   const safe = normalizeBrandLogoValue(logoUrl);
-  if (safe.startsWith('/api/') || safe.startsWith('https://')) {
+  if (safe.startsWith('/api/')) {
+    const apiBase = getEffectiveApiBase();
+    return apiBase ? `${apiBase}${safe}` : safe;
+  }
+  if (safe.startsWith('https://')) {
     return safe;
   }
   return resolvePublicAsset(safe);
