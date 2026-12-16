@@ -327,6 +327,24 @@ export default defineConfig(({ mode, command }) => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+      dedupe: ['react', 'react-dom'],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'three',
+        'three/examples/jsm/controls/OrbitControls.js',
+        'three/examples/jsm/environments/RoomEnvironment.js',
+        'adhan',
+        'pdfjs-dist',
+        'qrcode',
+        '@capacitor/core',
+      ],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
