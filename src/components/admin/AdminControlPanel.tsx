@@ -199,10 +199,29 @@ export function AdminControlPanel() {
     void loadFromServer();
   }, [authUser?.isAdmin, closeAdminControlPanel, loadFromServer]);
 
-  const hasUnsavedChanges = useMemo(
-    () => JSON.stringify(draft) !== JSON.stringify(serverBaseline),
-    [draft, serverBaseline]
+  const parsedPresetInput = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          presetInput
+            .split(/[\s,]+/)
+            .map((v) => Math.floor(Number(v.trim())))
+            .filter((n) => Number.isFinite(n) && n >= 1 && n <= 10000)
+        )
+      )
+        .sort((a, b) => a - b)
+        .slice(0, 8),
+    [presetInput]
   );
+
+  const hasUnsavedChanges = useMemo(() => {
+    if (JSON.stringify(draft) !== JSON.stringify(serverBaseline)) {
+      return true;
+    }
+    const effectivePresets =
+      parsedPresetInput.length > 0 ? parsedPresetInput : draft.tasbih.targetPresets;
+    return JSON.stringify(effectivePresets) !== JSON.stringify(serverBaseline.tasbih.targetPresets);
+  }, [draft, serverBaseline, parsedPresetInput]);
 
   if (!authUser?.isAdmin) {
     return null;
@@ -415,9 +434,9 @@ export function AdminControlPanel() {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#F5F8FC] dark:bg-[#050D1D] text-[#092B67] dark:text-[#F2F6FA]">
+    <div className="fixed inset-0 z-[80] flex flex-col bg-[#F5F8FC] dark:bg-[#050D1D] text-[#092B67] dark:text-[#F2F6FA]">
       {/* Top SaaS Admin Bar */}
-      <header className="shrink-0 border-b border-slate-200/90 dark:border-sky-400/15 bg-white/95 dark:bg-[#08152B]/95 backdrop-blur-md px-4 sm:px-6 py-3">
+      <header className="shrink-0 pt-safe border-b border-slate-200/90 dark:border-sky-400/15 bg-white/95 dark:bg-[#08152B]/95 backdrop-blur-md px-4 sm:px-6 py-3">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -530,8 +549,17 @@ export function AdminControlPanel() {
           )}
 
           {hasUnsavedChanges && (
-            <div className="rounded-2xl border border-amber-200 dark:border-amber-500/25 bg-amber-50/90 dark:bg-amber-950/25 px-4 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
-              <span>You have unpublished draft changes. Click Publish Changes to make them live across QALB.</span>
+            <div className="rounded-2xl border border-amber-200 dark:border-amber-500/25 bg-amber-50/90 dark:bg-amber-950/25 px-4 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+              <span>You have unpublished draft changes. Publish them to make them live across QALB.</span>
+              <button
+                type="button"
+                onClick={() => void handlePublish()}
+                disabled={saving || loading}
+                className="min-h-[34px] inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 px-3 py-1 text-xs font-semibold text-white shadow-sm disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Save className="h-3.5 w-3.5" />
+                <span>{saving ? 'Publishing...' : 'Publish Changes'}</span>
+              </button>
             </div>
           )}
 
@@ -1266,6 +1294,48 @@ export function AdminControlPanel() {
           )}
         </div>
       </main>
+
+      {/* Sticky Bottom Publish Bar */}
+      <footer className="shrink-0 pb-safe border-t border-slate-200/90 dark:border-sky-400/15 bg-white/95 dark:bg-[#08152B]/95 backdrop-blur-md px-4 sm:px-6 py-3">
+        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            {hasUnsavedChanges ? (
+              <span className="text-amber-700 dark:text-amber-300 font-semibold">
+                Unsaved changes ready to publish
+              </span>
+            ) : (
+              <span>Live revision #{serverBaseline.overrideRevision} synced with server</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 ml-auto shrink-0">
+            {hasUnsavedChanges && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(serverBaseline);
+                  setPresetInput(serverBaseline.tasbih.targetPresets.join(', '));
+                  setFeedback(null);
+                }}
+                disabled={saving}
+                className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200 cursor-pointer whitespace-nowrap"
+              >
+                <span>Discard</span>
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="admin-publish-bottom"
+              onClick={() => void handlePublish()}
+              disabled={saving || loading}
+              className="min-h-[42px] inline-flex items-center gap-2 rounded-xl bg-teal-600 hover:bg-teal-700 px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            >
+              <Save className="h-4 w-4" />
+              <span>{saving ? 'Publishing...' : 'Publish Changes'}</span>
+            </button>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

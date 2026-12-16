@@ -103,47 +103,49 @@ function NoorContent() {
   }
 
   return (
-    <NavigationShell>
-      {activeTab === 'home' && (
-        <ErrorBoundary onReset={() => setActiveTab('home')}>
-          <HomeDashboard />
-        </ErrorBoundary>
-      )}
-      {activeTab === 'quran' && (
-        <ErrorBoundary onReset={() => setActiveTab('home')}>
-          <QuranModule />
-        </ErrorBoundary>
-      )}
-      {activeTab === 'assistant' && (
-        <ErrorBoundary
-          title={t.assistant.crashFallbackTitle}
-          description={t.assistant.crashFallbackBody}
-          resetLabel={t.assistant.resetView}
-          onReset={() => setActiveTab('assistant')}
-        >
-          <AIAssistantModule />
-        </ErrorBoundary>
-      )}
-      {activeTab === 'tools' && (
-        <ErrorBoundary onReset={() => setActiveTab('home')}>
-          <IslamicToolsHub />
-        </ErrorBoundary>
-      )}
-      {activeTab === 'profile' && (
-        <ErrorBoundary onReset={() => setActiveTab('home')}>
-          <ProfileModule />
-        </ErrorBoundary>
-      )}
-      {activeTab === 'settings' && (
-        <ErrorBoundary onReset={() => setActiveTab('home')}>
-          <SettingsModule />
-        </ErrorBoundary>
-      )}
-      <NotificationOnboardingModal />
-      <WhatsNewModal />
-      <FeatureWalkthroughBanner />
+    <>
+      <NavigationShell>
+        {activeTab === 'home' && (
+          <ErrorBoundary onReset={() => setActiveTab('home')}>
+            <HomeDashboard />
+          </ErrorBoundary>
+        )}
+        {activeTab === 'quran' && (
+          <ErrorBoundary onReset={() => setActiveTab('home')}>
+            <QuranModule />
+          </ErrorBoundary>
+        )}
+        {activeTab === 'assistant' && (
+          <ErrorBoundary
+            title={t.assistant.crashFallbackTitle}
+            description={t.assistant.crashFallbackBody}
+            resetLabel={t.assistant.resetView}
+            onReset={() => setActiveTab('assistant')}
+          >
+            <AIAssistantModule />
+          </ErrorBoundary>
+        )}
+        {activeTab === 'tools' && (
+          <ErrorBoundary onReset={() => setActiveTab('home')}>
+            <IslamicToolsHub />
+          </ErrorBoundary>
+        )}
+        {activeTab === 'profile' && (
+          <ErrorBoundary onReset={() => setActiveTab('home')}>
+            <ProfileModule />
+          </ErrorBoundary>
+        )}
+        {activeTab === 'settings' && (
+          <ErrorBoundary onReset={() => setActiveTab('home')}>
+            <SettingsModule />
+          </ErrorBoundary>
+        )}
+        <NotificationOnboardingModal />
+        <WhatsNewModal />
+        <FeatureWalkthroughBanner />
+      </NavigationShell>
       {adminPanelOpen && authUser?.isAdmin && <AdminControlPanel />}
-    </NavigationShell>
+    </>
   );
 }
 
