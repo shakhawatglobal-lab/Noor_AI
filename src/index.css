@@ -873,7 +873,16 @@
   .noor-splash-rays,
   .noor-splash-water-a,
   .noor-splash-water-b,
-  .noor-splash-ring-spin {
+  .noor-splash-ring-spin,
+  .qalb-splash-crest-enter,
+  .qalb-splash-arabic-mask,
+  .qalb-splash-gold-ink-wave,
+  .qalb-splash-ink-nib,
+  .qalb-splash-wordmark-reveal,
+  .qalb-splash-tagline-reveal,
+  .qalb-splash-gold-sweep,
+  .qalb-splash-halo-bloom,
+  .qalb-splash-lattice-breath {
     animation: none !important;
   }
 }
@@ -1103,6 +1112,193 @@
   will-change: transform;
   animation: noorSplashRingSpin 9s linear infinite;
 }
+
+/* ============================================================================
+   QALB OFFICIAL LOGO ANIMATED SPLASH SEQUENCE (~2.7s total)
+   ============================================================================ */
+@keyframes qalbSplashCrestEnter {
+  0% {
+    opacity: 0;
+    transform: scale3d(0.955, 0.955, 1) translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes qalbSplashRightToLeftMask {
+  0% {
+    -webkit-mask-position: 0% 0%;
+    mask-position: 0% 0%;
+  }
+  100% {
+    -webkit-mask-position: 100% 0%;
+    mask-position: 100% 0%;
+  }
+}
+
+@keyframes qalbSplashInkNibGlow {
+  0% {
+    opacity: 0;
+    transform: translate3d(44%, 0, 0);
+  }
+  14% {
+    opacity: 0.95;
+  }
+  82% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-52%, 0, 0);
+  }
+}
+
+@keyframes qalbSplashFadeUpReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes qalbSplashGoldSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-145%, 0, 0) skewX(-22deg);
+  }
+  18% {
+    opacity: 0.92;
+  }
+  82% {
+    opacity: 0.88;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(165%, 0, 0) skewX(-22deg);
+  }
+}
+
+@keyframes qalbSplashHaloBloom {
+  0% {
+    opacity: 0.32;
+    transform: scale3d(0.92, 0.92, 1);
+  }
+  65% {
+    opacity: 0.56;
+    transform: scale3d(1, 1, 1);
+  }
+  85% {
+    opacity: 0.92;
+    transform: scale3d(1.06, 1.06, 1);
+  }
+  100% {
+    opacity: 0.72;
+    transform: scale3d(1.02, 1.02, 1);
+  }
+}
+
+@keyframes qalbSplashLatticeBreath {
+  0% {
+    opacity: 0.04;
+    transform: scale3d(1.02, 1.02, 1);
+  }
+  100% {
+    opacity: 0.11;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+.qalb-splash-lattice-breath {
+  will-change: opacity, transform;
+  animation: qalbSplashLatticeBreath 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.qalb-splash-crest-enter {
+  will-change: opacity, transform;
+  animation: qalbSplashCrestEnter 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qalb-splash-arabic-mask {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 43%,
+    rgba(0, 0, 0, 0.65) 49%,
+    #000 56%,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 43%,
+    rgba(0, 0, 0, 0.65) 49%,
+    #000 56%,
+    #000 100%
+  );
+  -webkit-mask-size: 250% 100%;
+  mask-size: 250% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: qalbSplashRightToLeftMask 1320ms cubic-bezier(0.36, 0.04, 0.22, 1) 140ms both;
+}
+
+.qalb-splash-gold-ink-wave {
+  filter: sepia(0.85) saturate(2.35) hue-rotate(-8deg) brightness(1.12);
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 40%,
+    rgba(0, 0, 0, 0.92) 48%,
+    rgba(0, 0, 0, 0.92) 52%,
+    transparent 60%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 40%,
+    rgba(0, 0, 0, 0.92) 48%,
+    rgba(0, 0, 0, 0.92) 52%,
+    transparent 60%,
+    transparent 100%
+  );
+  -webkit-mask-size: 250% 100%;
+  mask-size: 250% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: qalbSplashRightToLeftMask 1320ms cubic-bezier(0.36, 0.04, 0.22, 1) 140ms both;
+}
+
+.qalb-splash-ink-nib {
+  will-change: opacity, transform;
+  animation: qalbSplashInkNibGlow 1320ms cubic-bezier(0.36, 0.04, 0.22, 1) 140ms both;
+}
+
+.qalb-splash-wordmark-reveal {
+  will-change: opacity, transform;
+  animation: qalbSplashFadeUpReveal 520ms cubic-bezier(0.22, 1, 0.36, 1) 1380ms both;
+}
+
+.qalb-splash-tagline-reveal {
+  will-change: opacity, transform;
+  animation: qalbSplashFadeUpReveal 460ms cubic-bezier(0.22, 1, 0.36, 1) 1780ms both;
+}
+
+.qalb-splash-gold-sweep {
+  will-change: opacity, transform;
+  animation: qalbSplashGoldSweep 640ms cubic-bezier(0.25, 0.8, 0.25, 1) 1980ms both;
+}
+
+.qalb-splash-halo-bloom {
+  will-change: opacity, transform;
+  animation: qalbSplashHaloBloom 2450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 
 
 
