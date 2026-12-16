@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -37,8 +37,14 @@ import { resolvePublicAsset } from '../../utils/assetUrl';
 import {
   HERO_CROSSFADE_DURATION_MS,
   HERO_CROSSFADE_EASING,
+  useHeroAnimationActive,
   usePrayerSceneTransition,
 } from '../../utils/heroSceneTransition';
+import {
+  HeroWaterReflectionCanvas,
+  type CoverBoxRect,
+  type WaterPoolConfig,
+} from './HeroWaterReflectionCanvas';
 import {
   getPeriodLocalizedLabel,
   type PrayerCardResolvedState,
@@ -154,6 +160,26 @@ interface SceneAtmosphereSpec {
   illuminationColor: string;
   waterReflectionColor: string;
   waterReflectionOpacity: number;
+  poolTopRatio: number;
+  featherSideMarginRatio?: number;
+}
+
+const HERO_IMG_NATURAL_W = 1200;
+const HERO_IMG_NATURAL_H = 896;
+
+function computeHeroCoverRect(width: number, height: number): CoverBoxRect {
+  if (width <= 0 || height <= 0) {
+    return { offsetX: 0, offsetY: 0, drawW: HERO_IMG_NATURAL_W, drawH: HERO_IMG_NATURAL_H };
+  }
+  const scale = Math.max(width / HERO_IMG_NATURAL_W, height / HERO_IMG_NATURAL_H);
+  const drawW = HERO_IMG_NATURAL_W * scale;
+  const drawH = HERO_IMG_NATURAL_H * scale;
+  return {
+    offsetX: (width - drawW) * 0.5,
+    offsetY: (height - drawH) * 0.54,
+    drawW,
+    drawH,
+  };
 }
 
 const PREMIUM_MOSQUE_ASSET_PATHS = [
@@ -185,6 +211,7 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     illuminationColor: 'rgba(251, 191, 36, 0.34)',
     waterReflectionColor: 'rgba(147, 197, 253, 0.26)',
     waterReflectionOpacity: 0.65,
+    poolTopRatio: 0.718,
   },
   sunrise: {
     assetPath: 'assets/themes/noor-premium-mosque.webp',
@@ -208,6 +235,7 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     illuminationColor: 'rgba(251, 191, 36, 0.24)',
     waterReflectionColor: 'rgba(253, 224, 71, 0.3)',
     waterReflectionOpacity: 0.85,
+    poolTopRatio: 0.718,
   },
   dhuhr: {
     assetPath: 'assets/themes/noor-premium-mosque-day.webp',
@@ -231,6 +259,8 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     illuminationColor: 'rgba(255, 255, 255, 0)',
     waterReflectionColor: 'rgba(224, 242, 254, 0.32)',
     waterReflectionOpacity: 0.78,
+    poolTopRatio: 0.76,
+    featherSideMarginRatio: 0.15,
   },
   asr: {
     assetPath: 'assets/themes/noor-premium-mosque-day.webp',
@@ -254,6 +284,8 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     illuminationColor: 'rgba(251, 191, 36, 0.22)',
     waterReflectionColor: 'rgba(251, 191, 36, 0.28)',
     waterReflectionOpacity: 0.82,
+    poolTopRatio: 0.76,
+    featherSideMarginRatio: 0.15,
   },
   maghrib: {
     assetPath: 'assets/themes/noor-premium-mosque.webp',
@@ -277,6 +309,7 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     illuminationColor: 'rgba(251, 191, 36, 0.4)',
     waterReflectionColor: 'rgba(251, 146, 60, 0.34)',
     waterReflectionOpacity: 0.9,
+    poolTopRatio: 0.718,
   },
   isha: {
     assetPath: 'assets/themes/noor-premium-mosque-night.webp',
@@ -300,39 +333,217 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     illuminationColor: 'rgba(251, 191, 36, 0.44)',
     waterReflectionColor: 'rgba(125, 211, 252, 0.26)',
     waterReflectionOpacity: 0.85,
+    poolTopRatio: 0.712,
   },
 };
+
+function CloudTileSvg({
+  cloudColor,
+  layer,
+}: {
+  cloudColor: string;
+  layer: 'back' | 'front';
+}) {
+  return (
+    <svg
+      viewBox="0 0 1200 220"
+      preserveAspectRatio="none"
+      className="h-full w-1/2 shrink-0 block"
+      aria-hidden="true"
+    >
+      {layer === 'back' ? (
+        <g fill={cloudColor} opacity="0.52">
+          <ellipse cx="140" cy="78" rx="145" ry="28" />
+          <ellipse cx="220" cy="68" rx="95" ry="22" />
+          <ellipse cx="520" cy="96" rx="170" ry="30" />
+          <ellipse cx="610" cy="84" rx="105" ry="24" />
+          <ellipse cx="930" cy="72" rx="150" ry="26" />
+          <ellipse cx="1030" cy="84" rx="115" ry="22" />
+          {/* Boundary clouds spanning seam cleanly at x=0 and x=1200 */}
+          <ellipse cx="0" cy="90" rx="110" ry="20" />
+          <ellipse cx="1200" cy="90" rx="110" ry="20" />
+        </g>
+      ) : (
+        <g fill={cloudColor} opacity="0.72">
+          <ellipse cx="280" cy="112" rx="135" ry="24" />
+          <ellipse cx="360" cy="102" rx="88" ry="18" />
+          <ellipse cx="760" cy="126" rx="160" ry="26" />
+          <ellipse cx="850" cy="114" rx="95" ry="20" />
+          <ellipse cx="1110" cy="104" rx="110" ry="22" />
+          <ellipse cx="-90" cy="104" rx="110" ry="22" />
+        </g>
+      )}
+    </svg>
+  );
+}
 
 function HeroAtmosphereLayer({
   spec,
   isDarkTheme,
+  coverRect,
+  heroAnimated,
+  enableWaterCanvas = true,
   testId,
 }: {
   spec: SceneAtmosphereSpec;
   isDarkTheme: boolean;
+  coverRect: CoverBoxRect;
+  heroAnimated: boolean;
+  enableWaterCanvas?: boolean;
   testId?: string;
 }) {
   const starOpacity = isDarkTheme ? Math.max(spec.starOpacity, 0.55) : spec.starOpacity;
+  const assetUrl = resolvePublicAsset(spec.assetPath);
+  const activeFilter = isDarkTheme ? spec.darkImgFilter : spec.imgFilter;
+
+  const waterPoolConfig: WaterPoolConfig = {
+    poolTopRatio: spec.poolTopRatio,
+    featherSideMarginRatio: spec.featherSideMarginRatio,
+    highlightColor: spec.waterReflectionColor,
+    highlightOpacity: spec.waterReflectionOpacity,
+  };
 
   return (
     <div
+      data-hero-animated={heroAnimated ? 'true' : 'false'}
       className="pointer-events-none select-none absolute inset-0 overflow-hidden"
       style={{ background: spec.skyBackdrop }}
     >
-      {/* Continuous Time-Based Mosque Landscape Artwork (composition locked across states) */}
+      {/* 1. Untouched Official Mosque Hero Base Artwork */}
       <img
-        src={resolvePublicAsset(spec.assetPath)}
+        src={assetUrl}
         alt="Realistic nature-integrated Islamic mosque with palm trees, gardens, and reflective water"
         data-testid={testId}
         referrerPolicy="no-referrer"
         className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
         style={{
           objectPosition: spec.objectPosition,
-          filter: isDarkTheme ? spec.darkImgFilter : spec.imgFilter,
+          filter: activeFilter,
         }}
       />
 
-      {/* Atmospheric Sky Scrim & Sunrise/Sunset Horizon Glow */}
+      {/* 2. Aligned Image-Space Organic Environmental Layers (Locked to 1200x896 Cover Box) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute overflow-hidden"
+        style={{
+          left: `${coverRect.offsetX}px`,
+          top: `${coverRect.offsetY}px`,
+          width: `${coverRect.drawW}px`,
+          height: `${coverRect.drawH}px`,
+        }}
+      >
+        {/* 2a. Natural Water Ripple Refraction + Gentle Shimmer Highlights */}
+        {enableWaterCanvas && (
+          <HeroWaterReflectionCanvas
+            assetUrl={assetUrl}
+            coverRect={{
+              offsetX: 0,
+              offsetY: 0,
+              drawW: coverRect.drawW,
+              drawH: coverRect.drawH,
+            }}
+            poolConfig={waterPoolConfig}
+            active={heroAnimated}
+            filterCss={activeFilter}
+          />
+        )}
+
+        {/* 2b. Subtle Wind Motion on Flanking Palms & Bushes (Safely Excluded Outside Minarets) */}
+        {heroAnimated && (
+          <>
+            <img
+              src={assetUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="noor-hero-palm-left pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
+              style={{
+                filter: activeFilter,
+                clipPath: 'inset(24% 79% 28% 0%)',
+                maskImage:
+                  'radial-gradient(ellipse 88% 82% at 8% 52%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.68) 54%, transparent 88%)',
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 88% 82% at 8% 52%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.68) 54%, transparent 88%)',
+              }}
+            />
+            <img
+              src={assetUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="noor-hero-palm-right pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
+              style={{
+                filter: activeFilter,
+                clipPath: 'inset(24% 0% 28% 79%)',
+                maskImage:
+                  'radial-gradient(ellipse 88% 82% at 92% 52%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.68) 54%, transparent 88%)',
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 88% 82% at 92% 52%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.68) 54%, transparent 88%)',
+              }}
+            />
+            {/* Foreground courtyard bushes along outer pool corners */}
+            <img
+              src={assetUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="noor-hero-shrub-breeze pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
+              style={{
+                filter: activeFilter,
+                clipPath: 'inset(62% 76% 28% 0%)',
+                maskImage:
+                  'radial-gradient(ellipse 85% 80% at 10% 66%, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.5) 55%, transparent 90%)',
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 85% 80% at 10% 66%, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.5) 55%, transparent 90%)',
+              }}
+            />
+
+            {/* Delicate Floating Breeze Pollen/Light Motes Over Palm Gardens */}
+            <span
+              className="noor-hero-breeze-mote-a absolute left-[10%] top-[44%] h-1 w-1 rounded-full bg-amber-100/80"
+            />
+            <span
+              className="noor-hero-breeze-mote-b absolute right-[11%] top-[46%] h-1 w-1 rounded-full bg-amber-100/80"
+            />
+          </>
+        )}
+
+        {/* 2c. Mosque Golden Window & Arch Sanctuary Illumination (Aligned to Architecture) */}
+        {spec.illuminationOpacity > 0 && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{ opacity: spec.illuminationOpacity }}
+          >
+            {/* Central Pishtaq Arch Lantern Glow */}
+            <div
+              className="noor-hero-lantern-glow absolute left-[43%] top-[51%] w-[14%] h-[18%] rounded-full blur-xl"
+              style={{
+                background: `radial-gradient(ellipse 65% 65% at 50% 55%, ${spec.illuminationColor} 0%, transparent 74%)`,
+              }}
+            />
+            {/* Flanking Colonnade Arched Window Glows */}
+            <div
+              className="noor-hero-lantern-glow-alt absolute left-[24%] top-[57%] w-[14%] h-[12%] rounded-full blur-lg"
+              style={{
+                background: `radial-gradient(ellipse 70% 60% at 50% 50%, ${spec.illuminationColor} 0%, transparent 76%)`,
+              }}
+            />
+            <div
+              className="noor-hero-lantern-glow-alt absolute left-[62%] top-[57%] w-[14%] h-[12%] rounded-full blur-lg"
+              style={{
+                background: `radial-gradient(ellipse 70% 60% at 50% 50%, ${spec.illuminationColor} 0%, transparent 76%)`,
+              }}
+            />
+            {/* Main Dome Collar Soft Sanctuary Glow */}
+            <div
+              className="noor-hero-lantern-glow absolute left-[40%] top-[41%] w-[20%] h-[12%] rounded-full blur-xl"
+              style={{
+                background: `radial-gradient(ellipse 65% 60% at 50% 50%, ${spec.illuminationColor} 0%, transparent 76%)`,
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 3. Atmospheric Sky Scrim & Sunrise/Sunset Horizon Glow */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[56%]"
@@ -344,25 +555,32 @@ function HeroAtmosphereLayer({
         style={{ background: spec.horizonWarmGlow }}
       />
 
-      {/* Gentle Drifting Atmospheric Cloud Wisps (GPU transform only) */}
-      {spec.cloudOpacity > 0 && (
+      {/* 4. Seamless Continuous Dual-Layer Drifting Sky Clouds (No Jump or Bounce) */}
+      {spec.cloudOpacity > 0 && heroAnimated && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[42%] overflow-hidden"
-          style={{ opacity: spec.cloudOpacity }}
+          className="pointer-events-none absolute inset-x-0 top-0 h-[44%] overflow-hidden"
+          style={{
+            opacity: spec.cloudOpacity,
+            filter: 'blur(12px)',
+            maskImage:
+              'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.95) 45%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.95) 45%, transparent 100%)',
+          }}
         >
-          <div
-            className="noor-hero-cloud-a absolute top-[10%] left-[6%] h-14 w-56 rounded-full blur-2xl"
-            style={{ background: spec.cloudColor }}
-          />
-          <div
-            className="noor-hero-cloud-b absolute top-[18%] right-[8%] h-12 w-48 rounded-full blur-2xl"
-            style={{ background: spec.cloudColor }}
-          />
+          <div className="noor-hero-cloud-loop-back absolute inset-y-0 left-0 flex w-[200%]">
+            <CloudTileSvg cloudColor={spec.cloudColor} layer="back" />
+            <CloudTileSvg cloudColor={spec.cloudColor} layer="back" />
+          </div>
+          <div className="noor-hero-cloud-loop-front absolute inset-y-0 left-0 flex w-[200%]">
+            <CloudTileSvg cloudColor={spec.cloudColor} layer="front" />
+            <CloudTileSvg cloudColor={spec.cloudColor} layer="front" />
+          </div>
         </div>
       )}
 
-      {/* Gentle Sun Halo Bloom during Dawn / Sunrise / Dhuhr / Asr / Maghrib */}
+      {/* 5. Gentle Sun Halo Bloom during Dawn / Sunrise / Dhuhr / Asr / Maghrib */}
       {spec.sunBloomOpacity > 0 && (
         <div
           aria-hidden="true"
@@ -374,7 +592,7 @@ function HeroAtmosphereLayer({
         />
       )}
 
-      {/* Lunar Crescent Halo Bloom Aligned Over Night Sky Moon */}
+      {/* 6. Lunar Crescent Halo Bloom Aligned Over Night Sky Moon */}
       {spec.moonAuraOpacity > 0 && (
         <div
           aria-hidden="true"
@@ -387,7 +605,7 @@ function HeroAtmosphereLayer({
         />
       )}
 
-      {/* Twinkling Star Glints for Fajr Dawn, Maghrib Dusk & Isha Night */}
+      {/* 7. Twinkling Star Glints for Fajr Dawn, Maghrib Dusk & Isha Night */}
       {starOpacity > 0 && (
         <div
           aria-hidden="true"
@@ -409,30 +627,6 @@ function HeroAtmosphereLayer({
             }}
           />
         </div>
-      )}
-
-      {/* Subtle Warm Sanctuary Mosque Illumination (Fajr, Maghrib, Isha) */}
-      {spec.illuminationOpacity > 0 && (
-        <div
-          aria-hidden="true"
-          className="noor-hero-lantern-glow pointer-events-none absolute top-[44%] left-1/2 -translate-x-1/2 h-28 w-72 rounded-full blur-2xl"
-          style={{
-            opacity: spec.illuminationOpacity,
-            background: `radial-gradient(ellipse 65% 58% at 50% 50%, ${spec.illuminationColor} 0%, transparent 74%)`,
-          }}
-        />
-      )}
-
-      {/* Gentle Pool Water Reflection Shimmer */}
-      {spec.waterReflectionOpacity > 0 && (
-        <div
-          aria-hidden="true"
-          className="noor-hero-water-shimmer pointer-events-none absolute bottom-[8%] left-1/2 -translate-x-1/2 h-24 w-[82%] rounded-full blur-xl"
-          style={{
-            opacity: spec.waterReflectionOpacity,
-            background: `radial-gradient(ellipse 65% 42% at 50% 50%, ${spec.waterReflectionColor} 0%, transparent 76%)`,
-          }}
-        />
       )}
     </div>
   );
@@ -509,6 +703,37 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
 
   const t = getTranslations(lang);
   const isDarkTheme = preferences.theme === 'dark';
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const heroAnimated = useHeroAnimationActive(
+    preferences.heroAnimationEnabled !== false,
+    heroSectionRef
+  );
+  const [coverRect, setCoverRect] = useState<CoverBoxRect>(() =>
+    computeHeroCoverRect(
+      typeof window !== 'undefined' ? window.innerWidth : 1200,
+      540
+    )
+  );
+
+  useEffect(() => {
+    const el = heroSectionRef.current;
+    if (!el) return;
+
+    const updateRect = () => {
+      const box = el.getBoundingClientRect();
+      setCoverRect(computeHeroCoverRect(box.width, box.height));
+    };
+
+    updateRect();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateRect);
+      return () => window.removeEventListener('resize', updateRect);
+    }
+
+    const observer = new ResizeObserver(updateRect);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const preloadUrls = useMemo(
     () => PREMIUM_MOSQUE_ASSET_PATHS.map((assetPath) => resolvePublicAsset(assetPath)),
@@ -667,12 +892,14 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
           1. FULL-BACKGROUND NATURE-INTEGRATED MOSQUE HERO ENVIRONMENT
          ===================================================================== */}
       <section
+        ref={heroSectionRef}
         aria-label={`QALB Premium 3D Prayer Hero (${displayedMeta.labelEnglish}${
           isPreviewMode ? ' · Preview Mode' : ''
         })`}
         data-hero-period={sceneTransition.baseKey}
         data-hero-target={displayedPeriod}
         data-hero-transitioning={sceneTransition.isTransitioning ? 'true' : 'false'}
+        data-hero-animated={heroAnimated ? 'true' : 'false'}
         className={`relative w-full overflow-hidden ${
           hasTopBanners
             ? 'pt-4 sm:pt-5'
@@ -685,6 +912,9 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
           <HeroAtmosphereLayer
             spec={baseSpec}
             isDarkTheme={isDarkTheme}
+            coverRect={coverRect}
+            heroAnimated={heroAnimated}
+            enableWaterCanvas
             testId="premium-mosque-hero-img"
           />
         </div>
@@ -707,6 +937,9 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
             <HeroAtmosphereLayer
               spec={overlaySpec}
               isDarkTheme={isDarkTheme}
+              coverRect={coverRect}
+              heroAnimated={heroAnimated}
+              enableWaterCanvas={false}
               testId="premium-mosque-hero-img-incoming"
             />
           </div>

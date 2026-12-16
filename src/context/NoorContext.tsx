@@ -241,6 +241,7 @@ const FALLBACK_PREFS: UserPreferences = {
   language: 'en',
   theme: 'dark',
   appTheme: 'classic',
+  heroAnimationEnabled: true,
   location: {
     city: 'Dhaka',
     country: 'Bangladesh',
@@ -364,6 +365,7 @@ function sanitizePreferences(raw?: Partial<UserPreferences>): UserPreferences {
     ...FALLBACK_PREFS,
     ...(raw ?? {}),
     appTheme: normalizeAppTheme(raw?.appTheme),
+    heroAnimationEnabled: raw?.heroAnimationEnabled !== false,
     locationAutoMode: raw?.locationAutoMode !== false,
     quranReadingMode: raw?.quranReadingMode === 'mushaf' ? 'mushaf' : 'verse',
     mushafTranslationMode:

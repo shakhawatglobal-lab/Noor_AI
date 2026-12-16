@@ -127,6 +127,7 @@ export interface UserPreferences {
   language: AppLanguage;
   theme: ThemeMode;
   appTheme?: AppThemeId;
+  heroAnimationEnabled?: boolean;
   location: UserLocation;
   locationAutoMode?: boolean;
   calculationMethod: CalculationMethodId;

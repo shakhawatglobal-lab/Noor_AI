@@ -418,20 +418,20 @@ function DynamicMosqueSkyBackdropSvg({
         <circle cx="0" cy="0" r={p.sunRadius} fill={p.sunCore} />
       </g>
 
-      {/* Soft Atmospheric Drifting Clouds */}
+      {/* Soft Continuous Looping Drifting Clouds */}
       <g fill={p.cloudFill} style={{ opacity: p.cloudOpacity }}>
-        <path
-          className="noor-hero-cloud-a"
-          d="M44 106 Q56 94 74 98 Q86 86 108 92 Q124 94 128 106 Q136 108 134 114 H42 Q36 110 44 106 Z"
-        />
-        <path
-          className="noor-hero-cloud-b"
-          d="M276 82 Q290 70 308 75 Q324 64 344 72 Q358 75 362 84 Q370 87 366 92 H274 Q268 87 276 82 Z"
-        />
-        <path
-          className="noor-hero-cloud-a"
-          d="M412 120 Q426 110 444 114 Q456 106 474 112 Q488 114 490 122 H410 Z"
-        />
+        <g className="noor-hero-cloud-loop-back">
+          <g>
+            <path d="M44 106 Q56 94 74 98 Q86 86 108 92 Q124 94 128 106 Q136 108 134 114 H42 Q36 110 44 106 Z" />
+            <path d="M276 82 Q290 70 308 75 Q324 64 344 72 Q358 75 362 84 Q370 87 366 92 H274 Q268 87 276 82 Z" />
+            <path d="M412 120 Q426 110 444 114 Q456 106 474 112 Q488 114 490 122 H410 Z" />
+          </g>
+          <g transform="translate(560, 0)">
+            <path d="M44 106 Q56 94 74 98 Q86 86 108 92 Q124 94 128 106 Q136 108 134 114 H42 Q36 110 44 106 Z" />
+            <path d="M276 82 Q290 70 308 75 Q324 64 344 72 Q358 75 362 84 Q370 87 366 92 H274 Q268 87 276 82 Z" />
+            <path d="M412 120 Q426 110 444 114 Q456 106 474 112 Q488 114 490 122 H410 Z" />
+          </g>
+        </g>
       </g>
     </svg>
   );
@@ -439,8 +439,10 @@ function DynamicMosqueSkyBackdropSvg({
 
 export function DynamicMosqueSkyBackdrop({
   period,
+  animated = true,
 }: {
   period: PrayerEnvironmentPeriod;
+  animated?: boolean;
 }) {
   const sceneTransition = usePrayerSceneTransition<PrayerEnvironmentPeriod>({
     targetKey: period,
@@ -453,6 +455,7 @@ export function DynamicMosqueSkyBackdrop({
       data-hero-period={sceneTransition.baseKey}
       data-hero-target={period}
       data-hero-transitioning={sceneTransition.isTransitioning ? 'true' : 'false'}
+      data-hero-animated={animated ? 'true' : 'false'}
       className="pointer-events-none absolute inset-0 overflow-hidden select-none"
     >
       <div className="pointer-events-none absolute inset-0 z-[1]">
@@ -584,8 +587,8 @@ function MosqueHeroIllustrationSvg({
         style={{ transition: 'fill 700ms ease' }}
       />
 
-      {/* Midground Oasis Trees Behind Courtyard */}
-      <g style={{ transition: 'fill 700ms ease' }}>
+      {/* Midground Oasis Trees Behind Courtyard (Gentle Breeze Anchored at Tree Bases) */}
+      <g className="noor-hero-palm-left" style={{ transition: 'fill 700ms ease', transformOrigin: '68px 180px' }}>
         <circle cx="48" cy="158" r="24" fill={p.treeMid} />
         <circle cx="43" cy="152" r="16" fill={p.treeLight} opacity="0.72" />
         <circle cx="88" cy="154" r="26" fill={p.treeDark} />
@@ -796,6 +799,8 @@ function MosqueHeroIllustrationSvg({
             rx="34"
             ry="32"
             fill={`url(#${sanctuaryGlowId})`}
+            className="noor-hero-lantern-glow"
+            style={{ transformOrigin: '175px 168px' }}
           />
         )}
         {/* Ornate Inner Sanctuary Arch Door */}
@@ -865,12 +870,24 @@ function MosqueHeroIllustrationSvg({
         fill={p.hillFront}
         style={{ transition: 'fill 700ms ease' }}
       />
-      <g style={{ transition: 'fill 700ms ease' }}>
+      <g className="noor-hero-palm-right" style={{ transition: 'fill 700ms ease', transformOrigin: '524px 186px' }}>
         <circle cx="516" cy="156" r="27" fill={p.treeDark} />
         <circle cx="510" cy="148" r="18" fill={p.treeMid} />
         <circle cx="545" cy="166" r="22" fill={p.treeLight} opacity="0.85" />
         <circle cx="16" cy="176" r="18" fill={p.treeMid} />
       </g>
+
+      {/* Subtle Courtyard Water Shimmer Strip along Base */}
+      <rect
+        x="110"
+        y="193"
+        width="340"
+        height="4"
+        rx="2"
+        fill={p.windowGlow > 0.3 ? p.windowWarm : p.horizonGlow}
+        opacity={p.windowGlow > 0.3 ? 0.18 : 0.24}
+        className="noor-hero-water-shimmer"
+      />
 
       {/* Atmospheric Period Tint Overlay */}
       {p.ambientOpacity > 0 && (
@@ -889,8 +906,10 @@ function MosqueHeroIllustrationSvg({
 
 export function MosqueHeroIllustration({
   period,
+  animated = true,
 }: {
   period: PrayerEnvironmentPeriod;
+  animated?: boolean;
 }) {
   const sceneTransition = usePrayerSceneTransition<PrayerEnvironmentPeriod>({
     targetKey: period,
@@ -898,7 +917,10 @@ export function MosqueHeroIllustration({
   });
 
   return (
-    <div className="relative w-full overflow-hidden select-none pointer-events-none">
+    <div
+      data-hero-animated={animated ? 'true' : 'false'}
+      className="relative w-full overflow-hidden select-none pointer-events-none"
+    >
       <div className="relative z-[1] w-full">
         <MosqueHeroIllustrationSvg period={sceneTransition.baseKey} />
       </div>

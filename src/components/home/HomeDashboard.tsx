@@ -58,6 +58,7 @@ import {
 import { PrayerCircularRing } from './PrayerCircularRing';
 import { Premium3DHomeDashboard } from './Premium3DHomeDashboard';
 import { UserAvatar } from '../profile/UserAvatar';
+import { useHeroAnimationActive } from '../../utils/heroSceneTransition';
 
 const DAILY_VERSES = [
   {
@@ -707,6 +708,12 @@ export function HomeDashboard() {
     }
   });
 
+  const classicHeroRef = useRef<HTMLElement | null>(null);
+  const classicHeroAnimated = useHeroAnimationActive(
+    preferences.heroAnimationEnabled !== false,
+    classicHeroRef
+  );
+
   if (preferences.appTheme === 'premium-3d') {
     return (
       <Premium3DHomeDashboard
@@ -766,6 +773,7 @@ export function HomeDashboard() {
         <div className="lg:col-span-6 space-y-5">
           {/* 1. DYNAMIC TIME-AWARE 3D MOSQUE PRAYER HERO CARD */}
           <section
+            ref={classicHeroRef}
             aria-label={`QALB Prayer Hero (${displayedMeta.labelEnglish}${isPreviewMode ? ' · Preview Mode' : ''})`}
             className={`relative rounded-[28px] overflow-hidden border shadow-[0_22px_52px_-20px_rgba(8,22,48,0.45)] transition-colors duration-[2400ms] ease-in-out ${
               displayedMeta.isDarkSky
@@ -775,7 +783,7 @@ export function HomeDashboard() {
           >
             {/* Dynamic Sky, Sun/Moon, Stars & Atmosphere Stage */}
             <div className="relative overflow-hidden">
-              <DynamicMosqueSkyBackdrop period={displayedPeriod} />
+              <DynamicMosqueSkyBackdrop period={displayedPeriod} animated={classicHeroAnimated} />
 
               {/* Top Controls & Next Prayer Header */}
               <div className="relative z-10 px-3.5 pt-3.5 sm:px-6 sm:pt-5">
@@ -999,7 +1007,7 @@ export function HomeDashboard() {
 
               {/* 3D Layered Mosque Skyline Artwork */}
               <div className="relative z-10 -mt-1 sm:-mt-2">
-                <MosqueHeroIllustration period={displayedPeriod} />
+                <MosqueHeroIllustration period={displayedPeriod} animated={classicHeroAnimated} />
               </div>
             </div>
 

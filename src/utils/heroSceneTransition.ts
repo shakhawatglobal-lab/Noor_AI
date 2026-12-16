@@ -175,6 +175,56 @@ export function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
+/**
+ * Determines whether subtle ambient Hero Header animations should actively run.
+ * Pauses cleanly when user disables Hero Animation, OS prefers-reduced-motion is active,
+ * the app/tab is backgrounded (`visibilitychange`), or the hero scrolls out of view.
+ */
+export function useHeroAnimationActive(
+  userEnabled: boolean,
+  viewportRef?: React.RefObject<HTMLElement | null>
+): boolean {
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const [isDocumentVisible, setIsDocumentVisible] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return true;
+    return document.visibilityState !== 'hidden';
+  });
+  const [isInViewport, setIsInViewport] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const syncVis = () => setIsDocumentVisible(document.visibilityState !== 'hidden');
+    syncVis();
+    document.addEventListener('visibilitychange', syncVis);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVis);
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = viewportRef?.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setIsInViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setIsInViewport(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.02 }
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  }, [viewportRef]);
+
+  return userEnabled && !prefersReducedMotion && isDocumentVisible && isInViewport;
+}
+
 export interface UsePrayerSceneTransitionOptions<TKey extends string = PrayerEnvironmentPeriod> {
   targetKey: TKey;
   getAssetUrl?: (key: TKey) => string | null;

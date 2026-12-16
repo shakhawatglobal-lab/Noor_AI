@@ -75,6 +75,7 @@ import type {
 } from '../../types/noor';
 import { resolveBrandMediaUrl } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
+import { usePrefersReducedMotion } from '../../utils/heroSceneTransition';
 import { navigateToInstallCenter } from '../../utils/installRoute';
 import {
   CALCULATION_METHOD_OPTIONS,
@@ -257,6 +258,7 @@ export function SettingsModule() {
       quranTranslitSize: 'md',
       quranLayout: 'comfortable',
       hijriAdjustment: 0,
+      heroAnimationEnabled: true,
     });
     setStatusNote('Display, typography, and reading layers restored to defaults safely.');
     setTimeout(() => setStatusNote(null), 3500);
@@ -324,7 +326,8 @@ export function SettingsModule() {
         category: 'preferences',
         label: lang === 'bn' ? 'থিম ও অ্যাপের ধরন' : lang === 'ar' ? 'المظهر والثيم' : 'Theme',
         valueHint: `${themeLabel} · ${preferences.theme === 'dark' ? 'Dark' : 'Light'}`,
-        keywords: 'theme themes appearance classic premium 3d dark light color mode',
+        keywords:
+          'theme themes appearance classic premium 3d dark light color mode hero animation water clouds wind',
         icon: <Palette className="h-[18px] w-[18px]" />,
         testId: 'settings-row-appearance',
       },
@@ -791,6 +794,15 @@ export function SettingsModule() {
                     )}
                   </button>
                 </div>
+
+                <HeroAnimationPreferenceRow
+                  enabled={preferences.heroAnimationEnabled !== false}
+                  onToggle={() =>
+                    void updatePreferences({
+                      heroAnimationEnabled: !(preferences.heroAnimationEnabled !== false),
+                    })
+                  }
+                />
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
                   <p className="text-xs text-[#5C7896] dark:text-[#8FB0D4]">
@@ -1905,6 +1917,57 @@ function ScaleOptionRow({
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+function HeroAnimationPreferenceRow({
+  enabled,
+  onToggle,
+}: {
+  enabled: boolean;
+  onToggle: () => void;
+}) {
+  const prefersReducedMotion = usePrefersReducedMotion();
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-sky-200/60 dark:border-sky-400/15">
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+          Hero Scene Animation
+        </p>
+        <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
+          Subtle water ripples, drifting clouds, gentle palm breeze, and warm mosque glow on Home
+        </p>
+        {prefersReducedMotion && enabled && (
+          <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+            Paused automatically because your device has Reduce Motion enabled.
+          </p>
+        )}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        aria-label="Toggle Hero Scene Animation"
+        data-testid="settings-toggle-hero-animation-btn"
+        onClick={onToggle}
+        className="min-h-[44px] px-3 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] inline-flex items-center gap-2.5 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-sky-400/60 cursor-pointer shrink-0"
+      >
+        <span
+          aria-hidden="true"
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+            enabled ? 'bg-emerald-500' : 'bg-slate-400/60 dark:bg-slate-600'
+          }`}
+        >
+          <span
+            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+              enabled ? 'translate-x-4.5' : 'translate-x-0.5'
+            }`}
+          />
+        </span>
+        <span>{enabled ? 'Enabled' : 'Static'}</span>
+      </button>
     </div>
   );
 }
