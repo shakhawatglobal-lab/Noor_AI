@@ -58,7 +58,8 @@ import {
 import { PrayerCircularRing } from './PrayerCircularRing';
 import { Premium3DHomeDashboard } from './Premium3DHomeDashboard';
 import { UserAvatar } from '../profile/UserAvatar';
-import { useHeroAnimationActive } from '../../utils/heroSceneTransition';
+import { useHeroAnimationState } from '../../utils/heroSceneTransition';
+import { HeroDiagnosticsOverlay } from './HeroDiagnosticsOverlay';
 
 const DAILY_VERSES = [
   {
@@ -709,10 +710,11 @@ export function HomeDashboard() {
   });
 
   const classicHeroRef = useRef<HTMLElement | null>(null);
-  const classicHeroAnimated = useHeroAnimationActive(
+  const classicHeroAnimState = useHeroAnimationState(
     preferences.heroAnimationEnabled !== false,
     classicHeroRef
   );
+  const classicHeroAnimated = classicHeroAnimState.active;
 
   if (preferences.appTheme === 'premium-3d') {
     return (
@@ -1010,6 +1012,13 @@ export function HomeDashboard() {
                 <MosqueHeroIllustration period={displayedPeriod} animated={classicHeroAnimated} />
               </div>
             </div>
+
+            {import.meta.env.DEV && (
+              <HeroDiagnosticsOverlay
+                themeLabel="classic"
+                animState={classicHeroAnimState}
+              />
+            )}
 
             {/* Salah Progress Track Bar Directly Below Mosque Base */}
             <div className="relative z-10 bg-white/95 dark:bg-[#0E1E3A]/96 border-t border-sky-200/70 dark:border-sky-400/20 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">

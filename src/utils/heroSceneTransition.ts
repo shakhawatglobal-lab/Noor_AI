@@ -175,15 +175,30 @@ export function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
+export type HeroAnimationPauseReason =
+  | 'none'
+  | 'user-disabled'
+  | 'reduced-motion'
+  | 'tab-hidden'
+  | 'out-of-viewport';
+
+export interface HeroAnimationState {
+  active: boolean;
+  userEnabled: boolean;
+  prefersReducedMotion: boolean;
+  isDocumentVisible: boolean;
+  isInViewport: boolean;
+  pauseReason: HeroAnimationPauseReason;
+}
+
 /**
- * Determines whether subtle ambient Hero Header animations should actively run.
- * Pauses cleanly when user disables Hero Animation, OS prefers-reduced-motion is active,
- * the app/tab is backgrounded (`visibilitychange`), or the hero scrolls out of view.
+ * Tracks whether subtle ambient Hero Header animations should actively run,
+ * returning both the boolean `active` flag and exact pause reason for diagnostics.
  */
-export function useHeroAnimationActive(
+export function useHeroAnimationState(
   userEnabled: boolean,
   viewportRef?: React.RefObject<HTMLElement | null>
-): boolean {
+): HeroAnimationState {
   const prefersReducedMotion = usePrefersReducedMotion();
   const [isDocumentVisible, setIsDocumentVisible] = useState<boolean>(() => {
     if (typeof document === 'undefined') return true;
@@ -196,8 +211,12 @@ export function useHeroAnimationActive(
     const syncVis = () => setIsDocumentVisible(document.visibilityState !== 'hidden');
     syncVis();
     document.addEventListener('visibilitychange', syncVis);
+    window.addEventListener('focus', syncVis);
+    window.addEventListener('pageshow', syncVis);
     return () => {
       document.removeEventListener('visibilitychange', syncVis);
+      window.removeEventListener('focus', syncVis);
+      window.removeEventListener('pageshow', syncVis);
     };
   }, []);
 
@@ -209,12 +228,12 @@ export function useHeroAnimationActive(
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        const entry = entries[0];
-        if (entry) {
-          setIsInViewport(entry.isIntersecting);
+        const latest = entries[entries.length - 1];
+        if (latest) {
+          setIsInViewport(latest.isIntersecting);
         }
       },
-      { threshold: 0.02 }
+      { threshold: 0.01, rootMargin: '60px 0px' }
     );
     observer.observe(el);
     return () => {
@@ -222,7 +241,37 @@ export function useHeroAnimationActive(
     };
   }, [viewportRef]);
 
-  return userEnabled && !prefersReducedMotion && isDocumentVisible && isInViewport;
+  let pauseReason: HeroAnimationPauseReason = 'none';
+  if (!userEnabled) {
+    pauseReason = 'user-disabled';
+  } else if (prefersReducedMotion) {
+    pauseReason = 'reduced-motion';
+  } else if (!isDocumentVisible) {
+    pauseReason = 'tab-hidden';
+  } else if (!isInViewport) {
+    pauseReason = 'out-of-viewport';
+  }
+
+  return {
+    active: pauseReason === 'none',
+    userEnabled,
+    prefersReducedMotion,
+    isDocumentVisible,
+    isInViewport,
+    pauseReason,
+  };
+}
+
+/**
+ * Determines whether subtle ambient Hero Header animations should actively run.
+ * Pauses cleanly when user disables Hero Animation, OS prefers-reduced-motion is active,
+ * the app/tab is backgrounded (`visibilitychange`), or the hero scrolls out of view.
+ */
+export function useHeroAnimationActive(
+  userEnabled: boolean,
+  viewportRef?: React.RefObject<HTMLElement | null>
+): boolean {
+  return useHeroAnimationState(userEnabled, viewportRef).active;
 }
 
 export interface UsePrayerSceneTransitionOptions<TKey extends string = PrayerEnvironmentPeriod> {

@@ -418,9 +418,9 @@ function DynamicMosqueSkyBackdropSvg({
         <circle cx="0" cy="0" r={p.sunRadius} fill={p.sunCore} />
       </g>
 
-      {/* Soft Continuous Looping Drifting Clouds */}
-      <g fill={p.cloudFill} style={{ opacity: p.cloudOpacity }}>
-        <g className="noor-hero-cloud-loop-back">
+      {/* Soft Continuous Looping Dual-Layer Drifting Clouds */}
+      <g fill={p.cloudFill} style={{ opacity: Math.max(0.45, p.cloudOpacity) }}>
+        <g className="noor-hero-cloud-loop-back" opacity="0.72">
           <g>
             <path d="M44 106 Q56 94 74 98 Q86 86 108 92 Q124 94 128 106 Q136 108 134 114 H42 Q36 110 44 106 Z" />
             <path d="M276 82 Q290 70 308 75 Q324 64 344 72 Q358 75 362 84 Q370 87 366 92 H274 Q268 87 276 82 Z" />
@@ -430,6 +430,16 @@ function DynamicMosqueSkyBackdropSvg({
             <path d="M44 106 Q56 94 74 98 Q86 86 108 92 Q124 94 128 106 Q136 108 134 114 H42 Q36 110 44 106 Z" />
             <path d="M276 82 Q290 70 308 75 Q324 64 344 72 Q358 75 362 84 Q370 87 366 92 H274 Q268 87 276 82 Z" />
             <path d="M412 120 Q426 110 444 114 Q456 106 474 112 Q488 114 490 122 H410 Z" />
+          </g>
+        </g>
+        <g className="noor-hero-cloud-loop-front" opacity="0.58">
+          <g>
+            <path d="M135 66 Q150 54 170 59 Q186 48 206 56 Q220 60 222 68 H132 Z" />
+            <path d="M360 132 Q374 121 392 125 Q405 117 422 124 Q434 127 436 134 H358 Z" />
+          </g>
+          <g transform="translate(560, 0)">
+            <path d="M135 66 Q150 54 170 59 Q186 48 206 56 Q220 60 222 68 H132 Z" />
+            <path d="M360 132 Q374 121 392 125 Q405 117 422 124 Q434 127 436 134 H358 Z" />
           </g>
         </g>
       </g>
@@ -877,17 +887,38 @@ function MosqueHeroIllustrationSvg({
         <circle cx="16" cy="176" r="18" fill={p.treeMid} />
       </g>
 
-      {/* Subtle Courtyard Water Shimmer Strip along Base */}
-      <rect
-        x="110"
-        y="193"
-        width="340"
-        height="4"
-        rx="2"
-        fill={p.windowGlow > 0.3 ? p.windowWarm : p.horizonGlow}
-        opacity={p.windowGlow > 0.3 ? 0.18 : 0.24}
-        className="noor-hero-water-shimmer"
-      />
+      {/* Courtyard Water Reflection Pool & Calm Shimmer Ripples along Base */}
+      <g>
+        <rect
+          x="0"
+          y="186"
+          width="560"
+          height="12"
+          fill={p.archOuterDark}
+          opacity="0.34"
+        />
+        <rect
+          x="90"
+          y="189"
+          width="380"
+          height="2.5"
+          rx="1.25"
+          fill={p.windowGlow > 0.3 ? p.windowWarm : p.horizonGlow}
+          opacity={p.windowGlow > 0.3 ? 0.45 : 0.55}
+          className="noor-hero-water-shimmer"
+        />
+        <rect
+          x="145"
+          y="193.5"
+          width="270"
+          height="2.2"
+          rx="1.1"
+          fill={p.windowGlow > 0.3 ? '#FEF08A' : '#E0F2FE'}
+          opacity={p.windowGlow > 0.3 ? 0.42 : 0.5}
+          className="noor-hero-water-shimmer"
+          style={{ animationDelay: '1.6s' }}
+        />
+      </g>
 
       {/* Atmospheric Period Tint Overlay */}
       {p.ambientOpacity > 0 && (
