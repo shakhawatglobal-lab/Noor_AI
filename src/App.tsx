@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AIAssistantModule } from './components/assistant/AIAssistantModule';
 import { AdminControlPanel } from './components/admin/AdminControlPanel';
 import { HomeDashboard } from './components/home/HomeDashboard';
@@ -32,6 +32,9 @@ function NoorContent() {
   const [showSplash, setShowSplash] = useState<boolean>(
     () => !isInstallRouteActive()
   );
+  const handleSplashFinish = useCallback(() => {
+    setShowSplash(false);
+  }, []);
   const t = getTranslations(preferences.language);
 
   useEffect(() => {
@@ -91,7 +94,7 @@ function NoorContent() {
   }
 
   if (showSplash) {
-    return <SplashScreen onFinish={() => setShowSplash(false)} />;
+    return <SplashScreen onFinish={handleSplashFinish} />;
   }
 
   if (loadingState) {
