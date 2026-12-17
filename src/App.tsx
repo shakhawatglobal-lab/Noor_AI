@@ -58,30 +58,24 @@ function NoorContent() {
   }, []);
 
   useEffect(() => {
-    const isInsidePdfZoom = (target: EventTarget | null) =>
-      target instanceof Element &&
-      Boolean(target.closest('[data-allow-pinch-zoom="true"], .pdf-reader-stage'));
-
     const onGesture = (e: Event) => {
-      e.preventDefault();
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length > 1 && !isInsidePdfZoom(e.target)) {
-        e.preventDefault();
+      if (
+        e.target instanceof Element &&
+        e.target.closest('[data-allow-pinch-zoom="true"], .pdf-reader-stage')
+      ) {
+        return;
       }
+      e.preventDefault();
     };
 
     document.addEventListener('gesturestart', onGesture, { passive: false });
     document.addEventListener('gesturechange', onGesture, { passive: false });
     document.addEventListener('gestureend', onGesture, { passive: false });
-    document.addEventListener('touchmove', onTouchMove, { passive: false });
 
     return () => {
       document.removeEventListener('gesturestart', onGesture);
       document.removeEventListener('gesturechange', onGesture);
       document.removeEventListener('gestureend', onGesture);
-      document.removeEventListener('touchmove', onTouchMove);
     };
   }, []);
 

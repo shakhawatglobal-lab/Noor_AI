@@ -24,12 +24,10 @@
 
   html {
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
     overflow-x: clip;
     touch-action: pan-y;
     overscroll-behavior-x: none;
-    overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -38,7 +36,6 @@
     max-width: 100%;
     touch-action: pan-y;
     overscroll-behavior-x: none;
-    overscroll-behavior-y: contain;
   }
 
   button,
@@ -750,37 +747,8 @@
 }
 
 /* ============================================================================
-   CINEMATIC PRAYER-BASED HERO AMBIENT MOTION (GPU-Composited Opacity & Transform Only)
+   MOSQUE HERO ENVIRONMENTAL MOTION (Strictly Water, Clouds & Palm Leaves Only)
    ============================================================================ */
-@keyframes noorHeroStarTwinkle {
-  0%, 100% {
-    opacity: 0.42;
-    transform: scale3d(0.96, 0.96, 1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale3d(1.04, 1.04, 1);
-  }
-}
-
-@keyframes noorHeroCloudDriftSlow {
-  0% {
-    transform: translate3d(-14px, 0px, 0);
-  }
-  100% {
-    transform: translate3d(16px, 2px, 0);
-  }
-}
-
-@keyframes noorHeroCloudDriftAlt {
-  0% {
-    transform: translate3d(14px, 0px, 0);
-  }
-  100% {
-    transform: translate3d(-16px, -2px, 0);
-  }
-}
-
 @keyframes noorHeroCloudLoopForward {
   0% {
     transform: translate3d(0%, 0, 0);
@@ -790,229 +758,116 @@
   }
 }
 
-@keyframes noorHeroCloudLoopBackward {
+@keyframes noorHeroPalmLeafWindLeft {
   0% {
-    transform: translate3d(-50%, 0, 0);
+    transform: skewX(0deg) rotate(0deg);
+  }
+  23% {
+    transform: skewX(-0.95deg) rotate(0.75deg);
+  }
+  52% {
+    transform: skewX(0.55deg) rotate(-0.42deg);
+  }
+  78% {
+    transform: skewX(-0.7deg) rotate(0.55deg);
   }
   100% {
-    transform: translate3d(0%, 0, 0);
+    transform: skewX(0deg) rotate(0deg);
   }
 }
 
-@keyframes noorHeroPalmWindLeft {
+@keyframes noorHeroPalmLeafWindRight {
   0% {
-    transform: translate3d(0px, 0px, 0) skewX(0deg) rotate(0deg);
+    transform: skewX(0deg) rotate(0deg);
   }
-  24% {
-    transform: translate3d(3.8px, -1px, 0) skewX(-1.35deg) rotate(1.35deg);
+  27% {
+    transform: skewX(0.9deg) rotate(-0.72deg);
   }
-  51% {
-    transform: translate3d(-2.2px, 0.5px, 0) skewX(0.85deg) rotate(-0.85deg);
+  57% {
+    transform: skewX(-0.5deg) rotate(0.4deg);
   }
-  76% {
-    transform: translate3d(2.8px, -0.6px, 0) skewX(-1.05deg) rotate(1.05deg);
+  82% {
+    transform: skewX(0.68deg) rotate(-0.54deg);
   }
   100% {
-    transform: translate3d(0px, 0px, 0) skewX(0deg) rotate(0deg);
-  }
-}
-
-@keyframes noorHeroPalmWindRight {
-  0% {
-    transform: translate3d(0px, 0px, 0) skewX(0deg) rotate(0deg);
-  }
-  29% {
-    transform: translate3d(-3.6px, -0.9px, 0) skewX(1.3deg) rotate(-1.25deg);
-  }
-  58% {
-    transform: translate3d(2.1px, 0.4px, 0) skewX(-0.8deg) rotate(0.78deg);
-  }
-  81% {
-    transform: translate3d(-2.6px, -0.5px, 0) skewX(1deg) rotate(-0.96deg);
-  }
-  100% {
-    transform: translate3d(0px, 0px, 0) skewX(0deg) rotate(0deg);
-  }
-}
-
-@keyframes noorHeroFoliageBreeze {
-  0%, 100% {
-    transform: translate3d(0px, 0px, 0) skewX(0deg) rotate(0deg);
-  }
-  37% {
-    transform: translate3d(2.8px, -0.4px, 0) skewX(-1.15deg) rotate(0.85deg);
-  }
-  71% {
-    transform: translate3d(-1.9px, 0.3px, 0) skewX(0.75deg) rotate(-0.55deg);
-  }
-}
-
-@keyframes noorHeroBreezeMote {
-  0% {
-    opacity: 0;
-    transform: translate3d(-10px, 6px, 0) scale3d(0.85, 0.85, 1);
-  }
-  28% {
-    opacity: 0.78;
-  }
-  74% {
-    opacity: 0.48;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(24px, -14px, 0) scale3d(1.1, 1.1, 1);
+    transform: skewX(0deg) rotate(0deg);
   }
 }
 
 @keyframes noorHeroWaterShimmer {
   0%, 100% {
     opacity: 0.42;
-    transform: translate3d(-14px, 0, 0) scaleX(0.95);
+    transform: translate3d(-10px, 0, 0) scaleX(0.97);
   }
   50% {
-    opacity: 1;
-    transform: translate3d(14px, 0, 0) scaleX(1.05);
+    opacity: 0.88;
+    transform: translate3d(10px, 0, 0) scaleX(1.03);
   }
-}
-
-@keyframes noorHeroLanternGlow {
-  0%, 100% {
-    opacity: 0.46;
-    transform: scale3d(0.94, 0.94, 1);
-  }
-  42% {
-    opacity: 1;
-    transform: scale3d(1.09, 1.09, 1);
-  }
-  72% {
-    opacity: 0.68;
-    transform: scale3d(1.01, 1.01, 1);
-  }
-}
-
-@keyframes noorHeroCelestialBreath {
-  0%, 100% {
-    opacity: 0.68;
-    transform: translate3d(-50%, 0, 0) scale3d(0.95, 0.95, 1);
-  }
-  50% {
-    opacity: 1;
-    transform: translate3d(-50%, 0, 0) scale3d(1.07, 1.07, 1);
-  }
-}
-
-.noor-hero-star-a {
-  will-change: opacity, transform;
-  animation: noorHeroStarTwinkle 4.8s ease-in-out infinite;
-}
-
-.noor-hero-star-b {
-  will-change: opacity, transform;
-  animation: noorHeroStarTwinkle 6.2s ease-in-out 1.5s infinite;
-}
-
-.noor-hero-cloud-a {
-  will-change: transform;
-  animation: noorHeroCloudDriftSlow 26s ease-in-out infinite alternate;
-}
-
-.noor-hero-cloud-b {
-  will-change: transform;
-  animation: noorHeroCloudDriftAlt 32s ease-in-out infinite alternate;
 }
 
 .noor-hero-cloud-loop-back {
   will-change: transform;
-  animation: noorHeroCloudLoopForward 54s linear infinite;
+  animation: noorHeroCloudLoopForward 64s linear infinite;
 }
 
 .noor-hero-cloud-loop-front {
   will-change: transform;
-  animation: noorHeroCloudLoopForward 34s linear infinite;
+  animation: noorHeroCloudLoopForward 42s linear infinite;
 }
 
-.noor-hero-palm-left {
-  transform-origin: 10% 74%;
+.noor-hero-palm-leaf-left {
   will-change: transform;
-  animation: noorHeroPalmWindLeft 6.1s ease-in-out infinite;
+  animation: noorHeroPalmLeafWindLeft 6.6s ease-in-out infinite;
 }
 
-.noor-hero-palm-right {
-  transform-origin: 90% 74%;
+.noor-hero-palm-leaf-left-alt {
   will-change: transform;
-  animation: noorHeroPalmWindRight 6.9s ease-in-out 1.1s infinite;
+  animation: noorHeroPalmLeafWindLeft 7.4s ease-in-out 1.4s infinite;
 }
 
-.noor-hero-shrub-breeze {
-  transform-origin: bottom center;
+.noor-hero-palm-leaf-right {
   will-change: transform;
-  animation: noorHeroFoliageBreeze 5.3s ease-in-out 0.6s infinite;
+  animation: noorHeroPalmLeafWindRight 7.1s ease-in-out 0.9s infinite;
 }
 
-.noor-hero-breeze-mote-a {
-  will-change: opacity, transform;
-  animation: noorHeroBreezeMote 7.4s ease-in-out infinite;
-}
-
-.noor-hero-breeze-mote-b {
-  will-change: opacity, transform;
-  animation: noorHeroBreezeMote 9.1s ease-in-out 2.6s infinite;
+.noor-hero-palm-leaf-right-alt {
+  will-change: transform;
+  animation: noorHeroPalmLeafWindRight 6.4s ease-in-out 2.1s infinite;
 }
 
 .noor-hero-water-shimmer {
   will-change: opacity, transform;
-  animation: noorHeroWaterShimmer 4.6s ease-in-out infinite;
+  animation: noorHeroWaterShimmer 5.2s ease-in-out infinite;
 }
 
-.noor-hero-lantern-glow {
-  will-change: opacity, transform;
-  animation: noorHeroLanternGlow 4.8s ease-in-out infinite;
-}
-
-.noor-hero-lantern-glow-alt {
-  will-change: opacity, transform;
-  animation: noorHeroLanternGlow 6.1s ease-in-out 1.6s infinite;
-}
-
-.noor-hero-celestial-breath {
-  will-change: opacity, transform;
-  animation: noorHeroCelestialBreath 6.2s ease-in-out infinite;
-}
-
-[data-hero-animated="false"] .noor-hero-star-a,
-[data-hero-animated="false"] .noor-hero-star-b,
-[data-hero-animated="false"] .noor-hero-cloud-a,
-[data-hero-animated="false"] .noor-hero-cloud-b,
 [data-hero-animated="false"] .noor-hero-cloud-loop-back,
 [data-hero-animated="false"] .noor-hero-cloud-loop-front,
-[data-hero-animated="false"] .noor-hero-palm-left,
-[data-hero-animated="false"] .noor-hero-palm-right,
-[data-hero-animated="false"] .noor-hero-shrub-breeze,
-[data-hero-animated="false"] .noor-hero-breeze-mote-a,
-[data-hero-animated="false"] .noor-hero-breeze-mote-b,
-[data-hero-animated="false"] .noor-hero-water-shimmer,
-[data-hero-animated="false"] .noor-hero-lantern-glow,
-[data-hero-animated="false"] .noor-hero-lantern-glow-alt,
-[data-hero-animated="false"] .noor-hero-celestial-breath {
+[data-hero-animated="false"] .noor-hero-palm-leaf-left,
+[data-hero-animated="false"] .noor-hero-palm-leaf-left-alt,
+[data-hero-animated="false"] .noor-hero-palm-leaf-right,
+[data-hero-animated="false"] .noor-hero-palm-leaf-right-alt,
+[data-hero-animated="false"] .noor-hero-water-shimmer {
+  animation-play-state: paused !important;
+}
+
+[data-hero-motion-disabled="true"] .noor-hero-cloud-loop-back,
+[data-hero-motion-disabled="true"] .noor-hero-cloud-loop-front,
+[data-hero-motion-disabled="true"] .noor-hero-palm-leaf-left,
+[data-hero-motion-disabled="true"] .noor-hero-palm-leaf-left-alt,
+[data-hero-motion-disabled="true"] .noor-hero-palm-leaf-right,
+[data-hero-motion-disabled="true"] .noor-hero-palm-leaf-right-alt,
+[data-hero-motion-disabled="true"] .noor-hero-water-shimmer {
   animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .noor-hero-star-a,
-  .noor-hero-star-b,
-  .noor-hero-cloud-a,
-  .noor-hero-cloud-b,
   .noor-hero-cloud-loop-back,
   .noor-hero-cloud-loop-front,
-  .noor-hero-palm-left,
-  .noor-hero-palm-right,
-  .noor-hero-shrub-breeze,
-  .noor-hero-breeze-mote-a,
-  .noor-hero-breeze-mote-b,
+  .noor-hero-palm-leaf-left,
+  .noor-hero-palm-leaf-left-alt,
+  .noor-hero-palm-leaf-right,
+  .noor-hero-palm-leaf-right-alt,
   .noor-hero-water-shimmer,
-  .noor-hero-lantern-glow,
-  .noor-hero-lantern-glow-alt,
-  .noor-hero-celestial-breath,
   .noor-splash-cloud-back,
   .noor-splash-cloud-front,
   .noor-splash-birds-a,

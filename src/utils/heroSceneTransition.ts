@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import type { PrayerEnvironmentPeriod } from './prayerEnvironment';
 
@@ -233,7 +233,7 @@ export function useHeroAnimationState(
           setIsInViewport(latest.isIntersecting);
         }
       },
-      { threshold: 0.01, rootMargin: '60px 0px' }
+      { threshold: 0, rootMargin: '120px 0px' }
     );
     observer.observe(el);
     return () => {
@@ -241,25 +241,27 @@ export function useHeroAnimationState(
     };
   }, [viewportRef]);
 
-  let pauseReason: HeroAnimationPauseReason = 'none';
-  if (!userEnabled) {
-    pauseReason = 'user-disabled';
-  } else if (prefersReducedMotion) {
-    pauseReason = 'reduced-motion';
-  } else if (!isDocumentVisible) {
-    pauseReason = 'tab-hidden';
-  } else if (!isInViewport) {
-    pauseReason = 'out-of-viewport';
-  }
+  return useMemo(() => {
+    let pauseReason: HeroAnimationPauseReason = 'none';
+    if (!userEnabled) {
+      pauseReason = 'user-disabled';
+    } else if (prefersReducedMotion) {
+      pauseReason = 'reduced-motion';
+    } else if (!isDocumentVisible) {
+      pauseReason = 'tab-hidden';
+    } else if (!isInViewport) {
+      pauseReason = 'out-of-viewport';
+    }
 
-  return {
-    active: pauseReason === 'none',
-    userEnabled,
-    prefersReducedMotion,
-    isDocumentVisible,
-    isInViewport,
-    pauseReason,
-  };
+    return {
+      active: pauseReason === 'none',
+      userEnabled,
+      prefersReducedMotion,
+      isDocumentVisible,
+      isInViewport,
+      pauseReason,
+    };
+  }, [userEnabled, prefersReducedMotion, isDocumentVisible, isInViewport]);
 }
 
 /**

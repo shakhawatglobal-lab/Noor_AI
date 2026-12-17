@@ -810,6 +810,7 @@ export function HomeDashboard() {
                 <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
+                    data-hero-ui-obstacle="true"
                     onClick={() => openTool('prayer-times')}
                     aria-label="Prayer alerts and Adhan notifications"
                     title="Prayer alerts & Adhan settings"
@@ -828,6 +829,7 @@ export function HomeDashboard() {
                   </button>
 
                   <div
+                    data-hero-ui-obstacle="true"
                     className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] font-semibold backdrop-blur-md shadow-sm transition-colors duration-[2400ms] ease-in-out ${
                       displayedMeta.isDarkSky
                         ? 'bg-[#08152B]/55 border border-white/20 text-white'
@@ -840,7 +842,7 @@ export function HomeDashboard() {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div data-hero-ui-obstacle="true" className="flex items-center gap-1.5">
                     <button
                       type="button"
                       data-testid="home-profile-chip"
@@ -923,7 +925,10 @@ export function HomeDashboard() {
                 {/* Center Countdown + Right Circular Ring */}
                 <div className="mt-4 flex items-center justify-between gap-2 sm:gap-3">
                   <div className="min-w-0 flex-1 text-center sm:text-left">
-                    <div className="inline-flex sm:flex items-baseline gap-1.5 sm:gap-2 flex-wrap justify-center sm:justify-start">
+                    <div
+                      data-hero-ui-obstacle="true"
+                      className="inline-flex sm:flex items-baseline gap-1.5 sm:gap-2 flex-wrap justify-center sm:justify-start"
+                    >
                       <span
                         className={`text-sm sm:text-base font-bold transition-colors duration-[2400ms] ease-in-out ${
                           displayedMeta.isDarkSky ? 'text-sky-200' : 'text-[#0369A1]'
@@ -950,7 +955,8 @@ export function HomeDashboard() {
                     </div>
 
                     <h1
-                      className={`font-mono-num mt-1 text-[34px] sm:text-[44px] font-bold tracking-tight leading-none transition-colors duration-[2400ms] ease-in-out ${
+                      data-hero-ui-obstacle="true"
+                      className={`font-mono-num w-fit mx-auto sm:mx-0 mt-1 text-[34px] sm:text-[44px] font-bold tracking-tight leading-none transition-colors duration-[2400ms] ease-in-out ${
                         displayedMeta.isDarkSky
                           ? 'text-white drop-shadow-[0_2px_10px_rgba(4,12,28,0.45)]'
                           : 'text-[#0C1E38]'
@@ -961,7 +967,10 @@ export function HomeDashboard() {
 
                     {/* Location Selector Pill + Atmosphere Period Hint */}
                     <div className="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                      <div className="inline-flex items-center gap-1 rounded-full bg-[#0E1E38]/92 border border-sky-300/30 pl-3 pr-1.5 py-1 text-white shadow-md max-w-full">
+                      <div
+                        data-hero-ui-obstacle="true"
+                        className="inline-flex items-center gap-1 rounded-full bg-[#0E1E38]/92 border border-sky-300/30 pl-3 pr-1.5 py-1 text-white shadow-md max-w-full"
+                      >
                         <button
                           type="button"
                           onClick={() => openTool('prayer-times')}
@@ -984,6 +993,7 @@ export function HomeDashboard() {
                       </div>
 
                       <span
+                        data-hero-ui-obstacle="true"
                         className={`text-[11px] font-semibold tracking-tight transition-colors duration-[2400ms] ease-in-out ${
                           displayedMeta.isDarkSky
                             ? 'text-white/85 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)]'
@@ -998,12 +1008,14 @@ export function HomeDashboard() {
                   </div>
 
                   {/* Right: Cycle Ring */}
-                  <PrayerCircularRing
-                    progressPercent={cycleMetrics.elapsedPercent}
-                    remainingPercent={cycleMetrics.remainingPercent}
-                    nextPrayerName={nextPrayerEnglish}
-                    heroTone={displayedMeta.isDarkSky ? 'dark' : 'light'}
-                  />
+                  <div data-hero-ui-obstacle="true" className="shrink-0">
+                    <PrayerCircularRing
+                      progressPercent={cycleMetrics.elapsedPercent}
+                      remainingPercent={cycleMetrics.remainingPercent}
+                      nextPrayerName={nextPrayerEnglish}
+                      heroTone={displayedMeta.isDarkSky ? 'dark' : 'light'}
+                    />
+                  </div>
                 </div>
               </div>
 

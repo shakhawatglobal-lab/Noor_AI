@@ -1,10 +1,11 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   HERO_CROSSFADE_DURATION_MS,
   HERO_CROSSFADE_EASING,
   usePrayerSceneTransition,
 } from '../../utils/heroSceneTransition';
 import type { PrayerEnvironmentPeriod } from '../../utils/prayerEnvironment';
+import { HeroShootingStarsCanvas } from './HeroShootingStarsCanvas';
 
 interface PeriodPalette {
   skyTop: string;
@@ -369,32 +370,18 @@ function DynamicMosqueSkyBackdropSvg({
       <rect x="0" y="0" width="560" height="360" fill={`url(#${skyGradId})`} />
       <rect x="0" y="0" width="560" height="360" fill={`url(#${horizonGradId})`} />
 
-      {/* Night / Pre-Dawn Stars (split for calm staggered twinkling) */}
+      {/* Night / Pre-Dawn Stars (Static) */}
       <g style={{ opacity: p.starOpacity }}>
-        <g className="noor-hero-star-a">
-          {STARS.filter((_, idx) => idx % 2 === 0).map((s, idx) => (
-            <circle
-              key={`a-${idx}`}
-              cx={s.cx}
-              cy={s.cy}
-              r={s.r}
-              fill="#FFFBEB"
-              fillOpacity={s.o}
-            />
-          ))}
-        </g>
-        <g className="noor-hero-star-b">
-          {STARS.filter((_, idx) => idx % 2 === 1).map((s, idx) => (
-            <circle
-              key={`b-${idx}`}
-              cx={s.cx}
-              cy={s.cy}
-              r={s.r}
-              fill="#FFFBEB"
-              fillOpacity={s.o}
-            />
-          ))}
-        </g>
+        {STARS.map((s, idx) => (
+          <circle
+            key={`star-${idx}`}
+            cx={s.cx}
+            cy={s.cy}
+            r={s.r}
+            fill="#FFFBEB"
+            fillOpacity={s.o}
+          />
+        ))}
       </g>
 
       {/* Crescent Moon (Isha & Faint Dawn) */}
@@ -454,13 +441,78 @@ export function DynamicMosqueSkyBackdrop({
   period: PrayerEnvironmentPeriod;
   animated?: boolean;
 }) {
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const [skyLayout, setSkyLayout] = useState<{
+    size: { width: number; height: number };
+    obstacles: Array<{ left: number; top: number; right: number; bottom: number }>;
+  }>({
+    size: { width: 0, height: 0 },
+    obstacles: [],
+  });
+
+  useEffect(() => {
+    const el = backdropRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      const box = el.getBoundingClientRect();
+      const obstacles: Array<{ left: number; top: number; right: number; bottom: number }> = [];
+      const parent = el.parentElement;
+      if (parent) {
+        const uiNodes = parent.querySelectorAll('[data-hero-ui-obstacle="true"]');
+        uiNodes.forEach((node) => {
+          const uBox = node.getBoundingClientRect();
+          if (uBox.width > 0 && uBox.height > 0) {
+            obstacles.push({
+              left: uBox.left - box.left,
+              top: uBox.top - box.top,
+              right: uBox.right - box.left,
+              bottom: uBox.bottom - box.top,
+            });
+          }
+        });
+      }
+
+      setSkyLayout((prev) => {
+        const sameSize =
+          Math.abs(prev.size.width - box.width) < 1 &&
+          Math.abs(prev.size.height - box.height) < 1;
+        const sameObstacles =
+          prev.obstacles.length === obstacles.length &&
+          prev.obstacles.every(
+            (o, idx) =>
+              Math.abs(o.left - obstacles[idx].left) < 1 &&
+              Math.abs(o.top - obstacles[idx].top) < 1 &&
+              Math.abs(o.right - obstacles[idx].right) < 1 &&
+              Math.abs(o.bottom - obstacles[idx].bottom) < 1
+          );
+        if (sameSize && sameObstacles) return prev;
+        return { size: { width: box.width, height: box.height }, obstacles };
+      });
+    };
+
+    updateSize();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateSize);
+      return () => window.removeEventListener('resize', updateSize);
+    }
+
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const sceneTransition = usePrayerSceneTransition<PrayerEnvironmentPeriod>({
     targetKey: period,
     durationMs: HERO_CROSSFADE_DURATION_MS,
   });
 
+  const isIshaBase = period === 'isha' && sceneTransition.baseKey === 'isha';
+  const isIshaOverlay = period === 'isha' && sceneTransition.overlayKey === 'isha';
+
   return (
     <div
+      ref={backdropRef}
       aria-hidden="true"
       data-hero-period={sceneTransition.baseKey}
       data-hero-target={period}
@@ -470,6 +522,15 @@ export function DynamicMosqueSkyBackdrop({
     >
       <div className="pointer-events-none absolute inset-0 z-[1]">
         <DynamicMosqueSkyBackdropSvg period={sceneTransition.baseKey} />
+        {isIshaBase && (
+          <HeroShootingStarsCanvas
+            active={animated}
+            enabled={animated}
+            sectionSize={skyLayout.size}
+            obstacleRects={skyLayout.obstacles}
+            variant="classic"
+          />
+        )}
       </div>
       {sceneTransition.overlayKey && (
         <div
@@ -485,6 +546,15 @@ export function DynamicMosqueSkyBackdrop({
           }}
         >
           <DynamicMosqueSkyBackdropSvg period={sceneTransition.overlayKey} />
+          {isIshaOverlay && (
+            <HeroShootingStarsCanvas
+              active={animated}
+              enabled={animated}
+              sectionSize={skyLayout.size}
+              obstacleRects={skyLayout.obstacles}
+              variant="classic"
+            />
+          )}
         </div>
       )}
     </div>
@@ -597,8 +667,8 @@ function MosqueHeroIllustrationSvg({
         style={{ transition: 'fill 700ms ease' }}
       />
 
-      {/* Midground Oasis Trees Behind Courtyard (Gentle Breeze Anchored at Tree Bases) */}
-      <g className="noor-hero-palm-left" style={{ transition: 'fill 700ms ease', transformOrigin: '68px 180px' }}>
+      {/* Midground Oasis Trees Behind Courtyard (Stationary) */}
+      <g style={{ transition: 'fill 700ms ease' }}>
         <circle cx="48" cy="158" r="24" fill={p.treeMid} />
         <circle cx="43" cy="152" r="16" fill={p.treeLight} opacity="0.72" />
         <circle cx="88" cy="154" r="26" fill={p.treeDark} />
@@ -801,7 +871,7 @@ function MosqueHeroIllustrationSvg({
           fill={p.wallMid}
           opacity={p.windowGlow > 0.45 ? 0.28 : 0.94}
         />
-        {/* Warm Interior Lamp Glow Spill inside Portal */}
+        {/* Warm Interior Lamp Glow Spill inside Portal (Stationary) */}
         {p.windowGlow > 0.25 && (
           <ellipse
             cx="175"
@@ -809,8 +879,6 @@ function MosqueHeroIllustrationSvg({
             rx="34"
             ry="32"
             fill={`url(#${sanctuaryGlowId})`}
-            className="noor-hero-lantern-glow"
-            style={{ transformOrigin: '175px 168px' }}
           />
         )}
         {/* Ornate Inner Sanctuary Arch Door */}
@@ -880,7 +948,7 @@ function MosqueHeroIllustrationSvg({
         fill={p.hillFront}
         style={{ transition: 'fill 700ms ease' }}
       />
-      <g className="noor-hero-palm-right" style={{ transition: 'fill 700ms ease', transformOrigin: '524px 186px' }}>
+      <g style={{ transition: 'fill 700ms ease' }}>
         <circle cx="516" cy="156" r="27" fill={p.treeDark} />
         <circle cx="510" cy="148" r="18" fill={p.treeMid} />
         <circle cx="545" cy="166" r="22" fill={p.treeLight} opacity="0.85" />

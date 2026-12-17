@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -47,6 +47,10 @@ import {
   type WaterCanvasDiagnostics,
   type WaterPoolConfig,
 } from './HeroWaterReflectionCanvas';
+import {
+  HeroShootingStarsCanvas,
+  type SkyObstacleRect,
+} from './HeroShootingStarsCanvas';
 import {
   getPeriodLocalizedLabel,
   type PrayerCardResolvedState,
@@ -143,6 +147,14 @@ interface Premium3DHomeDashboardProps {
   openTool: (tool: ToolId) => void;
 }
 
+interface PalmCrownMaskSpec {
+  id: string;
+  className: string;
+  clipPath: string;
+  maskImage: string;
+  transformOrigin: string;
+}
+
 interface SceneAtmosphereSpec {
   assetPath: string;
   objectPosition: string;
@@ -158,17 +170,18 @@ interface SceneAtmosphereSpec {
   sunBloomPositionClass: string;
   cloudOpacity: number;
   cloudColor: string;
-  illuminationOpacity: number;
-  illuminationColor: string;
   waterReflectionColor: string;
   waterReflectionOpacity: number;
   poolTopRatio: number;
   featherSideMarginRatio?: number;
+  maskBottomCorners?: boolean;
+  showShootingStars?: boolean;
+  palmCrowns: readonly PalmCrownMaskSpec[];
 }
 
 const HERO_IMG_NATURAL_W = 1200;
 const HERO_IMG_NATURAL_H = 896;
-const HERO_VERTICAL_FOCUS = 0.62;
+const HERO_VERTICAL_FOCUS = 0.54;
 
 function computeHeroCoverRect(width: number, height: number): CoverBoxRect {
   if (width <= 0 || height <= 0) {
@@ -191,10 +204,83 @@ const PREMIUM_MOSQUE_ASSET_PATHS = [
   'assets/themes/noor-premium-mosque-night.webp',
 ] as const;
 
+const MOSQUE_DEFAULT_PALM_CROWNS: readonly PalmCrownMaskSpec[] = [
+  {
+    id: 'left-outer-crown',
+    className: 'noor-hero-palm-leaf-left',
+    clipPath: 'inset(36% 88.5% 45% 0%)',
+    maskImage:
+      'radial-gradient(ellipse 92% 90% at 3.2% 47%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.68) 54%, transparent 88%)',
+    transformOrigin: '2.8% 51%',
+  },
+  {
+    id: 'right-outer-crown',
+    className: 'noor-hero-palm-leaf-right',
+    clipPath: 'inset(37% 0% 44% 88.5%)',
+    maskImage:
+      'radial-gradient(ellipse 92% 90% at 96.8% 47.5%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.68) 54%, transparent 88%)',
+    transformOrigin: '97.2% 51.5%',
+  },
+];
+
+const MOSQUE_DAY_PALM_CROWNS: readonly PalmCrownMaskSpec[] = [
+  {
+    id: 'day-left-outer-crown',
+    className: 'noor-hero-palm-leaf-left',
+    clipPath: 'inset(28% 81% 45% 0%)',
+    maskImage:
+      'radial-gradient(ellipse 90% 88% at 7.5% 42%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.7) 56%, transparent 90%)',
+    transformOrigin: '7.6% 49%',
+  },
+  {
+    id: 'day-left-inner-crown',
+    className: 'noor-hero-palm-leaf-left-alt',
+    clipPath: 'inset(41% 69% 46% 19.5%)',
+    maskImage:
+      'radial-gradient(ellipse 88% 86% at 25.2% 48%, rgba(0,0,0,0.94) 0%, rgba(0,0,0,0.62) 55%, transparent 88%)',
+    transformOrigin: '25.3% 53%',
+  },
+  {
+    id: 'day-right-outer-crown',
+    className: 'noor-hero-palm-leaf-right',
+    clipPath: 'inset(25% 0% 48% 84.5%)',
+    maskImage:
+      'radial-gradient(ellipse 90% 88% at 96.2% 38.5%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.7) 56%, transparent 90%)',
+    transformOrigin: '97.2% 46.5%',
+  },
+  {
+    id: 'day-right-inner-crown',
+    className: 'noor-hero-palm-leaf-right-alt',
+    clipPath: 'inset(40% 10.5% 45% 78.5%)',
+    maskImage:
+      'radial-gradient(ellipse 88% 86% at 84% 48%, rgba(0,0,0,0.94) 0%, rgba(0,0,0,0.62) 55%, transparent 88%)',
+    transformOrigin: '84.3% 53%',
+  },
+];
+
+const MOSQUE_NIGHT_PALM_CROWNS: readonly PalmCrownMaskSpec[] = [
+  {
+    id: 'night-left-outer-crown',
+    className: 'noor-hero-palm-leaf-left',
+    clipPath: 'inset(24% 88% 50% 0%)',
+    maskImage:
+      'radial-gradient(ellipse 90% 88% at 3.8% 38%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.65) 54%, transparent 88%)',
+    transformOrigin: '3.2% 46%',
+  },
+  {
+    id: 'night-right-outer-crown',
+    className: 'noor-hero-palm-leaf-right',
+    clipPath: 'inset(24% 0% 50% 87%)',
+    maskImage:
+      'radial-gradient(ellipse 90% 88% at 95.8% 38%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.65) 54%, transparent 88%)',
+    transformOrigin: '96.5% 46%',
+  },
+];
+
 const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
   fajr: {
     assetPath: 'assets/themes/noor-premium-mosque.webp',
-    objectPosition: '50% 62%',
+    objectPosition: '50% 54%',
     skyBackdrop:
       'linear-gradient(180deg, #164C9E 0%, #3484DB 38%, #85C0F7 74%, #D7EBFA 100%)',
     skyTopScrim:
@@ -203,22 +289,21 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
       'radial-gradient(ellipse 70% 38% at 50% 56%, rgba(251, 191, 146, 0.3) 0%, rgba(125, 211, 252, 0.14) 52%, transparent 74%)',
     imgFilter: 'brightness(0.95) saturate(1.02) hue-rotate(-5deg)',
     darkImgFilter: 'brightness(0.82) contrast(1.06) saturate(1.02)',
-    starOpacity: 0.48,
-    moonAuraOpacity: 0.28,
-    sunBloomOpacity: 0.3,
-    sunBloomColor: 'rgba(253, 186, 116, 0.28)',
+    starOpacity: 0.42,
+    moonAuraOpacity: 0.24,
+    sunBloomOpacity: 0.28,
+    sunBloomColor: 'rgba(253, 186, 116, 0.26)',
     sunBloomPositionClass: 'top-[22%] left-1/2',
-    cloudOpacity: 0.52,
-    cloudColor: 'rgba(224, 242, 254, 0.94)',
-    illuminationOpacity: 0.68,
-    illuminationColor: 'rgba(251, 191, 36, 0.52)',
-    waterReflectionColor: 'rgba(186, 230, 253, 0.5)',
-    waterReflectionOpacity: 0.78,
+    cloudOpacity: 0.42,
+    cloudColor: 'rgba(224, 242, 254, 0.92)',
+    waterReflectionColor: 'rgba(186, 230, 253, 0.45)',
+    waterReflectionOpacity: 0.62,
     poolTopRatio: 0.718,
+    palmCrowns: MOSQUE_DEFAULT_PALM_CROWNS,
   },
   sunrise: {
     assetPath: 'assets/themes/noor-premium-mosque.webp',
-    objectPosition: '50% 62%',
+    objectPosition: '50% 54%',
     skyBackdrop:
       'linear-gradient(180deg, #2B82DF 0%, #64B8FA 36%, #F6C5A4 76%, #FCE3BE 100%)',
     skyTopScrim:
@@ -229,124 +314,125 @@ const SCENE_BY_PERIOD: Record<PrayerEnvironmentPeriod, SceneAtmosphereSpec> = {
     darkImgFilter: 'brightness(0.88) contrast(1.06) saturate(1.08)',
     starOpacity: 0,
     moonAuraOpacity: 0,
-    sunBloomOpacity: 0.72,
-    sunBloomColor: 'rgba(253, 224, 71, 0.36)',
+    sunBloomOpacity: 0.68,
+    sunBloomColor: 'rgba(253, 224, 71, 0.32)',
     sunBloomPositionClass: 'top-[20%] left-[56%]',
-    cloudOpacity: 0.58,
-    cloudColor: 'rgba(255, 247, 237, 0.95)',
-    illuminationOpacity: 0.42,
-    illuminationColor: 'rgba(251, 191, 36, 0.42)',
-    waterReflectionColor: 'rgba(254, 240, 138, 0.52)',
-    waterReflectionOpacity: 0.9,
+    cloudOpacity: 0.46,
+    cloudColor: 'rgba(255, 247, 237, 0.94)',
+    waterReflectionColor: 'rgba(254, 240, 138, 0.48)',
+    waterReflectionOpacity: 0.72,
     poolTopRatio: 0.718,
+    palmCrowns: MOSQUE_DEFAULT_PALM_CROWNS,
   },
   dhuhr: {
     assetPath: 'assets/themes/noor-premium-mosque-day.webp',
-    objectPosition: '50% 62%',
+    objectPosition: '50% 54%',
     skyBackdrop:
       'linear-gradient(180deg, #1E82E8 0%, #57B8FF 42%, #A9E1FD 78%, #E3F3FD 100%)',
     skyTopScrim:
       'linear-gradient(180deg, rgba(16, 78, 152, 0.36) 0%, rgba(30, 112, 200, 0.16) 46%, transparent 100%)',
     horizonWarmGlow:
-      'radial-gradient(ellipse 66% 36% at 50% 40%, rgba(255, 255, 255, 0.28) 0%, transparent 70%)',
+      'radial-gradient(ellipse 66% 36% at 50% 40%, rgba(255, 255, 255, 0.24) 0%, transparent 70%)',
     imgFilter: 'brightness(1.02) saturate(1.04)',
     darkImgFilter: 'brightness(0.84) contrast(1.05) saturate(1.02)',
     starOpacity: 0,
     moonAuraOpacity: 0,
-    sunBloomOpacity: 0.52,
-    sunBloomColor: 'rgba(254, 249, 195, 0.34)',
+    sunBloomOpacity: 0.48,
+    sunBloomColor: 'rgba(254, 249, 195, 0.3)',
     sunBloomPositionClass: 'top-[12%] left-1/2',
-    cloudOpacity: 0.66,
+    cloudOpacity: 0.52,
     cloudColor: 'rgba(255, 255, 255, 0.96)',
-    illuminationOpacity: 0.26,
-    illuminationColor: 'rgba(254, 243, 199, 0.38)',
-    waterReflectionColor: 'rgba(240, 249, 255, 0.56)',
-    waterReflectionOpacity: 0.85,
+    waterReflectionColor: 'rgba(240, 249, 255, 0.5)',
+    waterReflectionOpacity: 0.68,
     poolTopRatio: 0.76,
-    featherSideMarginRatio: 0.15,
+    featherSideMarginRatio: 0.16,
+    maskBottomCorners: true,
+    palmCrowns: MOSQUE_DAY_PALM_CROWNS,
   },
   asr: {
     assetPath: 'assets/themes/noor-premium-mosque-day.webp',
-    objectPosition: '50% 62%',
+    objectPosition: '50% 54%',
     skyBackdrop:
       'linear-gradient(180deg, #2478D6 0%, #60B0F4 42%, #F3C499 78%, #F8DBB7 100%)',
     skyTopScrim:
       'linear-gradient(180deg, rgba(22, 76, 148, 0.38) 0%, rgba(44, 110, 186, 0.18) 46%, transparent 100%)',
     horizonWarmGlow:
-      'radial-gradient(ellipse 76% 42% at 64% 52%, rgba(251, 146, 60, 0.34) 0%, rgba(253, 224, 71, 0.16) 48%, transparent 74%)',
+      'radial-gradient(ellipse 76% 42% at 64% 52%, rgba(251, 146, 60, 0.32) 0%, rgba(253, 224, 71, 0.14) 48%, transparent 74%)',
     imgFilter: 'brightness(1.01) sepia(0.12) saturate(1.12)',
     darkImgFilter: 'brightness(0.84) sepia(0.14) contrast(1.06) saturate(1.08)',
     starOpacity: 0,
     moonAuraOpacity: 0,
-    sunBloomOpacity: 0.65,
-    sunBloomColor: 'rgba(251, 191, 36, 0.34)',
+    sunBloomOpacity: 0.58,
+    sunBloomColor: 'rgba(251, 191, 36, 0.3)',
     sunBloomPositionClass: 'top-[18%] left-[64%]',
-    cloudOpacity: 0.6,
+    cloudOpacity: 0.48,
     cloudColor: 'rgba(255, 243, 214, 0.94)',
-    illuminationOpacity: 0.36,
-    illuminationColor: 'rgba(251, 191, 36, 0.4)',
-    waterReflectionColor: 'rgba(253, 224, 71, 0.48)',
-    waterReflectionOpacity: 0.88,
+    waterReflectionColor: 'rgba(253, 224, 71, 0.45)',
+    waterReflectionOpacity: 0.7,
     poolTopRatio: 0.76,
-    featherSideMarginRatio: 0.15,
+    featherSideMarginRatio: 0.16,
+    maskBottomCorners: true,
+    palmCrowns: MOSQUE_DAY_PALM_CROWNS,
   },
   maghrib: {
     assetPath: 'assets/themes/noor-premium-mosque.webp',
-    objectPosition: '50% 62%',
+    objectPosition: '50% 54%',
     skyBackdrop:
       'linear-gradient(180deg, #2758AD 0%, #6D7CC9 36%, #EC9187 72%, #F6C39A 100%)',
     skyTopScrim:
       'linear-gradient(180deg, rgba(28, 36, 98, 0.48) 0%, rgba(102, 62, 138, 0.24) 48%, transparent 100%)',
     horizonWarmGlow:
-      'radial-gradient(ellipse 80% 46% at 46% 54%, rgba(249, 115, 22, 0.38) 0%, rgba(236, 72, 153, 0.22) 44%, transparent 76%)',
+      'radial-gradient(ellipse 80% 46% at 46% 54%, rgba(249, 115, 22, 0.36) 0%, rgba(236, 72, 153, 0.2) 44%, transparent 76%)',
     imgFilter: 'brightness(0.95) saturate(1.18) hue-rotate(4deg)',
     darkImgFilter: 'brightness(0.84) saturate(1.16) contrast(1.06)',
-    starOpacity: 0.22,
-    moonAuraOpacity: 0.16,
-    sunBloomOpacity: 0.78,
-    sunBloomColor: 'rgba(251, 146, 60, 0.38)',
+    starOpacity: 0.18,
+    moonAuraOpacity: 0.14,
+    sunBloomOpacity: 0.72,
+    sunBloomColor: 'rgba(251, 146, 60, 0.34)',
     sunBloomPositionClass: 'top-[22%] left-[44%]',
-    cloudOpacity: 0.56,
+    cloudOpacity: 0.45,
     cloudColor: 'rgba(254, 215, 215, 0.9)',
-    illuminationOpacity: 0.82,
-    illuminationColor: 'rgba(251, 191, 36, 0.58)',
-    waterReflectionColor: 'rgba(253, 186, 116, 0.56)',
-    waterReflectionOpacity: 0.92,
+    waterReflectionColor: 'rgba(253, 186, 116, 0.5)',
+    waterReflectionOpacity: 0.74,
     poolTopRatio: 0.718,
+    palmCrowns: MOSQUE_DEFAULT_PALM_CROWNS,
   },
   isha: {
     assetPath: 'assets/themes/noor-premium-mosque-night.webp',
-    objectPosition: '50% 62%',
+    objectPosition: '50% 54%',
     skyBackdrop:
       'linear-gradient(180deg, #061433 0%, #0E2A5C 40%, #19457E 78%, #1C3D6B 100%)',
     skyTopScrim:
       'linear-gradient(180deg, rgba(4, 12, 34, 0.5) 0%, rgba(10, 28, 66, 0.2) 52%, transparent 100%)',
     horizonWarmGlow:
-      'radial-gradient(ellipse 68% 36% at 50% 58%, rgba(56, 189, 248, 0.18) 0%, transparent 72%)',
+      'radial-gradient(ellipse 68% 36% at 50% 58%, rgba(56, 189, 248, 0.16) 0%, transparent 72%)',
     imgFilter: 'brightness(0.98) contrast(1.04) saturate(1.04)',
     darkImgFilter: 'brightness(0.92) contrast(1.06) saturate(1.04)',
-    starOpacity: 0.94,
-    moonAuraOpacity: 0.9,
+    starOpacity: 0.85,
+    moonAuraOpacity: 0.8,
     sunBloomOpacity: 0,
     sunBloomColor: 'rgba(255, 255, 255, 0)',
     sunBloomPositionClass: 'top-[18%] left-1/2',
-    cloudOpacity: 0.26,
-    cloudColor: 'rgba(186, 214, 247, 0.7)',
-    illuminationOpacity: 0.92,
-    illuminationColor: 'rgba(251, 191, 36, 0.62)',
-    waterReflectionColor: 'rgba(147, 197, 253, 0.46)',
-    waterReflectionOpacity: 0.9,
+    cloudOpacity: 0.18,
+    cloudColor: 'rgba(186, 214, 247, 0.65)',
+    waterReflectionColor: 'rgba(147, 197, 253, 0.42)',
+    waterReflectionOpacity: 0.72,
     poolTopRatio: 0.712,
+    showShootingStars: true,
+    palmCrowns: MOSQUE_NIGHT_PALM_CROWNS,
   },
 };
 
-function CloudTileSvg({
+const CloudTileSvg = React.memo(function CloudTileSvg({
   cloudColor,
   layer,
 }: {
   cloudColor: string;
   layer: 'back' | 'front';
 }) {
+  const uid = useId().replace(/:/g, '');
+  const gradId = `qalb-cloud-${layer}-${uid}`;
+
   return (
     <svg
       viewBox="0 0 1200 220"
@@ -354,66 +440,92 @@ function CloudTileSvg({
       className="h-full w-1/2 shrink-0 block"
       aria-hidden="true"
     >
+      <defs>
+        <radialGradient id={gradId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={cloudColor} stopOpacity={layer === 'back' ? 0.56 : 0.68} />
+          <stop offset="52%" stopColor={cloudColor} stopOpacity={layer === 'back' ? 0.32 : 0.4} />
+          <stop offset="100%" stopColor={cloudColor} stopOpacity="0" />
+        </radialGradient>
+      </defs>
       {layer === 'back' ? (
-        <g fill={cloudColor} opacity="0.78">
-          <ellipse cx="145" cy="76" rx="155" ry="30" />
-          <ellipse cx="228" cy="64" rx="102" ry="24" />
-          <ellipse cx="525" cy="96" rx="178" ry="32" />
-          <ellipse cx="620" cy="82" rx="112" ry="26" />
-          <ellipse cx="935" cy="72" rx="158" ry="28" />
-          <ellipse cx="1040" cy="84" rx="120" ry="24" />
-          <ellipse cx="0" cy="88" rx="118" ry="22" />
-          <ellipse cx="1200" cy="88" rx="118" ry="22" />
+        <g fill={`url(#${gradId})`}>
+          <ellipse cx="145" cy="76" rx="165" ry="34" />
+          <ellipse cx="228" cy="64" rx="112" ry="26" />
+          <ellipse cx="525" cy="96" rx="188" ry="36" />
+          <ellipse cx="620" cy="82" rx="122" ry="28" />
+          <ellipse cx="935" cy="72" rx="168" ry="32" />
+          <ellipse cx="1040" cy="84" rx="130" ry="28" />
+          <ellipse cx="0" cy="88" rx="128" ry="26" />
+          <ellipse cx="1200" cy="88" rx="128" ry="26" />
         </g>
       ) : (
-        <g fill={cloudColor} opacity="0.92">
-          <ellipse cx="275" cy="112" rx="145" ry="26" />
-          <ellipse cx="362" cy="100" rx="95" ry="20" />
-          <ellipse cx="758" cy="126" rx="168" ry="28" />
-          <ellipse cx="852" cy="112" rx="102" ry="22" />
-          <ellipse cx="1115" cy="104" rx="118" ry="24" />
-          <ellipse cx="-85" cy="104" rx="118" ry="24" />
+        <g fill={`url(#${gradId})`}>
+          <ellipse cx="275" cy="112" rx="158" ry="30" />
+          <ellipse cx="362" cy="100" rx="108" ry="24" />
+          <ellipse cx="758" cy="126" rx="180" ry="32" />
+          <ellipse cx="852" cy="112" rx="114" ry="26" />
+          <ellipse cx="1115" cy="104" rx="130" ry="28" />
+          <ellipse cx="-85" cy="104" rx="130" ry="28" />
         </g>
       )}
     </svg>
   );
-}
+});
 
-function HeroAtmosphereLayer({
+const HeroAtmosphereLayer = React.memo(function HeroAtmosphereLayer({
   spec,
   isDarkTheme,
   coverRect,
+  sectionSize,
+  obstacleRects,
   heroAnimated,
+  heroMotionEnabled,
   enableWaterCanvas = true,
+  enableShootingStars = false,
   onWaterDiagnostics,
   testId,
 }: {
   spec: SceneAtmosphereSpec;
   isDarkTheme: boolean;
   coverRect: CoverBoxRect;
+  sectionSize: { width: number; height: number };
+  obstacleRects: readonly SkyObstacleRect[];
   heroAnimated: boolean;
+  heroMotionEnabled: boolean;
   enableWaterCanvas?: boolean;
+  enableShootingStars?: boolean;
   onWaterDiagnostics?: (stats: WaterCanvasDiagnostics) => void;
   testId?: string;
 }) {
-  const starOpacity = isDarkTheme ? Math.max(spec.starOpacity, 0.55) : spec.starOpacity;
+  const starOpacity = isDarkTheme ? Math.max(spec.starOpacity, 0.5) : spec.starOpacity;
   const assetUrl = resolvePublicAsset(spec.assetPath);
   const activeFilter = isDarkTheme ? spec.darkImgFilter : spec.imgFilter;
 
-  const waterPoolConfig: WaterPoolConfig = {
-    poolTopRatio: spec.poolTopRatio,
-    featherSideMarginRatio: spec.featherSideMarginRatio,
-    highlightColor: spec.waterReflectionColor,
-    highlightOpacity: spec.waterReflectionOpacity,
-  };
+  const waterPoolConfig = useMemo<WaterPoolConfig>(
+    () => ({
+      poolTopRatio: spec.poolTopRatio,
+      featherSideMarginRatio: spec.featherSideMarginRatio,
+      maskBottomCorners: spec.maskBottomCorners,
+      highlightColor: spec.waterReflectionColor,
+      highlightOpacity: spec.waterReflectionOpacity,
+    }),
+    [
+      spec.poolTopRatio,
+      spec.featherSideMarginRatio,
+      spec.maskBottomCorners,
+      spec.waterReflectionColor,
+      spec.waterReflectionOpacity,
+    ]
+  );
 
   return (
     <div
       data-hero-animated={heroAnimated ? 'true' : 'false'}
+      data-hero-motion-disabled={!heroMotionEnabled ? 'true' : 'false'}
       className="pointer-events-none select-none absolute inset-0 overflow-hidden"
       style={{ background: spec.skyBackdrop }}
     >
-      {/* 1. Untouched Official Mosque Hero Base Artwork */}
+      {/* 1. Untouched Official Mosque Hero Base Artwork (Mosque, Side Trees, Bushes & Minarets stay 100% static) */}
       <img
         src={assetUrl}
         alt="Realistic nature-integrated Islamic mosque with palm trees, gardens, and reflective water"
@@ -426,7 +538,19 @@ function HeroAtmosphereLayer({
         }}
       />
 
-      {/* 2. Aligned Image-Space Organic Environmental Layers (Locked to 1200x896 Cover Box) */}
+      {/* 1b. Natural Night-Only Shooting Stars (strictly Isha sky, behind palm crowns, clouds & UI) */}
+      {enableShootingStars && spec.showShootingStars && (
+        <HeroShootingStarsCanvas
+          active={heroAnimated}
+          enabled={heroMotionEnabled}
+          coverRect={coverRect}
+          sectionSize={sectionSize}
+          obstacleRects={obstacleRects}
+          variant="premium-3d"
+        />
+      )}
+
+      {/* 2. Aligned Image-Space Layers (Strictly ONLY Pool Water + Upper Palm Leaves) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute overflow-hidden"
@@ -437,7 +561,7 @@ function HeroAtmosphereLayer({
           height: `${coverRect.drawH}px`,
         }}
       >
-        {/* 2a. Natural Water Ripple Refraction + Gentle Shimmer Highlights */}
+        {/* 2a. Calm Natural Water Ripples Strictly Inside Foreground Pool */}
         {enableWaterCanvas && (
           <HeroWaterReflectionCanvas
             assetUrl={assetUrl}
@@ -449,109 +573,34 @@ function HeroAtmosphereLayer({
             }}
             poolConfig={waterPoolConfig}
             active={heroAnimated}
+            enabled={heroMotionEnabled}
             filterCss={activeFilter}
             onDiagnostics={onWaterDiagnostics}
           />
         )}
 
-        {/* 2b. Subtle Wind Motion on Flanking Palms & Bushes (Safely Excluded Outside Minarets) */}
-        {heroAnimated && (
-          <>
+        {/* 2b. Gentle Breeze Motion on Upper Palm Leaves ONLY (Trunks, Bushes, Side Trees & Mosque stay static) */}
+        {heroMotionEnabled &&
+          spec.palmCrowns.map((crown) => (
             <img
+              key={crown.id}
               src={assetUrl}
               alt=""
               referrerPolicy="no-referrer"
-              className="noor-hero-palm-left pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
+              className={`${crown.className} pointer-events-none select-none absolute inset-0 h-full w-full object-cover`}
               style={{
                 objectPosition: spec.objectPosition,
                 filter: activeFilter,
-                clipPath: 'inset(22% 81% 29% 0%)',
-                maskImage:
-                  'radial-gradient(ellipse 92% 86% at 8% 50%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.72) 56%, transparent 90%)',
-                WebkitMaskImage:
-                  'radial-gradient(ellipse 92% 86% at 8% 50%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.72) 56%, transparent 90%)',
+                clipPath: crown.clipPath,
+                maskImage: crown.maskImage,
+                WebkitMaskImage: crown.maskImage,
+                transformOrigin: crown.transformOrigin,
               }}
             />
-            <img
-              src={assetUrl}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="noor-hero-palm-right pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
-              style={{
-                objectPosition: spec.objectPosition,
-                filter: activeFilter,
-                clipPath: 'inset(22% 0% 29% 81%)',
-                maskImage:
-                  'radial-gradient(ellipse 92% 86% at 92% 50%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.72) 56%, transparent 90%)',
-                WebkitMaskImage:
-                  'radial-gradient(ellipse 92% 86% at 92% 50%, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.72) 56%, transparent 90%)',
-              }}
-            />
-            {/* Foreground courtyard bushes along outer pool corners */}
-            <img
-              src={assetUrl}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="noor-hero-shrub-breeze pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
-              style={{
-                objectPosition: spec.objectPosition,
-                filter: activeFilter,
-                clipPath: 'inset(62% 79% 25% 0%)',
-                maskImage:
-                  'radial-gradient(ellipse 88% 82% at 10% 68%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.58) 58%, transparent 92%)',
-                WebkitMaskImage:
-                  'radial-gradient(ellipse 88% 82% at 10% 68%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.58) 58%, transparent 92%)',
-              }}
-            />
-
-            {/* Delicate Floating Breeze Pollen/Light Motes Over Palm Gardens */}
-            <span
-              className="noor-hero-breeze-mote-a absolute left-[10%] top-[44%] h-1.5 w-1.5 rounded-full bg-amber-100/90 shadow-[0_0_6px_rgba(253,230,138,0.8)]"
-            />
-            <span
-              className="noor-hero-breeze-mote-b absolute right-[11%] top-[46%] h-1.5 w-1.5 rounded-full bg-amber-100/90 shadow-[0_0_6px_rgba(253,230,138,0.8)]"
-            />
-          </>
-        )}
-
-        {/* 2c. Mosque Golden Window & Arch Sanctuary Illumination (Aligned to Architecture) */}
-        {spec.illuminationOpacity > 0 && (
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{ opacity: spec.illuminationOpacity }}
-          >
-            {/* Central Pishtaq Arch Lantern Glow */}
-            <div
-              className="noor-hero-lantern-glow absolute left-[43%] top-[51%] w-[14%] h-[18%] rounded-full blur-xl"
-              style={{
-                background: `radial-gradient(ellipse 65% 65% at 50% 55%, ${spec.illuminationColor} 0%, transparent 74%)`,
-              }}
-            />
-            {/* Flanking Colonnade Arched Window Glows */}
-            <div
-              className="noor-hero-lantern-glow-alt absolute left-[24%] top-[57%] w-[14%] h-[12%] rounded-full blur-lg"
-              style={{
-                background: `radial-gradient(ellipse 70% 60% at 50% 50%, ${spec.illuminationColor} 0%, transparent 76%)`,
-              }}
-            />
-            <div
-              className="noor-hero-lantern-glow-alt absolute left-[62%] top-[57%] w-[14%] h-[12%] rounded-full blur-lg"
-              style={{
-                background: `radial-gradient(ellipse 70% 60% at 50% 50%, ${spec.illuminationColor} 0%, transparent 76%)`,
-              }}
-            />
-            {/* Main Dome Collar Soft Sanctuary Glow */}
-            <div
-              className="noor-hero-lantern-glow absolute left-[40%] top-[41%] w-[20%] h-[12%] rounded-full blur-xl"
-              style={{
-                background: `radial-gradient(ellipse 65% 60% at 50% 50%, ${spec.illuminationColor} 0%, transparent 76%)`,
-              }}
-            />
-          </div>
-        )}
+          ))}
       </div>
 
-      {/* 3. Atmospheric Sky Scrim & Sunrise/Sunset Horizon Glow */}
+      {/* 3. Static Atmospheric Sky Scrim & Sunrise/Sunset Horizon Glow */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[56%]"
@@ -563,18 +612,17 @@ function HeroAtmosphereLayer({
         style={{ background: spec.horizonWarmGlow }}
       />
 
-      {/* 4. Seamless Continuous Dual-Layer Drifting Sky Clouds (No Jump or Bounce) */}
+      {/* 4. Seamless Continuous Horizontal Drifting Sky Clouds (No Jump or Direction Reversal) */}
       {spec.cloudOpacity > 0 && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[48%] overflow-hidden"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[44%] overflow-hidden"
           style={{
             opacity: spec.cloudOpacity,
-            filter: 'blur(5.5px)',
             maskImage:
-              'linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.98) 48%, transparent 100%)',
+              'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.95) 48%, transparent 100%)',
             WebkitMaskImage:
-              'linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.98) 48%, transparent 100%)',
+              'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.95) 48%, transparent 100%)',
           }}
         >
           <div className="noor-hero-cloud-loop-back absolute inset-y-0 left-0 flex w-[200%]">
@@ -588,11 +636,11 @@ function HeroAtmosphereLayer({
         </div>
       )}
 
-      {/* 5. Gentle Sun Halo Bloom during Dawn / Sunrise / Dhuhr / Asr / Maghrib */}
+      {/* 5. Static Sun Halo Glow (No Pulsing/Animation) */}
       {spec.sunBloomOpacity > 0 && (
         <div
           aria-hidden="true"
-          className={`noor-hero-celestial-breath pointer-events-none absolute ${spec.sunBloomPositionClass} h-48 w-72 rounded-full blur-3xl`}
+          className={`pointer-events-none absolute ${spec.sunBloomPositionClass} -translate-x-1/2 h-48 w-72 rounded-full blur-3xl`}
           style={{
             opacity: spec.sunBloomOpacity,
             background: `radial-gradient(circle, ${spec.sunBloomColor} 0%, transparent 72%)`,
@@ -600,45 +648,34 @@ function HeroAtmosphereLayer({
         />
       )}
 
-      {/* 6. Lunar Crescent Halo Bloom Aligned Over Night Sky Moon */}
+      {/* 6. Static Lunar Crescent Halo (No Pulsing/Animation) */}
       {spec.moonAuraOpacity > 0 && (
         <div
           aria-hidden="true"
-          className="noor-hero-celestial-breath pointer-events-none absolute top-[11%] left-1/2 h-36 w-36 rounded-full blur-2xl"
+          className="pointer-events-none absolute top-[11%] left-1/2 -translate-x-1/2 h-36 w-36 rounded-full blur-2xl"
           style={{
             opacity: spec.moonAuraOpacity,
             background:
-              'radial-gradient(circle, rgba(254, 243, 199, 0.38) 0%, rgba(125, 211, 252, 0.16) 48%, transparent 72%)',
+              'radial-gradient(circle, rgba(254, 243, 199, 0.34) 0%, rgba(125, 211, 252, 0.14) 48%, transparent 72%)',
           }}
         />
       )}
 
-      {/* 7. Twinkling Star Glints for Fajr Dawn, Maghrib Dusk & Isha Night */}
+      {/* 7. Static Night / Dawn Stars (No Twinkle Animation) */}
       {starOpacity > 0 && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-56"
-          style={{ opacity: starOpacity }}
-        >
-          <div
-            className="noor-hero-star-a absolute inset-0"
-            style={{
-              backgroundImage:
-                'radial-gradient(1.5px 1.5px at 12% 20%, #fff 85%, transparent), radial-gradient(1.4px 1.4px at 44% 11%, #e0f2fe 85%, transparent), radial-gradient(1.6px 1.6px at 66% 16%, #fef08a 85%, transparent)',
-            }}
-          />
-          <div
-            className="noor-hero-star-b absolute inset-0"
-            style={{
-              backgroundImage:
-                'radial-gradient(1.3px 1.3px at 26% 12%, #bae6fd 85%, transparent), radial-gradient(1.2px 1.2px at 74% 34%, #fef9c3 85%, transparent), radial-gradient(1.2px 1.2px at 84% 28%, #fff 85%, transparent)',
-            }}
-          />
-        </div>
+          style={{
+            opacity: starOpacity,
+            backgroundImage:
+              'radial-gradient(1.4px 1.4px at 12% 20%, #fff 85%, transparent), radial-gradient(1.3px 1.3px at 44% 11%, #e0f2fe 85%, transparent), radial-gradient(1.5px 1.5px at 66% 16%, #fef08a 85%, transparent), radial-gradient(1.2px 1.2px at 26% 12%, #bae6fd 85%, transparent), radial-gradient(1.1px 1.1px at 74% 34%, #fef9c3 85%, transparent), radial-gradient(1.1px 1.1px at 84% 28%, #fff 85%, transparent)',
+          }}
+        />
       )}
     </div>
   );
-}
+});
 
 export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
   const {
@@ -712,18 +749,39 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
   const t = getTranslations(lang);
   const isDarkTheme = preferences.theme === 'dark';
   const heroSectionRef = useRef<HTMLElement | null>(null);
-  const heroAnimState = useHeroAnimationState(
-    preferences.heroAnimationEnabled !== false,
-    heroSectionRef
-  );
+  const heroMotionEnabled = preferences.heroAnimationEnabled !== false;
+  const heroAnimState = useHeroAnimationState(heroMotionEnabled, heroSectionRef);
   const heroAnimated = heroAnimState.active;
+  const effectiveMotionEnabled = heroMotionEnabled && !heroAnimState.prefersReducedMotion;
   const [waterStats, setWaterStats] = useState<WaterCanvasDiagnostics | null>(null);
-  const [coverRect, setCoverRect] = useState<CoverBoxRect>(() =>
-    computeHeroCoverRect(
-      typeof window !== 'undefined' ? window.innerWidth : 1200,
-      540
-    )
-  );
+  const isHeroDebugEnabled = useMemo(() => {
+    if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return (
+        params.get('heroDebug') === '1' ||
+        window.localStorage.getItem('qalb_hero_debug') === '1'
+      );
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const hasTopBanners = swNeedsRefresh || adhanPlayerState.status !== 'idle';
+
+  const [heroLayout, setHeroLayout] = useState<{
+    coverRect: CoverBoxRect;
+    sectionSize: { width: number; height: number };
+    obstacleRects: SkyObstacleRect[];
+  }>(() => {
+    const initialW = typeof window !== 'undefined' ? window.innerWidth : 1200;
+    const initialH = 470;
+    return {
+      coverRect: computeHeroCoverRect(initialW, initialH),
+      sectionSize: { width: initialW, height: initialH },
+      obstacleRects: [],
+    };
+  });
 
   useEffect(() => {
     const el = heroSectionRef.current;
@@ -731,7 +789,63 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
 
     const updateRect = () => {
       const box = el.getBoundingClientRect();
-      setCoverRect(computeHeroCoverRect(box.width, box.height));
+      const nextCover = computeHeroCoverRect(box.width, box.height);
+      const obstacles: SkyObstacleRect[] = [];
+
+      // Detect overlapping fixed top navigation header bar so shooting stars stay strictly below logo/nav
+      const headers = document.querySelectorAll('header');
+      headers.forEach((hdr) => {
+        const hBox = hdr.getBoundingClientRect();
+        if (hBox.width > 0 && hBox.height > 0 && hBox.bottom > box.top && hBox.top < box.bottom) {
+          obstacles.push({
+            left: 0,
+            top: Math.max(0, hBox.top - box.top),
+            right: box.width,
+            bottom: Math.min(box.height, hBox.bottom - box.top + 4),
+          });
+        }
+      });
+
+      const uiNodes = el.querySelectorAll('[data-hero-ui-obstacle="true"]');
+      uiNodes.forEach((node) => {
+        const uBox = node.getBoundingClientRect();
+        if (uBox.width > 0 && uBox.height > 0) {
+          obstacles.push({
+            left: uBox.left - box.left,
+            top: uBox.top - box.top,
+            right: uBox.right - box.left,
+            bottom: uBox.bottom - box.top,
+          });
+        }
+      });
+
+      setHeroLayout((prev) => {
+        const sameCover =
+          Math.abs(prev.coverRect.offsetX - nextCover.offsetX) < 0.5 &&
+          Math.abs(prev.coverRect.offsetY - nextCover.offsetY) < 0.5 &&
+          Math.abs(prev.coverRect.drawW - nextCover.drawW) < 0.5 &&
+          Math.abs(prev.coverRect.drawH - nextCover.drawH) < 0.5;
+        const sameSize =
+          Math.abs(prev.sectionSize.width - box.width) < 0.5 &&
+          Math.abs(prev.sectionSize.height - box.height) < 0.5;
+        const sameObstacles =
+          prev.obstacleRects.length === obstacles.length &&
+          prev.obstacleRects.every(
+            (o, idx) =>
+              Math.abs(o.left - obstacles[idx].left) < 1 &&
+              Math.abs(o.top - obstacles[idx].top) < 1 &&
+              Math.abs(o.right - obstacles[idx].right) < 1 &&
+              Math.abs(o.bottom - obstacles[idx].bottom) < 1
+          );
+        if (sameCover && sameSize && sameObstacles) {
+          return prev;
+        }
+        return {
+          coverRect: nextCover,
+          sectionSize: { width: box.width, height: box.height },
+          obstacleRects: obstacles,
+        };
+      });
     };
 
     updateRect();
@@ -743,7 +857,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
     const observer = new ResizeObserver(updateRect);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [isPreviewMode, hasTopBanners, prayerError]);
 
   const preloadUrls = useMemo(
     () => PREMIUM_MOSQUE_ASSET_PATHS.map((assetPath) => resolvePublicAsset(assetPath)),
@@ -762,7 +876,6 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
   const overlaySpec = sceneTransition.overlayKey
     ? SCENE_BY_PERIOD[sceneTransition.overlayKey]
     : null;
-  const hasTopBanners = swNeedsRefresh || adhanPlayerState.status !== 'idle';
   const hasActiveWindowInStates = Object.values(prayerCardStates).some((s) => s.isActivePeriod);
 
   const toolsHubEnabled = isFeatureEnabled('tools');
@@ -914,18 +1027,22 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
           hasTopBanners
             ? 'pt-4 sm:pt-5'
             : 'pt-[calc(62px+env(safe-area-inset-top,0px))] lg:pt-[76px]'
-        } pb-14 sm:pb-16 lg:pb-20`}
-        style={{ background: baseSpec.skyBackdrop }}
+        } pb-3 sm:pb-4`}
+        style={{ background: baseSpec.skyBackdrop, contain: 'layout paint' }}
       >
         {/* LAYER 1: Active Base Prayer Environment (stays at full opacity underneath) */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[1]">
           <HeroAtmosphereLayer
             spec={baseSpec}
             isDarkTheme={isDarkTheme}
-            coverRect={coverRect}
+            coverRect={heroLayout.coverRect}
+            sectionSize={heroLayout.sectionSize}
+            obstacleRects={heroLayout.obstacleRects}
             heroAnimated={heroAnimated}
+            heroMotionEnabled={effectiveMotionEnabled}
             enableWaterCanvas
-            onWaterDiagnostics={import.meta.env.DEV ? setWaterStats : undefined}
+            enableShootingStars={displayedPeriod === 'isha' && sceneTransition.baseKey === 'isha'}
+            onWaterDiagnostics={isHeroDebugEnabled ? setWaterStats : undefined}
             testId="premium-mosque-hero-img"
           />
         </div>
@@ -948,9 +1065,13 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
             <HeroAtmosphereLayer
               spec={overlaySpec}
               isDarkTheme={isDarkTheme}
-              coverRect={coverRect}
+              coverRect={heroLayout.coverRect}
+              sectionSize={heroLayout.sectionSize}
+              obstacleRects={heroLayout.obstacleRects}
               heroAnimated={heroAnimated}
+              heroMotionEnabled={effectiveMotionEnabled}
               enableWaterCanvas={false}
+              enableShootingStars={sceneTransition.overlayKey === 'isha'}
               testId="premium-mosque-hero-img-incoming"
             />
           </div>
@@ -964,10 +1085,10 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
           />
         )}
 
-        {/* Seamless Bottom Dissolve into App Canvas (keeps open reflecting pool crisp above dock) */}
+        {/* Seamless Bottom Dissolve into App Canvas (exact original dissolve height) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-[4] h-10 sm:h-12 bg-gradient-to-b from-transparent via-[#E8F4FD]/68 to-[#E8F4FD] dark:via-[#050E21]/78 dark:to-[#050E21]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[4] h-28 sm:h-32 bg-gradient-to-b from-transparent via-[#E8F4FD]/68 to-[#E8F4FD] dark:via-[#050E21]/78 dark:to-[#050E21]"
         />
 
         {/* Foreground Content Centered Over Panoramic Landscape */}
@@ -996,7 +1117,10 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
               aria-live="polite"
               className="flex flex-wrap items-center justify-between gap-2"
             >
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/88 dark:bg-[#0B2349]/85 backdrop-blur-md border border-white/95 dark:border-cyan-300/35 px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#0C1E38] dark:text-cyan-100 shadow-[0_6px_18px_-6px_rgba(12,68,128,0.28)]">
+              <span
+                data-hero-ui-obstacle="true"
+                className="inline-flex items-center gap-2 rounded-full bg-white/88 dark:bg-[#0B2349]/85 backdrop-blur-md border border-white/95 dark:border-cyan-300/35 px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#0C1E38] dark:text-cyan-100 shadow-[0_6px_18px_-6px_rgba(12,68,128,0.28)]"
+              >
                 <span className="h-4 w-4 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-white inline-flex items-center justify-center shrink-0">
                   <Play className="h-2.5 w-2.5 fill-current ml-0.5" />
                 </span>
@@ -1007,6 +1131,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
 
               <button
                 type="button"
+                data-hero-ui-obstacle="true"
                 onClick={() => setPreviewPeriod(null)}
                 className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0C3764] via-[#0B5A91] to-[#087CA7] text-white border border-cyan-300/70 px-3.5 py-1.5 text-[11px] sm:text-xs font-bold shadow-[0_0_22px_rgba(34,211,238,0.52)] hover:brightness-110 cursor-pointer whitespace-nowrap"
               >
@@ -1018,6 +1143,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
+                data-hero-ui-obstacle="true"
                 onClick={() => openTool('prayer-times')}
                 aria-label="Prayer alerts and Adhan notifications"
                 className="relative h-9 w-9 rounded-full bg-white/30 hover:bg-white/40 border border-white/55 text-white flex items-center justify-center backdrop-blur-md shadow-sm cursor-pointer transition-all"
@@ -1032,13 +1158,17 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
                 )}
               </button>
 
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#092047]/52 border border-white/35 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-md shadow-sm max-w-[240px]">
+              <div
+                data-hero-ui-obstacle="true"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#092047]/52 border border-white/35 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-md shadow-sm max-w-[240px]"
+              >
                 <Sparkles className="h-3 w-3 text-amber-300 shrink-0" />
                 <span className="truncate">{greetingText}</span>
               </div>
 
               <button
                 type="button"
+                data-hero-ui-obstacle="true"
                 data-testid="home-profile-chip"
                 onClick={() => setActiveTab('profile')}
                 aria-label={t.nav.profile}
@@ -1068,7 +1198,10 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
           {/* Countdown + Location Overlay + Right Translucent Progress Ring */}
           <div className="mt-3 sm:mt-4 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1 text-center sm:text-left">
-              <div className="inline-flex items-baseline gap-1.5 sm:gap-2 flex-wrap justify-center sm:justify-start">
+              <div
+                data-hero-ui-obstacle="true"
+                className="inline-flex items-baseline gap-1.5 sm:gap-2 flex-wrap justify-center sm:justify-start"
+              >
                 <span className="text-sm sm:text-base font-bold text-white drop-shadow-[0_2px_8px_rgba(6,28,68,0.58)]">
                   {nextPrayerPrimary}
                 </span>
@@ -1082,13 +1215,19 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
                 )}
               </div>
 
-              <h1 className="font-mono-num mt-0.5 text-[36px] sm:text-[48px] font-bold tracking-tight leading-none text-white drop-shadow-[0_3px_14px_rgba(6,28,68,0.55)]">
+              <h1
+                data-hero-ui-obstacle="true"
+                className="font-mono-num w-fit mx-auto sm:mx-0 mt-0.5 text-[36px] sm:text-[48px] font-bold tracking-tight leading-none text-white drop-shadow-[0_3px_14px_rgba(6,28,68,0.55)]"
+              >
                 {countdown}
               </h1>
 
               {/* Compact Dark Navy Translucent GPS Location Pill */}
               <div className="mt-2.5 flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                <div className="inline-flex items-center gap-1 rounded-full bg-[#092047]/84 border border-cyan-300/40 pl-3 pr-1 py-1 text-white shadow-[0_8px_22px_-8px_rgba(6,24,60,0.62)] max-w-full backdrop-blur-md">
+                <div
+                  data-hero-ui-obstacle="true"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#092047]/84 border border-cyan-300/40 pl-3 pr-1 py-1 text-white shadow-[0_8px_22px_-8px_rgba(6,24,60,0.62)] max-w-full backdrop-blur-md"
+                >
                   <button
                     type="button"
                     onClick={() => openTool('prayer-times')}
@@ -1111,7 +1250,10 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
                 </div>
 
                 {!isPreviewMode && (
-                  <span className="rounded-full bg-[#092047]/42 border border-white/25 px-2.5 py-0.5 text-[11px] font-semibold text-white/95 backdrop-blur-sm">
+                  <span
+                    data-hero-ui-obstacle="true"
+                    className="rounded-full bg-[#092047]/42 border border-white/25 px-2.5 py-0.5 text-[11px] font-semibold text-white/95 backdrop-blur-sm"
+                  >
                     {getPeriodLocalizedLabel(prayerEnv, lang)}
                   </span>
                 )}
@@ -1119,7 +1261,10 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
             </div>
 
             {/* Right Translucent Circular Progress Medallion */}
-            <div className="rounded-full p-1 bg-white/32 dark:bg-[#091D42]/45 backdrop-blur-md shadow-[0_12px_30px_-8px_rgba(8,36,80,0.38)] border border-white/65 dark:border-cyan-300/25 shrink-0">
+            <div
+              data-hero-ui-obstacle="true"
+              className="rounded-full p-1 bg-white/32 dark:bg-[#091D42]/45 backdrop-blur-md shadow-[0_12px_30px_-8px_rgba(8,36,80,0.38)] border border-white/65 dark:border-cyan-300/25 shrink-0"
+            >
               <PrayerCircularRing
                 progressPercent={cycleMetrics.elapsedPercent}
                 remainingPercent={cycleMetrics.remainingPercent}
@@ -1130,17 +1275,15 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
             </div>
           </div>
 
-          {/* Open Scenic Mosque, Palm Trees & Reflective Water Breathing Window */}
-          <div aria-hidden="true" className="h-[168px] sm:h-[225px] lg:h-[275px]" />
-        </div>
-      </section>
+          {/* Open Scenic Mosque, Palm Trees & Reflective Water Breathing Window (Exact original dimensions) */}
+          <div aria-hidden="true" className="h-[118px] sm:h-[172px] lg:h-[212px]" />
 
-      {/* Overlapping Frosted Glass 6-Prayer Schedule Dock (Overlaps bottom lip so reflecting water stays clearly visible) */}
-      <div className="relative z-20 -mt-8 sm:-mt-10 mx-auto max-w-5xl px-3.5 sm:px-6">
-        <div
-          aria-label={t.home.salahTimetable}
-          className="noor-p3d-prayer-dock rounded-[26px] p-2.5 sm:p-3.5 space-y-2.5"
-        >
+          {/* Frosted Glass 6-Prayer Schedule Dock (Restored inside Hero in exact original position) */}
+          <div
+            data-hero-ui-obstacle="true"
+            aria-label={t.home.salahTimetable}
+            className="noor-p3d-prayer-dock rounded-[26px] p-2.5 sm:p-3.5 space-y-2.5"
+          >
             {/* 6 Glossy Circular Prayer Orbs */}
             <div className="grid grid-cols-6 gap-1 sm:gap-2 items-stretch">
               {timelinePrayers.map((p) => {
@@ -1241,8 +1384,9 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
                 </span>
               </div>
             </div>
+          </div>
         </div>
-      </div>
+      </section>
 
       {import.meta.env.DEV && (
         <HeroDiagnosticsOverlay

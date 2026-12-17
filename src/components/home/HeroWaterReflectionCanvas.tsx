@@ -10,8 +10,10 @@ export interface CoverBoxRect {
 export interface WaterPoolConfig {
   /** Normalized top of the water pool relative to the 1200x896 natural image height */
   poolTopRatio: number;
-  /** Optional left/right edge inset feather to keep foreground flowers crisp (e.g. day theme roses) */
+  /** Optional left/right edge inset feather to keep foreground flowers/coping crisp */
   featherSideMarginRatio?: number;
+  /** Optional bottom-corner guard to keep foreground roses (day theme) 100% static */
+  maskBottomCorners?: boolean;
   /** Period tint for subtle surface light highlights */
   highlightColor: string;
   /** Highlight intensity 0..1 */
@@ -34,14 +36,53 @@ interface HeroWaterReflectionCanvasProps {
   assetUrl: string;
   coverRect: CoverBoxRect;
   poolConfig: WaterPoolConfig;
+  /** Whether RAF water motion is currently active (pauses cleanly offscreen without unmounting GL) */
   active: boolean;
+  /** Whether water animation is enabled in Settings / OS reduced-motion */
+  enabled?: boolean;
   filterCss?: string;
   onDiagnostics?: (stats: WaterCanvasDiagnostics) => void;
 }
 
-const TARGET_FRAME_INTERVAL_MS = 33; // ~30fps calm natural water ripples with low mobile battery draw
+const TARGET_FRAME_INTERVAL_MS = 33; // ~30fps calm natural water ripples
 const MAX_BUFFER_WIDTH = 720;
 const EDGE_SOURCE_PAD_PX = 16;
+
+interface ParsedColorFilter {
+  brightness: number;
+  contrast: number;
+  saturate: number;
+  sepia: number;
+  hueRad: number;
+}
+
+function parseCssFilter(filterCss?: string): ParsedColorFilter {
+  const result: ParsedColorFilter = {
+    brightness: 1,
+    contrast: 1,
+    saturate: 1,
+    sepia: 0,
+    hueRad: 0,
+  };
+  if (!filterCss) return result;
+
+  const b = /brightness\(\s*([\d.]+)\s*\)/i.exec(filterCss);
+  if (b) result.brightness = Number(b[1]) || 1;
+
+  const c = /contrast\(\s*([\d.]+)\s*\)/i.exec(filterCss);
+  if (c) result.contrast = Number(c[1]) || 1;
+
+  const s = /saturate\(\s*([\d.]+)\s*\)/i.exec(filterCss);
+  if (s) result.saturate = Number(s[1]) || 1;
+
+  const sep = /sepia\(\s*([\d.]+)\s*\)/i.exec(filterCss);
+  if (sep) result.sepia = Math.min(1, Math.max(0, Number(sep[1]) || 0));
+
+  const hue = /hue-rotate\(\s*([-\d.]+)\s*deg\s*\)/i.exec(filterCss);
+  if (hue) result.hueRad = ((Number(hue[1]) || 0) * Math.PI) / 180;
+
+  return result;
+}
 
 const VERT_SRC = `
 attribute vec2 a_pos;
@@ -59,49 +100,98 @@ uniform sampler2D u_tex;
 uniform float u_time;
 uniform float u_poolTop;
 uniform float u_sideMargin;
+uniform float u_maskBottomCorners;
 uniform vec3 u_highlightColor;
 uniform float u_highlightOpacity;
+uniform float u_brightness;
+uniform float u_contrast;
+uniform float u_saturate;
+uniform float u_sepia;
+uniform float u_hueCos;
+uniform float u_hueSin;
 varying vec2 v_uv;
+
+vec3 applyCssFilter(vec3 rgb) {
+  rgb *= u_brightness;
+  rgb = (rgb - 0.5) * u_contrast + 0.5;
+
+  float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  rgb = mix(vec3(luma), rgb, u_saturate);
+
+  if (u_sepia > 0.001) {
+    vec3 sep = vec3(
+      dot(rgb, vec3(0.393, 0.769, 0.189)),
+      dot(rgb, vec3(0.349, 0.686, 0.168)),
+      dot(rgb, vec3(0.272, 0.534, 0.131))
+    );
+    rgb = mix(rgb, sep, u_sepia);
+  }
+
+  if (abs(u_hueSin) > 0.001 || u_hueCos < 0.9999) {
+    mat3 hueMat = mat3(
+      0.213 + u_hueCos * 0.787 - u_hueSin * 0.213, 0.213 - u_hueCos * 0.213 + u_hueSin * 0.143, 0.213 - u_hueCos * 0.213 - u_hueSin * 0.787,
+      0.715 - u_hueCos * 0.715 - u_hueSin * 0.715, 0.715 + u_hueCos * 0.285 + u_hueSin * 0.140, 0.715 - u_hueCos * 0.715 + u_hueSin * 0.715,
+      0.072 - u_hueCos * 0.072 + u_hueSin * 0.928, 0.072 - u_hueCos * 0.072 - u_hueSin * 0.283, 0.072 + u_hueCos * 0.928 + u_hueSin * 0.072
+    );
+    rgb = hueMat * rgb;
+  }
+
+  return clamp(rgb, 0.0, 1.0);
+}
 
 void main() {
   vec2 p = v_uv;
 
-  // Keep stone coping edge at top of pool crisp & stationary
-  float topEdgeFade = smoothstep(0.0, 0.08, p.y);
-  float topWaveRamp = smoothstep(0.02, 0.24, p.y);
+  // Keep top stone coping strictly sharp & stationary
+  float topEdgeFade = smoothstep(0.0, 0.065, p.y);
+  float topWaveRamp = smoothstep(0.02, 0.28, p.y);
+
+  // Guard diagonal side coping & foreground flowers/roses cleanly
   float sideMask = 1.0;
   if (u_sideMargin > 0.001) {
     sideMask = smoothstep(0.0, u_sideMargin, p.x) * smoothstep(0.0, u_sideMargin, 1.0 - p.x);
+  } else {
+    float diagLeft = smoothstep(0.0, 0.075, p.x + p.y * 0.14);
+    float diagRight = smoothstep(0.0, 0.075, (1.0 - p.x) + p.y * 0.14);
+    sideMask = diagLeft * diagRight;
   }
-  float ampMask = (0.34 + 0.66 * topWaveRamp) * smoothstep(0.0, 0.045, p.y) * sideMask;
+
+  if (u_maskBottomCorners > 0.5) {
+    float bl = length(vec2((p.x) / 0.22, (1.0 - p.y) / 0.76));
+    float br = length(vec2((1.0 - p.x) / 0.20, (1.0 - p.y) / 0.78));
+    sideMask *= smoothstep(0.85, 1.15, bl) * smoothstep(0.85, 1.15, br);
+  }
+
+  float ampMask = (0.3 + 0.7 * topWaveRamp) * topEdgeFade * sideMask;
 
   float t = u_time;
 
-  // Multi-directional calm traveling surface ripples (2D horizontal & vertical refraction)
-  float w1 = sin(p.x * 16.5 + p.y * 36.0 - t * 1.55);
-  float w2 = sin(p.x * -23.0 + p.y * 56.0 - t * 1.18);
-  float w3 = cos(p.x * 35.0 + p.y * 86.0 + t * 1.85);
-  float w4 = sin(p.x * -10.5 + p.y * 24.0 + t * 0.92);
+  // Calm, gentle low-amplitude natural breeze ripples (never stormy/boiling)
+  float w1 = sin(p.x * 14.0 + p.y * 30.0 - t * 1.15);
+  float w2 = sin(p.x * -19.5 + p.y * 48.0 - t * 0.88);
+  float w3 = cos(p.x * 28.0 + p.y * 72.0 + t * 1.32);
+  float w4 = sin(p.x * -9.0 + p.y * 22.0 + t * 0.68);
 
-  float waveX = w1 * 0.42 + w2 * 0.28 + w3 * 0.16 + w4 * 0.14;
-  float waveY = cos(p.x * 13.5 + p.y * 44.0 - t * 1.38) * 0.56
-              + sin(p.x * -29.0 + p.y * 74.0 + t * 1.68) * 0.44;
+  float waveX = w1 * 0.44 + w2 * 0.28 + w3 * 0.14 + w4 * 0.14;
+  float waveY = cos(p.x * 11.5 + p.y * 36.0 - t * 0.98) * 0.58
+              + sin(p.x * -24.0 + p.y * 62.0 + t * 1.24) * 0.42;
 
-  float du = waveX * 0.0115 * ampMask;
-  float dv = waveY * 0.0195 * ampMask;
+  float du = waveX * 0.0046 * ampMask;
+  float dv = waveY * 0.0072 * ampMask;
 
   float texX = clamp(p.x + du, 0.001, 0.999);
   float texY = clamp(mix(u_poolTop, 1.0, p.y) + dv * (1.0 - u_poolTop), u_poolTop, 0.9985);
 
-  vec4 color = texture2D(u_tex, vec2(texX, texY));
+  vec4 raw = texture2D(u_tex, vec2(texX, texY));
+  vec3 filteredRgb = applyCssFilter(raw.rgb);
 
-  // Subtle surface contrast modulation + sunlit/moonlit wave-crest highlights
-  float slopeContrast = (w1 * 0.55 + w2 * 0.45) * 0.055 * ampMask;
-  float crest = max(0.0, w1 * 0.48 + w2 * 0.34 + w3 * 0.18);
-  float shimmer = pow(crest, 2.1) * u_highlightOpacity * 0.32 * ampMask;
+  // Subtle surface contrast modulation + soft sunlit/moonlit highlights
+  float slopeContrast = (w1 * 0.55 + w2 * 0.45) * 0.028 * ampMask;
+  float crest = max(0.0, w1 * 0.5 + w2 * 0.34 + w3 * 0.16);
+  float shimmer = pow(crest, 2.3) * u_highlightOpacity * 0.18 * ampMask;
 
-  vec3 lit = color.rgb * (1.0 + slopeContrast) + u_highlightColor * shimmer;
-  float outAlpha = color.a * topEdgeFade * sideMask;
+  vec3 lit = filteredRgb * (1.0 + slopeContrast) + u_highlightColor * shimmer;
+  float outAlpha = raw.a * topEdgeFade * sideMask;
   gl_FragColor = vec4(clamp(lit, 0.0, 1.0) * outAlpha, outAlpha);
 }
 `;
@@ -137,15 +227,17 @@ function compileShader(
 }
 
 /**
- * Renders genuine, calm 2D optical water ripples directly over the mosque hero's
- * reflecting pool region using a zero-dependency WebGL fragment displacement shader
- * (with a 2D Canvas strip fallback if WebGL is unavailable).
+ * Renders calm, low-amplitude 2D optical water ripples strictly inside the mosque
+ * foreground reflecting pool. Preserves the WebGL framebuffer & sim time across
+ * scroll pause/resume and bakes image color grading inside the shader (zero CSS filter)
+ * to eliminate iOS/Android flicker and compositing lag.
  */
-export function HeroWaterReflectionCanvas({
+export const HeroWaterReflectionCanvas = React.memo(function HeroWaterReflectionCanvas({
   assetUrl,
   coverRect,
   poolConfig,
   active,
+  enabled = true,
   filterCss,
   onDiagnostics,
 }: HeroWaterReflectionCanvasProps) {
@@ -153,102 +245,60 @@ export function HeroWaterReflectionCanvas({
   const bitmapRef = useRef<HTMLImageElement | null>(null);
   const loadedUrlRef = useRef<string>('');
   const poolBufferRef = useRef<HTMLCanvasElement | null>(null);
+  const poolBufferKeyRef = useRef<string>('');
+  const simTimeRef = useRef<number>(0);
+
   const activeRef = useRef(active);
   const configRef = useRef(poolConfig);
   const rectRef = useRef(coverRect);
+  const filterCssRef = useRef(filterCss);
   const onDiagnosticsRef = useRef(onDiagnostics);
+  const wakeRendererRef = useRef<(() => void) | null>(null);
 
   activeRef.current = active;
   configRef.current = poolConfig;
   rectRef.current = coverRect;
+  filterCssRef.current = filterCss;
   onDiagnosticsRef.current = onDiagnostics;
 
   const { offsetX, offsetY, drawW, drawH } = coverRect;
-  const { poolTopRatio, featherSideMarginRatio = 0, highlightColor, highlightOpacity } = poolConfig;
+  const { poolTopRatio } = poolConfig;
 
   const poolTopPx = offsetY + drawH * poolTopRatio;
   const poolHeightPx = Math.max(0, offsetY + drawH - poolTopPx);
+  const shouldMountCanvas = enabled && poolHeightPx > 2 && drawW > 2;
 
-  // Helper to ensure canvas backing resolution tracks visible layout smoothly
-  const syncCanvasDimensions = () => {
+  // Sync backing buffer dimensions ONLY when layout/pool box actually changes (never inside RAF)
+  useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return { visW: 0, visH: 0 };
-    const currentRect = rectRef.current;
-    const cfg = configRef.current;
-    const cWidth = Math.max(1, Math.round(currentRect.drawW));
-    const cHeight = Math.max(1, Math.round(currentRect.drawH * (1 - cfg.poolTopRatio)));
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-    const visW = Math.min(Math.round(cWidth * dpr), 1200);
+    if (!canvas || !shouldMountCanvas) return;
+
+    const cWidth = Math.max(1, Math.round(drawW));
+    const cHeight = Math.max(1, Math.round(drawH * (1 - poolTopRatio)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const visW = Math.min(Math.round(cWidth * dpr), 1080);
     const visH = Math.max(24, Math.round(cHeight * (visW / cWidth)));
+
     if (canvas.width !== visW || canvas.height !== visH) {
       canvas.width = visW;
       canvas.height = visH;
+      poolBufferKeyRef.current = '';
+      wakeRendererRef.current?.();
     }
-    return { visW, visH };
-  };
+  }, [drawW, drawH, poolTopRatio, shouldMountCanvas]);
 
-  // Fallback 2D buffer builder (only used when WebGL is unavailable)
-  const rebuild2DPoolBuffer = () => {
-    const img = bitmapRef.current;
-    const canvas = canvasRef.current;
-    if (!img || !canvas || img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
-
-    const currentRect = rectRef.current;
-    const cfg = configRef.current;
-    const cWidth = Math.max(1, Math.round(currentRect.drawW));
-    const cHeight = Math.max(1, Math.round(currentRect.drawH * (1 - cfg.poolTopRatio)));
-    if (cWidth <= 2 || cHeight <= 2) return;
-
-    syncCanvasDimensions();
-
-    const bufScale = Math.min(1, MAX_BUFFER_WIDTH / cWidth);
-    const bufW = Math.max(64, Math.round(cWidth * bufScale));
-    const bufH = Math.max(24, Math.round(cHeight * bufScale));
-
-    const buf = poolBufferRef.current ?? document.createElement('canvas');
-    buf.width = bufW + EDGE_SOURCE_PAD_PX * 2;
-    buf.height = bufH;
-    const bctx = buf.getContext('2d');
-    if (!bctx) return;
-
-    const natW = img.naturalWidth;
-    const natH = img.naturalHeight;
-    const srcY = Math.floor(natH * cfg.poolTopRatio);
-    const srcH = Math.max(1, natH - srcY);
-
-    bctx.globalCompositeOperation = 'source-over';
-    bctx.clearRect(0, 0, buf.width, bufH);
-    bctx.drawImage(img, 0, srcY, natW, srcH, EDGE_SOURCE_PAD_PX, 0, bufW, bufH);
-    bctx.drawImage(buf, EDGE_SOURCE_PAD_PX, 0, 2, bufH, 0, 0, EDGE_SOURCE_PAD_PX, bufH);
-    bctx.drawImage(
-      buf,
-      EDGE_SOURCE_PAD_PX + bufW - 2,
-      0,
-      2,
-      bufH,
-      EDGE_SOURCE_PAD_PX + bufW,
-      0,
-      EDGE_SOURCE_PAD_PX,
-      bufH
-    );
-
-    const featherH = Math.max(6, Math.round(bufH * 0.08));
-    bctx.globalCompositeOperation = 'destination-in';
-    const topMask = bctx.createLinearGradient(0, 0, 0, featherH);
-    topMask.addColorStop(0, 'rgba(255,255,255,0)');
-    topMask.addColorStop(1, 'rgba(255,255,255,1)');
-    bctx.fillStyle = topMask;
-    bctx.fillRect(0, 0, buf.width, featherH);
-    bctx.fillStyle = 'rgba(255,255,255,1)';
-    bctx.fillRect(0, featherH, buf.width, bufH);
-    bctx.globalCompositeOperation = 'source-over';
-    poolBufferRef.current = buf;
-  };
+  // Wake renderer cleanly when paused->resumed or filter changes
+  useEffect(() => {
+    if (shouldMountCanvas) {
+      wakeRendererRef.current?.();
+    }
+  }, [active, filterCss, poolConfig.highlightColor, poolConfig.highlightOpacity, shouldMountCanvas]);
 
   // Load/decode active mosque bitmap
   useEffect(() => {
     if (!assetUrl) return;
     if (loadedUrlRef.current === assetUrl && bitmapRef.current) {
+      wakeRendererRef.current?.();
       return;
     }
 
@@ -256,15 +306,17 @@ export function HeroWaterReflectionCanvas({
     const img = new Image();
     img.decoding = 'async';
     img.referrerPolicy = 'no-referrer';
-    img.onload = () => {
+    const onReady = () => {
       if (cancelled) return;
       bitmapRef.current = img;
       loadedUrlRef.current = assetUrl;
+      poolBufferKeyRef.current = '';
+      wakeRendererRef.current?.();
     };
+    img.onload = onReady;
     img.src = assetUrl;
     if (img.complete && img.naturalWidth > 0) {
-      bitmapRef.current = img;
-      loadedUrlRef.current = assetUrl;
+      onReady();
     }
 
     return () => {
@@ -272,39 +324,100 @@ export function HeroWaterReflectionCanvas({
     };
   }, [assetUrl]);
 
-  const hasCanvas = active && poolHeightPx > 2 && drawW > 2;
-
   // Main render lifecycle: WebGL 2D water displacement shader + 2D Canvas fallback
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !hasCanvas) {
+    if (!canvas || !shouldMountCanvas) {
       onDiagnosticsRef.current?.({
-        mounted: Boolean(canvas && hasCanvas),
+        mounted: false,
         running: false,
         renderer: 'none',
         cssWidth: Math.round(rectRef.current.drawW),
         cssHeight: Math.round(rectRef.current.drawH * (1 - configRef.current.poolTopRatio)),
-        bufferWidth: canvas?.width ?? 0,
-        bufferHeight: canvas?.height ?? 0,
+        bufferWidth: 0,
+        bufferHeight: 0,
         frameCount: 0,
         lastFrameTimestamp: 0,
       });
       return;
     }
 
-    syncCanvasDimensions();
+    const rebuild2DPoolBuffer = () => {
+      const img = bitmapRef.current;
+      if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
 
-    // Try WebGL shader first for true 2D per-pixel wave distortion & surface shimmer
+      const currentRect = rectRef.current;
+      const cfg = configRef.current;
+      const cWidth = Math.max(1, Math.round(currentRect.drawW));
+      const cHeight = Math.max(1, Math.round(currentRect.drawH * (1 - cfg.poolTopRatio)));
+      if (cWidth <= 2 || cHeight <= 2) return;
+
+      const bufScale = Math.min(1, MAX_BUFFER_WIDTH / cWidth);
+      const bufW = Math.max(64, Math.round(cWidth * bufScale));
+      const bufH = Math.max(24, Math.round(cHeight * bufScale));
+      const nextKey = `${assetUrl}|${cfg.poolTopRatio}|${bufW}x${bufH}|${filterCssRef.current || ''}`;
+      if (poolBufferKeyRef.current === nextKey && poolBufferRef.current) return;
+
+      const buf = poolBufferRef.current ?? document.createElement('canvas');
+      buf.width = bufW + EDGE_SOURCE_PAD_PX * 2;
+      buf.height = bufH;
+      const bctx = buf.getContext('2d');
+      if (!bctx) return;
+
+      const natW = img.naturalWidth;
+      const natH = img.naturalHeight;
+      const srcY = Math.floor(natH * cfg.poolTopRatio);
+      const srcH = Math.max(1, natH - srcY);
+
+      bctx.globalCompositeOperation = 'source-over';
+      bctx.clearRect(0, 0, buf.width, bufH);
+      bctx.save();
+      if ('filter' in bctx && filterCssRef.current) {
+        bctx.filter = filterCssRef.current;
+      }
+      bctx.drawImage(img, 0, srcY, natW, srcH, EDGE_SOURCE_PAD_PX, 0, bufW, bufH);
+      bctx.restore();
+
+      bctx.drawImage(buf, EDGE_SOURCE_PAD_PX, 0, 2, bufH, 0, 0, EDGE_SOURCE_PAD_PX, bufH);
+      bctx.drawImage(
+        buf,
+        EDGE_SOURCE_PAD_PX + bufW - 2,
+        0,
+        2,
+        bufH,
+        EDGE_SOURCE_PAD_PX + bufW,
+        0,
+        EDGE_SOURCE_PAD_PX,
+        bufH
+      );
+
+      const featherH = Math.max(6, Math.round(bufH * 0.065));
+      bctx.globalCompositeOperation = 'destination-in';
+      const topMask = bctx.createLinearGradient(0, 0, 0, featherH);
+      topMask.addColorStop(0, 'rgba(255,255,255,0)');
+      topMask.addColorStop(1, 'rgba(255,255,255,1)');
+      bctx.fillStyle = topMask;
+      bctx.fillRect(0, 0, buf.width, featherH);
+      bctx.fillStyle = 'rgba(255,255,255,1)';
+      bctx.fillRect(0, featherH, buf.width, bufH);
+      bctx.globalCompositeOperation = 'source-over';
+
+      poolBufferRef.current = buf;
+      poolBufferKeyRef.current = nextKey;
+    };
+
     const gl =
       (canvas.getContext('webgl', {
         alpha: true,
         premultipliedAlpha: true,
+        preserveDrawingBuffer: true,
         antialias: false,
         powerPreference: 'low-power',
       }) as WebGLRenderingContext | null) ??
       (canvas.getContext('experimental-webgl', {
         alpha: true,
         premultipliedAlpha: true,
+        preserveDrawingBuffer: true,
       }) as WebGLRenderingContext | null);
 
     if (gl) {
@@ -343,33 +456,28 @@ export function HeroWaterReflectionCanvas({
           const uTime = gl.getUniformLocation(program, 'u_time');
           const uPoolTop = gl.getUniformLocation(program, 'u_poolTop');
           const uSideMargin = gl.getUniformLocation(program, 'u_sideMargin');
+          const uMaskBottomCorners = gl.getUniformLocation(program, 'u_maskBottomCorners');
           const uHighlightColor = gl.getUniformLocation(program, 'u_highlightColor');
           const uHighlightOpacity = gl.getUniformLocation(program, 'u_highlightOpacity');
+          const uBrightness = gl.getUniformLocation(program, 'u_brightness');
+          const uContrast = gl.getUniformLocation(program, 'u_contrast');
+          const uSaturate = gl.getUniformLocation(program, 'u_saturate');
+          const uSepia = gl.getUniformLocation(program, 'u_sepia');
+          const uHueCos = gl.getUniformLocation(program, 'u_hueCos');
+          const uHueSin = gl.getUniformLocation(program, 'u_hueSin');
 
           gl.uniform1i(uTex, 0);
           gl.enable(gl.BLEND);
-          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
           let uploadedImg: HTMLImageElement | null = null;
           let rafId = 0;
           let lastDrawNow = 0;
-          let simTimeSec = 0;
           let frameCount = 0;
           let lastReportAt = 0;
+          let disposed = false;
 
-          const renderWebGL = (now: number) => {
-            if (!activeRef.current) return;
-
-            if (lastDrawNow !== 0 && now - lastDrawNow < TARGET_FRAME_INTERVAL_MS) {
-              rafId = window.requestAnimationFrame(renderWebGL);
-              return;
-            }
-
-            const rawDt =
-              lastDrawNow === 0 ? 0.033 : Math.min(0.06, (now - lastDrawNow) / 1000);
-            lastDrawNow = now;
-            simTimeSec += rawDt;
-
+          const drawSingleWebGLFrame = (now: number, advanceTime: boolean) => {
             const img = bitmapRef.current;
             if (
               !img ||
@@ -377,8 +485,14 @@ export function HeroWaterReflectionCanvas({
               !img.complete ||
               img.naturalWidth <= 0
             ) {
-              rafId = window.requestAnimationFrame(renderWebGL);
-              return;
+              return false;
+            }
+
+            if (advanceTime) {
+              const rawDt =
+                lastDrawNow === 0 ? 0.033 : Math.min(0.06, (now - lastDrawNow) / 1000);
+              lastDrawNow = now;
+              simTimeRef.current += rawDt;
             }
 
             if (uploadedImg !== img) {
@@ -387,19 +501,30 @@ export function HeroWaterReflectionCanvas({
               uploadedImg = img;
             }
 
-            const { visW, visH } = syncCanvasDimensions();
+            const visW = canvas.width;
+            const visH = canvas.height;
+            if (visW <= 1 || visH <= 1) return false;
+
             gl.viewport(0, 0, visW, visH);
             gl.clearColor(0, 0, 0, 0);
             gl.clear(gl.COLOR_BUFFER_BIT);
 
             const cfg = configRef.current;
             const rgb = parseRgbaColor(cfg.highlightColor);
+            const flt = parseCssFilter(filterCssRef.current);
 
-            gl.uniform1f(uTime, simTimeSec);
+            gl.uniform1f(uTime, simTimeRef.current);
             gl.uniform1f(uPoolTop, cfg.poolTopRatio);
             gl.uniform1f(uSideMargin, cfg.featherSideMarginRatio ?? 0);
+            gl.uniform1f(uMaskBottomCorners, cfg.maskBottomCorners ? 1 : 0);
             gl.uniform3f(uHighlightColor, rgb[0], rgb[1], rgb[2]);
             gl.uniform1f(uHighlightOpacity, cfg.highlightOpacity);
+            gl.uniform1f(uBrightness, flt.brightness);
+            gl.uniform1f(uContrast, flt.contrast);
+            gl.uniform1f(uSaturate, flt.saturate);
+            gl.uniform1f(uSepia, flt.sepia);
+            gl.uniform1f(uHueCos, Math.cos(flt.hueRad));
+            gl.uniform1f(uHueSin, Math.sin(flt.hueRad));
 
             gl.drawArrays(gl.TRIANGLES, 0, 6);
             frameCount += 1;
@@ -408,7 +533,7 @@ export function HeroWaterReflectionCanvas({
               lastReportAt = now;
               onDiagnosticsRef.current({
                 mounted: true,
-                running: true,
+                running: activeRef.current,
                 renderer: 'webgl',
                 cssWidth: Math.round(rectRef.current.drawW),
                 cssHeight: Math.round(rectRef.current.drawH * (1 - cfg.poolTopRatio)),
@@ -418,13 +543,45 @@ export function HeroWaterReflectionCanvas({
                 lastFrameTimestamp: Date.now(),
               });
             }
+            return true;
+          };
 
+          const renderWebGL = (now: number) => {
+            if (disposed) return;
+
+            if (!activeRef.current) {
+              rafId = 0;
+              lastDrawNow = 0;
+              return;
+            }
+
+            if (lastDrawNow !== 0 && now - lastDrawNow < TARGET_FRAME_INTERVAL_MS) {
+              rafId = window.requestAnimationFrame(renderWebGL);
+              return;
+            }
+
+            drawSingleWebGLFrame(now, true);
             rafId = window.requestAnimationFrame(renderWebGL);
           };
 
-          rafId = window.requestAnimationFrame(renderWebGL);
+          wakeRendererRef.current = () => {
+            if (disposed) return;
+            drawSingleWebGLFrame(performance.now(), false);
+            if (activeRef.current && rafId === 0) {
+              lastDrawNow = 0;
+              rafId = window.requestAnimationFrame(renderWebGL);
+            }
+          };
+
+          drawSingleWebGLFrame(performance.now(), false);
+          if (activeRef.current) {
+            rafId = window.requestAnimationFrame(renderWebGL);
+          }
+
           return () => {
-            window.cancelAnimationFrame(rafId);
+            disposed = true;
+            wakeRendererRef.current = null;
+            if (rafId) window.cancelAnimationFrame(rafId);
             if (tex) gl.deleteTexture(tex);
             if (quadBuf) gl.deleteBuffer(quadBuf);
             gl.deleteProgram(program);
@@ -446,54 +603,45 @@ export function HeroWaterReflectionCanvas({
 
     let rafId = 0;
     let lastDrawNow = 0;
-    let simTimeSec = 0;
     let frameCount = 0;
     let lastReportAt = 0;
+    let disposed = false;
 
-    const render2D = (now: number) => {
-      if (!activeRef.current) return;
-
-      if (lastDrawNow !== 0 && now - lastDrawNow < TARGET_FRAME_INTERVAL_MS) {
-        rafId = window.requestAnimationFrame(render2D);
-        return;
+    const drawSingle2DFrame = (now: number, advanceTime: boolean) => {
+      if (advanceTime) {
+        const rawDt =
+          lastDrawNow === 0 ? 0.033 : Math.min(0.06, (now - lastDrawNow) / 1000);
+        lastDrawNow = now;
+        simTimeRef.current += rawDt;
       }
 
-      const rawDt = lastDrawNow === 0 ? 0.033 : Math.min(0.06, (now - lastDrawNow) / 1000);
-      lastDrawNow = now;
-      simTimeSec += rawDt;
-
-      if (!poolBufferRef.current || poolBufferRef.current.width <= EDGE_SOURCE_PAD_PX * 2) {
-        rebuild2DPoolBuffer();
-      }
-
+      rebuild2DPoolBuffer();
       const buf = poolBufferRef.current;
       const visW = canvas.width;
       const visH = canvas.height;
-      if (!buf || visW <= 2 || visH <= 2) {
-        rafId = window.requestAnimationFrame(render2D);
-        return;
-      }
+      if (!buf || visW <= 2 || visH <= 2) return;
 
       frameCount += 1;
       const bufActiveW = buf.width - EDGE_SOURCE_PAD_PX * 2;
       const bufH = buf.height;
+      const t = simTimeRef.current;
 
       ctx.clearRect(0, 0, visW, visH);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'medium';
 
-      const stripCount = Math.min(96, Math.max(52, Math.floor(visH / 2)));
+      const stripCount = Math.min(72, Math.max(44, Math.floor(visH / 3)));
       const srcStripH = bufH / stripCount;
       const destStripH = visH / stripCount;
 
       for (let i = 0; i < stripCount; i++) {
         const depth = (i + 0.5) / stripCount;
-        const ramp = 0.25 + 0.75 * Math.pow(depth, 0.7);
-        const w1 = Math.sin(depth * 24 - simTimeSec * 1.55);
-        const w2 = Math.sin(depth * 42 + simTimeSec * 1.15);
-        const maxShift = Math.min(13, Math.max(6, visW * 0.014));
+        const ramp = 0.28 + 0.72 * Math.pow(depth, 0.75);
+        const w1 = Math.sin(depth * 20 - t * 1.15);
+        const w2 = Math.sin(depth * 36 + t * 0.88);
+        const maxShift = Math.min(5.5, Math.max(2.5, visW * 0.0052));
         const dx = (w1 * 0.62 + w2 * 0.38) * maxShift * ramp * Math.min(1, depth * 12);
-        const syOffset = Math.cos(depth * 30 - simTimeSec * 1.35) * 1.6 * ramp;
+        const syOffset = Math.cos(depth * 26 - t * 0.98) * 0.9 * ramp;
         const sy = Math.max(0, Math.min(bufH - srcStripH, i * srcStripH + syOffset));
         const sx = EDGE_SOURCE_PAD_PX - (dx / visW) * bufActiveW;
 
@@ -514,13 +662,13 @@ export function HeroWaterReflectionCanvas({
       if (cfg.highlightOpacity > 0) {
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
-        const shimmerBands = [0.16, 0.32, 0.48, 0.66, 0.84];
+        const shimmerBands = [0.22, 0.44, 0.66, 0.84];
         for (let b = 0; b < shimmerBands.length; b++) {
           const bandY = visH * shimmerBands[b];
-          const phase = simTimeSec * (1.05 + b * 0.19) + b * 1.65;
-          const driftX = Math.sin(phase) * (visW * 0.06);
-          const bandAlpha = cfg.highlightOpacity * (0.14 + 0.12 * (0.5 + 0.5 * Math.sin(phase)));
-          const bandHalfW = visW * (0.26 - b * 0.014);
+          const phase = t * (0.85 + b * 0.14) + b * 1.65;
+          const driftX = Math.sin(phase) * (visW * 0.045);
+          const bandAlpha = cfg.highlightOpacity * (0.08 + 0.07 * (0.5 + 0.5 * Math.sin(phase)));
+          const bandHalfW = visW * (0.24 - b * 0.015);
           const cx = visW * 0.5 + driftX;
 
           const grad = ctx.createLinearGradient(cx - bandHalfW, bandY, cx + bandHalfW, bandY);
@@ -530,7 +678,7 @@ export function HeroWaterReflectionCanvas({
 
           ctx.globalAlpha = clamp01(bandAlpha);
           ctx.fillStyle = grad;
-          ctx.fillRect(cx - bandHalfW, bandY - 1.8, bandHalfW * 2, 3.6);
+          ctx.fillRect(cx - bandHalfW, bandY - 1.5, bandHalfW * 2, 3);
         }
         ctx.restore();
       }
@@ -539,7 +687,7 @@ export function HeroWaterReflectionCanvas({
         lastReportAt = now;
         onDiagnosticsRef.current({
           mounted: true,
-          running: true,
+          running: activeRef.current,
           renderer: '2d',
           cssWidth: Math.round(rectRef.current.drawW),
           cssHeight: Math.round(rectRef.current.drawH * (1 - cfg.poolTopRatio)),
@@ -549,18 +697,48 @@ export function HeroWaterReflectionCanvas({
           lastFrameTimestamp: Date.now(),
         });
       }
+    };
 
+    const render2D = (now: number) => {
+      if (disposed) return;
+
+      if (!activeRef.current) {
+        rafId = 0;
+        lastDrawNow = 0;
+        return;
+      }
+
+      if (lastDrawNow !== 0 && now - lastDrawNow < TARGET_FRAME_INTERVAL_MS) {
+        rafId = window.requestAnimationFrame(render2D);
+        return;
+      }
+
+      drawSingle2DFrame(now, true);
       rafId = window.requestAnimationFrame(render2D);
     };
 
-    rafId = window.requestAnimationFrame(render2D);
-    return () => {
-      window.cancelAnimationFrame(rafId);
+    wakeRendererRef.current = () => {
+      if (disposed) return;
+      drawSingle2DFrame(performance.now(), false);
+      if (activeRef.current && rafId === 0) {
+        lastDrawNow = 0;
+        rafId = window.requestAnimationFrame(render2D);
+      }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasCanvas, assetUrl]);
 
-  if (!active || poolHeightPx <= 2 || drawW <= 2) {
+    drawSingle2DFrame(performance.now(), false);
+    if (activeRef.current) {
+      rafId = window.requestAnimationFrame(render2D);
+    }
+
+    return () => {
+      disposed = true;
+      wakeRendererRef.current = null;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [shouldMountCanvas, assetUrl]);
+
+  if (!shouldMountCanvas) {
     return null;
   }
 
@@ -575,8 +753,7 @@ export function HeroWaterReflectionCanvas({
         top: `${poolTopPx}px`,
         width: `${drawW}px`,
         height: `${poolHeightPx}px`,
-        filter: filterCss,
       }}
     />
   );
-}
+});
