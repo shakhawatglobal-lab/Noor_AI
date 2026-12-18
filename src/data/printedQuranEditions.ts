@@ -49,26 +49,8 @@ export const PRINTED_QURAN_EDITIONS: PrintedQuranEdition[] = [
     allowLocalImport: false,
   },
   {
-    id: 'hafizi-emdadia',
-    order: 2,
-    titleEnglish: 'Hafizi Quran (Emdadia Library)',
-    titleBengali: 'হাফেজী কুরআন (এমদাদিয়া লাইব্রেরি)',
-    titleArabic: 'القرآن الحافظي',
-    subtitleEnglish: 'Classic 15-line Dhaka Hafizi memorization layout',
-    subtitleBengali: '১৫ লাইনের হাফেজী ছাপা ও প্রতি পৃষ্ঠায় আয়াত সমাপ্তি',
-    publisher: 'Emdadia Library · Chawkbazar, Dhaka',
-    scriptStyle: '15-Line Hafizi',
-    availability: 'source_required',
-    availabilityReason:
-      'Source Required / Coming Soon — No official free/open-licensed Emdadia Library Hafizi PDF exists online. Unverified mirror scrapes are never included.',
-    availabilityReasonBn:
-      'উৎস প্রয়োজন / শীঘ্রই আসছে — এমদাদিয়া হাফেজী কুরআনের অনুমোদিত মুক্ত পিডিএফ অনলাইনে নেই। আপনার নিজের সংরক্ষিত বৈধ PDF ফাইল ইমপোর্ট করে অফলাইনে পড়তে পারেন।',
-    licenseLabel: 'Rights Reserved by Publisher · Optional Local Legal PDF Import',
-    allowLocalImport: true,
-  },
-  {
     id: 'color-tajweed',
-    order: 3,
+    order: 2,
     titleEnglish: 'Color Tajweed Quran',
     titleBengali: 'রঙিন তাজউইদ কুরআন',
     titleArabic: 'مصحف التجويد الملون',
@@ -87,7 +69,7 @@ export const PRINTED_QURAN_EDITIONS: PrintedQuranEdition[] = [
   },
   {
     id: 'hafizi-saudi',
-    order: 4,
+    order: 3,
     titleEnglish: 'Hafizi Quran (Saudi Print)',
     titleBengali: 'হাফেজী কুরআন (সৌদি প্রিন্ট)',
     titleArabic: 'مصحف الحفظ ١٥ سطراً',
@@ -106,7 +88,7 @@ export const PRINTED_QURAN_EDITIONS: PrintedQuranEdition[] = [
   },
   {
     id: 'mushaf-madinah',
-    order: 5,
+    order: 4,
     titleEnglish: 'Mushaf Madinah',
     titleBengali: 'মুসহাফে মদিনা (কিং ফাহাদ কমপ্লেক্স)',
     titleArabic: 'مصحف المدينة النبوية',
@@ -124,7 +106,7 @@ export const PRINTED_QURAN_EDITIONS: PrintedQuranEdition[] = [
   },
   {
     id: 'color-tajweed-hafizi',
-    order: 6,
+    order: 5,
     titleEnglish: 'Color Tajweed Hafizi Quran',
     titleBengali: 'রঙিন তাজউইদ হাফেজী কুরআন (১৫ লাইন)',
     titleArabic: 'القرآن التجويدي ١٥ سطراً',
