@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertCircle, BookOpen, RefreshCw } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
+import { getHeritageHeader, type HeritageHeaderKey } from '../../data/heritageHeaders';
 
 export type FeatureAccent =
   | 'default'
@@ -23,26 +24,15 @@ const CARD_ACCENT_STYLES: Record<FeatureAccent, string> = {
   orange: 'border-orange-300/70 dark:border-orange-400/25 ring-1 ring-orange-400/10',
 };
 
-const HERO_GRADIENTS: Record<FeatureAccent, string> = {
-  default: 'from-sky-500 via-cyan-500 to-teal-500',
-  sky: 'from-sky-400 via-sky-500 to-blue-600',
-  turquoise: 'from-cyan-500 via-teal-500 to-emerald-500',
-  royal: 'from-blue-600 via-indigo-600 to-violet-600',
-  emerald: 'from-emerald-500 via-teal-500 to-cyan-600',
-  violet: 'from-violet-600 via-purple-600 to-indigo-600',
-  amber: 'from-amber-400 via-orange-500 to-amber-600',
-  orange: 'from-orange-500 via-amber-500 to-rose-500',
-};
-
 const BADGE_MEDALLIONS: Record<FeatureAccent, string> = {
-  default: 'from-sky-500 to-teal-500 text-white shadow-sky-500/30',
-  sky: 'from-sky-400 to-blue-600 text-white shadow-sky-500/35',
-  turquoise: 'from-cyan-400 to-teal-600 text-white shadow-teal-500/35',
-  royal: 'from-blue-500 to-indigo-600 text-white shadow-indigo-500/35',
-  emerald: 'from-emerald-400 to-teal-600 text-white shadow-emerald-500/35',
-  violet: 'from-violet-500 to-purple-600 text-white shadow-violet-500/35',
-  amber: 'from-amber-400 to-orange-500 text-white shadow-amber-500/35',
-  orange: 'from-orange-400 to-rose-500 text-white shadow-orange-500/35',
+  default: 'from-emerald-600 to-teal-700 text-white shadow-emerald-900/25',
+  sky: 'from-sky-500 to-teal-600 text-white shadow-sky-900/25',
+  turquoise: 'from-teal-500 to-emerald-600 text-white shadow-teal-900/25',
+  royal: 'from-blue-600 to-indigo-700 text-white shadow-indigo-900/25',
+  emerald: 'from-emerald-500 to-teal-700 text-white shadow-emerald-900/25',
+  violet: 'from-indigo-500 to-violet-700 text-white shadow-indigo-900/25',
+  amber: 'from-amber-500 to-amber-600 text-white shadow-amber-900/25',
+  orange: 'from-amber-500 to-orange-600 text-white shadow-orange-900/25',
 };
 
 export function SectionHeader({
@@ -63,7 +53,7 @@ export function SectionHeader({
       <div className="flex items-center gap-3.5 min-w-0">
         {icon && (
           <div
-            className={`h-11 w-11 rounded-2xl bg-gradient-to-br ${BADGE_MEDALLIONS[accent]} shadow-lg flex items-center justify-center shrink-0`}
+            className={`h-11 w-11 rounded-2xl bg-gradient-to-br ${BADGE_MEDALLIONS[accent]} shadow-md flex items-center justify-center shrink-0`}
           >
             {icon}
           </div>
@@ -79,7 +69,11 @@ export function SectionHeader({
           )}
         </div>
       </div>
-      {action && <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 shrink-0">{action}</div>}
+      {action && (
+        <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 shrink-0">
+          {action}
+        </div>
+      )}
     </div>
   );
 }
@@ -88,9 +82,12 @@ export function FeatureHeroBanner({
   title,
   subtitle,
   arabicTitle,
-  accent = 'sky',
+  accent: _accent = 'emerald',
   icon,
   action,
+  heritage,
+  showArtwork = false,
+  compact = false,
   children,
 }: {
   title: string;
@@ -99,90 +96,87 @@ export function FeatureHeroBanner({
   accent?: FeatureAccent;
   icon?: React.ReactNode;
   action?: React.ReactNode;
+  heritage?: HeritageHeaderKey;
+  /** Shows a small subtle monochrome mosque ink accent on atmospheric/library pages only */
+  showArtwork?: boolean;
+  compact?: boolean;
   children?: React.ReactNode;
 }) {
-  const { preferences } = useNoor();
-  const isPremium3D = preferences.appTheme === 'premium-3d';
+  const heritageAsset = showArtwork && heritage ? getHeritageHeader(heritage) : null;
+  const inkSrc = heritageAsset?.inkSrc ?? null;
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [inkSrc]);
+
+  const displayInk = Boolean(inkSrc && !imgFailed);
 
   return (
-    <div
-      className={`relative overflow-hidden p-5 sm:p-6 text-white transition-all duration-300 ${
-        isPremium3D
-          ? `rounded-[26px] bg-gradient-to-br ${HERO_GRADIENTS[accent]} border border-white/30 dark:border-cyan-300/28 shadow-[0_22px_48px_-16px_rgba(2,132,199,0.58),inset_0_1.5px_0_rgba(255,255,255,0.42)]`
-          : `rounded-[24px] bg-gradient-to-br ${HERO_GRADIENTS[accent]} shadow-[0_18px_40px_-18px_rgba(2,132,199,0.48)]`
+    <header
+      className={`relative overflow-hidden rounded-2xl border border-emerald-900/10 dark:border-emerald-300/14 bg-[#FCFBF7] dark:bg-[#0B1B20] shadow-[0_6px_22px_-16px_rgba(6,41,37,0.16)] ${
+        compact ? 'px-4 py-3.5 sm:px-5 sm:py-4' : 'px-4 py-4 sm:px-6 sm:py-5'
       }`}
     >
-      {/* Subtle geometric & celestial silhouette overlay */}
+      {/* Delicate hairline gold top accent */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full blur-2xl ${
-          isPremium3D ? 'bg-cyan-200/25' : 'bg-white/15'
-        }`}
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/30 to-transparent"
       />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -left-8 -bottom-12 h-36 w-36 rounded-full bg-black/10 blur-2xl"
-      />
-      {isPremium3D && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/70 to-transparent"
-        />
-      )}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 120 120"
-        className={`pointer-events-none absolute right-3 bottom-1 h-24 w-24 ${
-          isPremium3D ? 'opacity-22' : 'opacity-15'
-        }`}
-        fill="none"
-      >
-        <path
-          d="M60 10 L72 48 L110 60 L72 72 L60 110 L48 72 L10 60 L48 48 Z"
-          stroke="currentColor"
-          strokeWidth="2"
-        />
-        <circle cx="60" cy="60" r="30" stroke="currentColor" strokeWidth="1.5" />
-      </svg>
 
-      <div className="relative z-10 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3.5 sm:gap-4">
-        <div className="flex items-start gap-3 sm:gap-3.5 min-w-0 sm:flex-1">
+      <div className="relative z-10 flex items-center justify-between gap-3 sm:gap-4">
+        <div className="flex items-start gap-3 min-w-0 flex-1">
           {icon && (
-            <div
-              className={`h-11 w-11 sm:h-12 sm:w-12 rounded-2xl backdrop-blur-md flex items-center justify-center shrink-0 ${
-                isPremium3D
-                  ? 'bg-white/24 border border-white/45 shadow-[0_8px_18px_-6px_rgba(8,47,73,0.45),inset_0_1.5px_0_rgba(255,255,255,0.55)]'
-                  : 'bg-white/20 border border-white/30 shadow-inner'
-              }`}
-            >
+            <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-emerald-900/7 dark:bg-emerald-400/10 border border-emerald-900/10 dark:border-emerald-300/15 text-emerald-800 dark:text-emerald-300 flex items-center justify-center shrink-0 [&>svg]:text-emerald-800 dark:[&>svg]:text-emerald-300">
               {icon}
             </div>
           )}
           <div className="min-w-0 flex-1">
             {arabicTitle && (
-              <p dir="rtl" className="font-arabic text-base sm:text-lg text-white/90 leading-tight mb-0.5">
+              <p
+                dir="rtl"
+                className="font-arabic text-sm sm:text-base text-emerald-800/80 dark:text-amber-200/85 leading-tight mb-0.5 text-left"
+              >
                 {arabicTitle}
               </p>
             )}
-            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white text-balance drop-shadow-[0_1px_6px_rgba(8,47,73,0.28)]">
+            <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-emerald-950 dark:text-[#ECF6F4] leading-snug text-balance">
               {title}
-            </h2>
+            </h1>
             {subtitle && (
-              <p className="mt-1 text-xs sm:text-sm text-white/90 leading-relaxed max-w-2xl">
+              <p className="mt-0.5 text-xs sm:text-[13px] text-[#526D6B] dark:text-[#8FB0AC] leading-relaxed max-w-2xl">
                 {subtitle}
               </p>
             )}
+            {action && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                {action}
+              </div>
+            )}
           </div>
         </div>
-        {action && (
-          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2 shrink-0 sm:max-w-[48%]">
-            {action}
-          </div>
+
+        {/* Small subtle monochrome mosque ink accent (~20–24% width max, never dominates) */}
+        {displayInk && heritageAsset && inkSrc && (
+          <figure
+            title={`Illustration inspired by ${heritageAsset.landmark}, ${heritageAsset.city} (photo: ${heritageAsset.author}, ${heritageAsset.license})`}
+            aria-hidden="true"
+            className="pointer-events-none select-none shrink-0 w-[72px] sm:w-[104px] md:w-[128px] aspect-[4/3] overflow-hidden rounded-xl"
+          >
+            <img
+              src={inkSrc}
+              alt=""
+              loading="eager"
+              decoding="async"
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover object-center mix-blend-multiply opacity-80 dark:mix-blend-screen dark:invert dark:opacity-65"
+            />
+          </figure>
         )}
       </div>
 
-      {children && <div className="relative z-10 mt-4">{children}</div>}
-    </div>
+      {children && <div className="relative z-10 mt-3">{children}</div>}
+    </header>
   );
 }
 

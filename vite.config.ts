@@ -295,7 +295,14 @@ export default defineConfig(({ mode, command }) => {
             const installTitle = 'Install QALB — Universal App Installation Center';
             const installDesc =
               'Install QALB directly on Android, iPhone / iOS, or Windows PC for instant access to Quran, Prayer Times, Qibla compass, and your offline Islamic companion.';
-            const canonicalInstallUrl = 'https://shakhawatglobal-lab.github.io/Noor_AI/install/';
+            const rawSiteUrl = (
+              env.VITE_PUBLIC_SITE_URL ||
+              process.env.VITE_PUBLIC_SITE_URL ||
+              'https://shakhawatglobal-lab.github.io/Noor_AI'
+            )
+              .trim()
+              .replace(/\/+$/, '');
+            const canonicalInstallUrl = `${rawSiteUrl}/install/`;
 
             const installHtml = rawHtml
               .replace(/<title>[\s\S]*?<\/title>/i, `<title>${installTitle}</title>`)

@@ -276,11 +276,12 @@ export function CalendarTool() {
   return (
     <div className="space-y-6" dir={isRtl ? 'rtl' : 'ltr'}>
       <FeatureHeroBanner
-        accent="orange"
+        accent="amber"
+        compact
         arabicTitle="التقويم الهجري"
         title={t.title}
         subtitle={t.subtitle}
-        icon={<CalendarIcon className="h-6 w-6 text-white" />}
+        icon={<CalendarIcon className="h-5 w-5" />}
         action={
           <button
             type="button"
@@ -292,16 +293,20 @@ export function CalendarTool() {
                 },
               })
             }
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer transition-colors"
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold cursor-pointer transition-colors ${
+              preferences.notifications.islamicEvents
+                ? 'bg-emerald-800 border-emerald-800 text-white dark:bg-emerald-600 dark:border-emerald-500'
+                : 'bg-white dark:bg-[#08151A] border-emerald-900/15 dark:border-emerald-400/20 text-[#315452] dark:text-[#A9C9C4]'
+            }`}
           >
             {preferences.notifications.islamicEvents ? (
               <>
-                <Bell className="h-4 w-4" />
+                <Bell className="h-3.5 w-3.5" />
                 <span>{t.alertsOn}</span>
               </>
             ) : (
               <>
-                <BellOff className="h-4 w-4 opacity-75" />
+                <BellOff className="h-3.5 w-3.5 opacity-75" />
                 <span>{t.alertsOff}</span>
               </>
             )}

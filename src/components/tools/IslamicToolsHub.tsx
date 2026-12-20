@@ -130,11 +130,12 @@ export function IslamicToolsHub() {
   return (
     <div className="space-y-6">
       <FeatureHeroBanner
-        accent="sky"
+        accent="emerald"
+        compact
         arabicTitle="أدوات المسلم"
         title="Islamic Sanctuary Modules"
         subtitle="100% offline worship companions, authentic libraries, and scholarly calculators"
-        icon={<Sparkles className="h-6 w-6 text-white" />}
+        icon={<Sparkles className="h-5 w-5" />}
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

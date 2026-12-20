@@ -338,28 +338,29 @@ export function AIAssistantModule() {
   return (
     <div className="space-y-5 max-w-4xl mx-auto">
       <FeatureHeroBanner
-        accent="royal"
+        accent="turquoise"
+        compact
         arabicTitle="نُورُ العِلْم"
         title={t.assistant.title}
         subtitle={t.assistant.subtitle}
-        icon={<Sparkles className="h-6 w-6 text-white" />}
+        icon={<Sparkles className="h-5 w-5" />}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void handleStartNewConversation()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 px-3 text-xs font-semibold text-white transition-colors cursor-pointer"
             >
-              <MessageSquarePlus className="h-4 w-4" />
+              <MessageSquarePlus className="h-3.5 w-3.5" />
               <span>{t.assistant.newChat}</span>
             </button>
             <button
               type="button"
               onClick={() => void handleClearChat()}
               aria-label="Clear chat"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/15 hover:bg-rose-500/80 backdrop-blur-md border border-white/25 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-[#08151A] hover:border-rose-400/50 hover:text-rose-700 dark:hover:text-rose-300 px-3 text-xs font-semibold text-[#315452] dark:text-[#B5D0CC] transition-colors cursor-pointer"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Clear chat</span>
             </button>
           </div>

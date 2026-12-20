@@ -90,6 +90,13 @@ import {
   resolveEffectiveAppTheme,
 } from '../utils/appConfig';
 import { normalizeAppTheme } from '../utils/appTheme';
+import {
+  buildGuestBackupPayload,
+  mergeAuxiliaryBackupData,
+  mergeGuestBackupIntoSnapshot,
+  type GuestBackupMergeStats,
+  type QalbGuestBackupPayload,
+} from '../utils/guestBackup';
 import { navigateToInstallCenter } from '../utils/installRoute';
 import {
   createDefaultLearningProgress,
@@ -625,6 +632,11 @@ interface NoorContextValue {
   }) => Promise<boolean>;
   isOperationsBannerVisible: boolean;
   dismissOperationsBanner: () => void;
+  exportGuestBackup: () => Promise<QalbGuestBackupPayload>;
+  importAndMergeGuestBackup: (
+    payload: QalbGuestBackupPayload,
+    options?: { applyPreferences?: boolean }
+  ) => Promise<GuestBackupMergeStats>;
 }
 
 const NoorContext = createContext<NoorContextValue | null>(null);
@@ -953,6 +965,10 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const exportGuestBackup = useCallback(async (): Promise<QalbGuestBackupPayload> => {
+    return buildGuestBackupPayload(stateSnapshotRef.current);
+  }, []);
+
   const syncAccountToCloudIfSignedIn = useCallback(
     async (snapshot: UserAccountSnapshot) => {
       if (!authUserRef.current) return;
@@ -990,6 +1006,31 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       }
     },
     []
+  );
+
+  const importAndMergeGuestBackup = useCallback(
+    async (
+      payload: QalbGuestBackupPayload,
+      options?: { applyPreferences?: boolean }
+    ): Promise<GuestBackupMergeStats> => {
+      const applyPreferences = options?.applyPreferences ?? false;
+      const { mergedSnapshot, partialStats } = mergeGuestBackupIntoSnapshot(
+        stateSnapshotRef.current,
+        payload,
+        { applyPreferences }
+      );
+      applySnapshotToState(mergedSnapshot);
+      await persistSnapshotLocally(mergedSnapshot, Boolean(authUserRef.current));
+      const auxStats = await mergeAuxiliaryBackupData(payload, { applyPreferences });
+      if (authUserRef.current) {
+        void syncAccountToCloudIfSignedIn(mergedSnapshot);
+      }
+      return {
+        ...partialStats,
+        ...auxStats,
+      };
+    },
+    [applySnapshotToState, persistSnapshotLocally, syncAccountToCloudIfSignedIn]
   );
 
   // Offline-First Instant Hydration + Silent Online Sync
@@ -3793,6 +3834,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       claimInitialAdmin,
       isOperationsBannerVisible,
       dismissOperationsBanner,
+      exportGuestBackup,
+      importAndMergeGuestBackup,
     }),
     [
       activeTab,
@@ -3919,6 +3962,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       claimInitialAdmin,
       isOperationsBannerVisible,
       dismissOperationsBanner,
+      exportGuestBackup,
+      importAndMergeGuestBackup,
     ]
   );
 

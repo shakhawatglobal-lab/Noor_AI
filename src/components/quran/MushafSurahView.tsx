@@ -3,13 +3,12 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Download,
   HardDriveDownload,
   Loader2,
   Pause,
   Play,
+  SlidersHorizontal,
   Volume2,
   WifiOff,
 } from 'lucide-react';
@@ -26,6 +25,8 @@ import type {
   UserPreferences,
 } from '../../types/noor';
 import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
+import { SurahBottomNav } from './SurahBottomNav';
+import { SurahHeaderCard } from './SurahHeaderCard';
 
 interface MushafSurahViewProps {
   meta: SurahMeta;
@@ -170,6 +171,7 @@ export function MushafSurahView({
   const lang: AppLanguage = preferences.language;
   const translationMode: MushafTranslationMode = preferences.mushafTranslationMode ?? 'bn';
   const [selectedPureAyahNum, setSelectedPureAyahNum] = useState<number | null>(null);
+  const [showMushafControls, setShowMushafControls] = useState(false);
 
   const isBengaliVisible = translationMode === 'bn' || translationMode === 'both';
   const isEnglishVisible = translationMode === 'en' || translationMode === 'both';
@@ -257,16 +259,16 @@ export function MushafSurahView({
 
   return (
     <div className="space-y-4">
-      {/* Compact Mushaf Reading Controls */}
-      <div className="noor-card p-3.5 sm:p-5 space-y-3.5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Surah Switcher & Verified Metadata */}
-          <div className="flex flex-wrap items-center gap-2.5">
+      {/* Minimal Mushaf Bar with Collapsible Controls */}
+      <div className="rounded-2xl border border-emerald-900/12 dark:border-emerald-400/20 bg-[#FCFBF7] dark:bg-[#0A1724] p-3 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {/* Surah Switcher */}
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <select
               aria-label="Select Surah"
               value={meta.number}
               onChange={(e) => onSelectSurah(Number(e.target.value))}
-              className="min-h-[40px] rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3 text-xs sm:text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer"
+              className="min-h-[42px] max-w-[240px] rounded-xl border border-emerald-900/15 dark:border-emerald-400/25 bg-white dark:bg-[#08131E] px-3 text-xs sm:text-sm font-semibold text-[#0C2022] dark:text-[#F0F7F5] cursor-pointer"
             >
               {SURAHS_META.map((s) => (
                 <option key={s.number} value={s.number}>
@@ -275,20 +277,18 @@ export function MushafSurahView({
               ))}
             </select>
 
-            <span className="text-xs text-[#496584] dark:text-[#98B4D4]">
-              {meta.revelationType} · {meta.ayahCount} Ayahs · Juz {meta.juzStart}
-            </span>
-
             {isSurahOfflineSaved && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+              <span
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                title={t.quran.offlineReady}
+              >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                {t.quran.offlineReady}
+                <span className="hidden sm:inline">{t.quran.offlineReady}</span>
               </span>
             )}
           </div>
 
-          {/* Audio Play / Save Controls & Jump */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {surahDetail && surahDetail.ayahs.length > 0 && (() => {
               const activeHeaderAyah =
                 (playingAyahNumber !== null
@@ -299,7 +299,7 @@ export function MushafSurahView({
                 <button
                   type="button"
                   onClick={() => void onPlayAyah(activeHeaderAyah)}
-                  className="min-h-[40px] inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm cursor-pointer whitespace-nowrap"
+                  className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-3.5 text-xs font-semibold text-white shadow-sm cursor-pointer whitespace-nowrap"
                 >
                   {isHeaderLoading ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -313,67 +313,87 @@ export function MushafSurahView({
                       ? t.quran.pauseAudio
                       : playingAyahNumber !== null
                         ? 'Resume'
-                        : t.quran.playSurah}
+                        : lang === 'bn'
+                          ? 'শুনুন'
+                          : 'Listen'}
                   </span>
                 </button>
               );
             })()}
 
-            {!isSurahOfflineSaved && (
-              <button
-                type="button"
-                disabled={savingTextOffline}
-                onClick={() => void onSaveTextOffline(meta.number)}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
-              >
-                <HardDriveDownload className="h-3.5 w-3.5" />
-                <span>
-                  {savingTextOffline ? t.quran.savingOffline : t.quran.saveOffline}
-                </span>
-              </button>
-            )}
-
-            {surahDetail && (
-              <button
-                type="button"
-                disabled={Boolean(audioCacheProgress)}
-                onClick={() => void onDownloadSurahAudio()}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-sky-500/25 bg-sky-500/10 dark:bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 dark:text-sky-200 hover:border-sky-400/50 disabled:opacity-50 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>
-                  {audioCacheProgress
-                    ? `${audioCacheProgress.done}/${audioCacheProgress.total}`
-                    : isAudioOfflineSaved
-                      ? t.quran.audioCached
-                      : t.quran.downloadAudio}
-                </span>
-              </button>
-            )}
-
-            <form onSubmit={onJumpToAyah} className="flex items-center gap-1.5">
-              <input
-                type="number"
-                min={1}
-                max={meta.ayahCount}
-                value={jumpAyah}
-                onChange={(e) => onJumpAyahChange(e.target.value)}
-                placeholder={`Ayah 1–${meta.ayahCount}`}
-                aria-label="Jump to Ayah number"
-                className="w-24 sm:w-28 min-h-[40px] rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-2.5 text-xs font-mono-num text-[#0C1E38] dark:text-[#F0F7FF]"
-              />
-              <button
-                type="submit"
-                className="noor-btn-3d min-h-[40px] px-3 rounded-xl text-white text-xs font-semibold cursor-pointer"
-              >
-                Go
-              </button>
-            </form>
+            <button
+              type="button"
+              aria-expanded={showMushafControls}
+              onClick={() => setShowMushafControls((v) => !v)}
+              className={`min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold cursor-pointer transition-colors ${
+                showMushafControls
+                  ? 'border-emerald-600/40 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                  : 'border-emerald-900/15 dark:border-emerald-400/25 bg-white dark:bg-[#08131E] text-[#2B4647] dark:text-[#CBE2DF]'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>{lang === 'bn' ? 'বিকল্প' : 'Options'}</span>
+            </button>
           </div>
         </div>
 
-        {/* Translation Language Selector + Arabic Size & Script Row */}
-        <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 flex flex-wrap items-center justify-between gap-3">
+        {/* Collapsible Secondary Controls */}
+        {showMushafControls && (
+          <div className="pt-3 border-t border-emerald-900/10 dark:border-emerald-400/15 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {!isSurahOfflineSaved && (
+                <button
+                  type="button"
+                  disabled={savingTextOffline}
+                  onClick={() => void onSaveTextOffline(meta.number)}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-600/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
+                >
+                  <HardDriveDownload className="h-3.5 w-3.5" />
+                  <span>
+                    {savingTextOffline ? t.quran.savingOffline : t.quran.saveOffline}
+                  </span>
+                </button>
+              )}
+
+              {surahDetail && (
+                <button
+                  type="button"
+                  disabled={Boolean(audioCacheProgress)}
+                  onClick={() => void onDownloadSurahAudio()}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-900/15 dark:border-emerald-400/25 bg-white dark:bg-[#08131E] px-3 py-1.5 text-xs font-semibold text-[#1E3B3C] dark:text-[#CBE2DF] hover:border-emerald-500/50 disabled:opacity-50 cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>
+                    {audioCacheProgress
+                      ? `${audioCacheProgress.done}/${audioCacheProgress.total}`
+                      : isAudioOfflineSaved
+                        ? t.quran.audioCached
+                        : t.quran.downloadAudio}
+                  </span>
+                </button>
+              )}
+
+              <form onSubmit={onJumpToAyah} className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={1}
+                  max={meta.ayahCount}
+                  value={jumpAyah}
+                  onChange={(e) => onJumpAyahChange(e.target.value)}
+                  placeholder={`Ayah 1–${meta.ayahCount}`}
+                  aria-label="Jump to Ayah number"
+                  className="w-24 sm:w-28 min-h-[40px] rounded-xl border border-emerald-900/15 dark:border-emerald-400/25 bg-white dark:bg-[#08131E] px-2.5 text-xs font-mono-num text-[#0C2022] dark:text-[#F0F7F5]"
+                />
+                <button
+                  type="submit"
+                  className="min-h-[40px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Go
+                </button>
+              </form>
+            </div>
+
+            <div className="pt-2.5 border-t border-emerald-900/8 dark:border-emerald-400/10 flex flex-wrap items-center justify-between gap-3">
           {/* Translation Options: Bangla only, English only, Both, or Arabic Only */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-[#496584] dark:text-[#98B4D4]">
@@ -441,6 +461,8 @@ export function MushafSurahView({
             <ArabicStyleSelector compact />
           </div>
         </div>
+          </div>
+        )}
 
         {(loadedFromCache && !isOnline) || offlineNotice || audioError ? (
           <div className="space-y-1">
@@ -490,23 +512,14 @@ export function MushafSurahView({
           aria-label={`Mushaf reading surface for Surah ${meta.nameEnglish}`}
           className="rounded-3xl border border-amber-800/15 dark:border-sky-400/20 bg-[#FCFBF6] dark:bg-[#091529] shadow-[0_18px_48px_-26px_rgba(12,30,56,0.22)] dark:shadow-[0_24px_56px_-22px_rgba(2,6,23,0.9)] overflow-hidden"
         >
-          {/* Ornamental Surah Banner Header */}
-          <div className="relative px-4 sm:px-8 py-5 sm:py-6 border-b border-amber-800/15 dark:border-sky-400/15 bg-gradient-to-b from-amber-50/75 via-[#FAF7EE] to-[#FCFBF6] dark:from-[#0E2242] dark:via-[#0B1B35] dark:to-[#091529] islamic-lattice text-center">
-            <div className="mx-auto max-w-2xl">
-              <p className="text-[11px] sm:text-xs font-semibold tracking-wide text-emerald-700 dark:text-sky-300">
-                Surah {meta.number} · {meta.nameEnglish} · {meta.meaningEnglish} ·{' '}
-                {meta.revelationType} · {meta.ayahCount} Ayahs · Juz {meta.juzStart}
-              </p>
-              <h2
-                dir="rtl"
-                className="mt-1.5 font-arabic text-3xl sm:text-4xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]"
-              >
-                سُورَةُ {meta.nameArabic}
-              </h2>
-              <p className="mt-0.5 font-bengali text-xs sm:text-sm text-[#496584] dark:text-[#98B4D4]">
-                সূরা {meta.nameBengali}
-              </p>
-            </div>
+          {/* Warm-Ivory Heritage Ink Surah Banner Header */}
+          <div className="p-3 sm:p-4 border-b border-emerald-900/10 dark:border-emerald-400/12 bg-[#F6F3EB]/60 dark:bg-[#071319]/70">
+            <SurahHeaderCard
+              meta={meta}
+              language={lang}
+              isSurahOfflineSaved={isSurahOfflineSaved}
+              compact
+            />
           </div>
 
           <div className="px-4 sm:px-8 md:px-12 py-6 sm:py-8 mx-auto max-w-4xl">
@@ -788,31 +801,11 @@ export function MushafSurahView({
           </div>
 
           {/* Bottom Mushaf Surah Navigation Footer */}
-          <div className="px-4 sm:px-8 py-4 border-t border-amber-800/15 dark:border-sky-400/15 bg-amber-50/45 dark:bg-[#0B1B35]/80 flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              disabled={meta.number <= 1}
-              onClick={() => onSelectSurah(Math.max(1, meta.number - 1))}
-              className="min-h-[44px] px-4 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] text-xs sm:text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
-              <span>Previous Surah</span>
-            </button>
-
-            <span className="text-xs text-[#5C7896] dark:text-[#86A4C4]">
-              Surah {meta.number} of 114
-            </span>
-
-            <button
-              type="button"
-              disabled={meta.number >= 114}
-              onClick={() => onSelectSurah(Math.min(114, meta.number + 1))}
-              className="min-h-[44px] px-4 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] text-xs sm:text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>Next Surah</span>
-              <ChevronRight className="h-4 w-4 rtl:rotate-180" />
-            </button>
-          </div>
+          <SurahBottomNav
+            currentMeta={meta}
+            language={lang}
+            onNavigateSurah={onSelectSurah}
+          />
         </article>
       )}
 

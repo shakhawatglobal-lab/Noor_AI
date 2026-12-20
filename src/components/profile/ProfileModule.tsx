@@ -1472,16 +1472,16 @@ export function ProfileModule() {
   return (
     <div className="max-w-3xl mx-auto pb-12">
       <div className="rounded-[28px] bg-[#FDFBF7]/96 dark:bg-[#08152C]/92 border border-[#E5E9F0] dark:border-sky-400/18 p-4 sm:p-6 shadow-[0_14px_38px_-24px_rgba(9,43,103,0.16)] space-y-6">
-        {/* A. Profile Header */}
-        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E5E9F0] dark:border-sky-400/18">
-          <div className="flex items-center gap-4 min-w-0">
+        {/* A. Clean Minimal Profile Header */}
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-emerald-900/10 dark:border-emerald-300/14">
+          <div className="flex items-center gap-3.5 min-w-0">
             <div className="relative shrink-0">
               <UserAvatar
                 size="lg"
                 src={profileAvatarUrl}
                 name={profileDisplayName}
                 showInitials={hasCustomProfileName}
-                className="shadow-[0_10px_24px_-12px_rgba(9,43,103,0.32)]"
+                className="ring-1 ring-emerald-900/10 dark:ring-emerald-300/20"
               />
               <button
                 type="button"
@@ -1489,14 +1489,14 @@ export function ProfileModule() {
                 onClick={openEditProfileScreen}
                 aria-label="Edit profile picture"
                 title="Change profile picture"
-                className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full bg-[#FDFBF7] dark:bg-[#0D1E3A] border border-[#D99B2B]/65 text-[#092B67] dark:text-cyan-200 shadow-md flex items-center justify-center hover:scale-105 transition-transform cursor-pointer"
+                className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full bg-[#FCFBF7] dark:bg-[#0D2129] border border-emerald-900/20 dark:border-emerald-300/30 text-emerald-900 dark:text-emerald-200 shadow-sm flex items-center justify-center hover:scale-105 transition-transform cursor-pointer"
               >
                 <Camera className="h-3.5 w-3.5" />
               </button>
             </div>
 
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold tracking-wide text-[#0B6878] dark:text-cyan-300">
+              <p className="text-[11px] font-medium tracking-wide text-emerald-800/80 dark:text-emerald-300/85">
                 {appConfig.branding.appName} (قلب) ·{' '}
                 {authUser
                   ? `${t.status.signedIn} (${authUser.authProvider === 'google' ? 'Google' : 'Email'})`
@@ -1505,11 +1505,11 @@ export function ProfileModule() {
               </p>
               <h1
                 data-testid="profile-display-name"
-                className="font-display text-xl sm:text-2xl font-bold text-[#092B67] dark:text-[#FDFBF7] truncate"
+                className="font-display text-xl sm:text-2xl font-bold text-emerald-950 dark:text-[#ECF6F4] truncate"
               >
                 {profileDisplayName}
               </h1>
-              <p className="text-xs text-[#5C728A] dark:text-[#8FB0D4] truncate mt-0.5">
+              <p className="text-xs text-[#526D6B] dark:text-[#8FB0AC] truncate mt-0.5">
                 {authUser ? authUser.email : 'Local Sanctuary · Offline Ready'}
               </p>
             </div>
@@ -1520,7 +1520,7 @@ export function ProfileModule() {
               type="button"
               data-testid="profile-edit-btn"
               onClick={openEditProfileScreen}
-              className="min-h-[44px] px-4 rounded-2xl bg-[#F1F3F6] hover:bg-[#E7ECF2] dark:bg-[#0D1E3A] dark:hover:bg-[#13294E] border border-[#E2E7EF] dark:border-sky-400/20 text-[#092B67] dark:text-[#F0F7FF] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
+              className="min-h-[40px] px-3.5 rounded-xl bg-white hover:bg-emerald-50/60 dark:bg-[#0D2129] dark:hover:bg-[#132E36] border border-emerald-900/15 dark:border-emerald-300/20 text-emerald-950 dark:text-[#ECF6F4] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Pencil className="h-3.5 w-3.5" />
               <span>Edit Profile</span>
@@ -1530,7 +1530,7 @@ export function ProfileModule() {
               type="button"
               data-testid="profile-open-settings-btn"
               onClick={() => setActiveTab('settings')}
-              className="min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-[#092B67] via-[#0B6878] to-[#0D9488] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-[0_8px_20px_-8px_rgba(11,104,120,0.55)] cursor-pointer transition-all hover:brightness-105"
+              className="min-h-[40px] px-3.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Settings className="h-3.5 w-3.5" />
               <span>{t.nav.settings}</span>

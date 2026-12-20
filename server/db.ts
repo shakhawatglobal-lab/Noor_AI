@@ -343,7 +343,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   quranShowArabic: true,
   quranShowBengali: true,
   quranShowEnglish: false,
-  quranShowBengaliTranslit: false,
+  quranShowBengaliTranslit: true,
   quranShowEnglishTranslit: false,
   quranArabicSize: 'lg',
   quranBengaliSize: 'md',
@@ -405,7 +405,10 @@ export function getPreferences(): UserPreferences {
         quranShowArabic: true,
         quranShowBengali: true,
         quranShowEnglish: false,
-        quranShowBengaliTranslit: false,
+        quranShowBengaliTranslit:
+          typeof parsed.quranShowBengaliTranslit === 'boolean'
+            ? parsed.quranShowBengaliTranslit
+            : true,
         quranShowEnglishTranslit: false,
       };
     }

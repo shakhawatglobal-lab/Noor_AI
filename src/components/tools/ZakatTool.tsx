@@ -265,15 +265,16 @@ export function ZakatTool() {
     <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-6">
       <FeatureHeroBanner
         accent="emerald"
+        compact
         arabicTitle="الزكاة والصدقات"
         title={copy.title}
         subtitle={copy.subtitle}
-        icon={<Calculator className="h-6 w-6 text-white" />}
+        icon={<Calculator className="h-5 w-5" />}
         action={
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-[#08151A] hover:border-emerald-600/45 px-3 text-xs font-semibold text-emerald-900 dark:text-emerald-200 cursor-pointer whitespace-nowrap transition-colors"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>{copy.resetBtn}</span>

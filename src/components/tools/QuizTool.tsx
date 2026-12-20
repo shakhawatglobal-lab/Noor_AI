@@ -470,11 +470,12 @@ export function QuizTool() {
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="space-y-6">
       <FeatureHeroBanner
-        accent="royal"
+        accent="turquoise"
+        compact
         arabicTitle="مركز التعلم والاختبارات"
         title={copy.hubTitle}
         subtitle={copy.hubSubtitle}
-        icon={<HelpCircle className="h-6 w-6 text-white" />}
+        icon={<HelpCircle className="h-5 w-5" />}
       />
 
       {/* Top Segmented Navigation Tabs */}

@@ -16,7 +16,7 @@ import {
   getInFlightCompassPermission,
   primeQiblaCompassPermissionFromGesture,
 } from '../../services/qiblaCompass';
-import { SurfaceCard } from '../ui/CommonUI';
+import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 const KAABA_LAT = 21.4225241;
 const KAABA_LNG = 39.8261818;
@@ -312,31 +312,24 @@ export function QiblaTool() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      {/* Clean Compact Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] bg-gradient-to-r from-[#0E284D] via-[#0B5F74] to-[#0E8B70] px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-[0_16px_36px_-18px_rgba(13,148,136,0.58)] border border-white/15">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-gradient-to-br from-cyan-300/30 via-emerald-400/25 to-amber-300/25 border border-white/25 shadow-inner flex items-center justify-center shrink-0">
-            <Compass className="h-5 w-5 text-amber-300" />
-          </div>
-          <div className="min-w-0">
-            <p dir="rtl" className="font-arabic text-sm sm:text-base leading-tight text-amber-200/95">
-              اتجاه القبلة
-            </p>
-            <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-white truncate">
-              {t.qibla.title}
-            </h2>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => openTool('prayer-times')}
-          className="inline-flex min-h-[42px] max-w-full sm:max-w-[260px] min-w-0 items-center gap-2 rounded-xl border border-white/30 border-b-[3px] border-b-white/40 bg-white/15 hover:bg-white/25 backdrop-blur-md px-3.5 py-2 text-xs font-semibold text-white text-left transition-all cursor-pointer active:translate-y-[1px]"
-        >
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-200" />
-          <span className="truncate">{locationInfo.displayFull}</span>
-        </button>
-      </div>
+      <FeatureHeroBanner
+        accent="emerald"
+        compact
+        arabicTitle="اتجاه القبلة"
+        title={t.qibla.title}
+        subtitle={locationInfo.displayFull}
+        icon={<Compass className="h-5 w-5" />}
+        action={
+          <button
+            type="button"
+            onClick={() => openTool('prayer-times')}
+            className="inline-flex min-h-[38px] max-w-full sm:max-w-[240px] min-w-0 items-center gap-1.5 rounded-lg border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-[#08151A] hover:border-emerald-600/45 px-3 text-xs font-semibold text-emerald-900 dark:text-emerald-200 text-left transition-colors cursor-pointer"
+          >
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />
+            <span className="truncate">{locationInfo.displayFull}</span>
+          </button>
+        }
+      />
 
       {!isValidLocation && (
         <SurfaceCard className="p-4 border-rose-400/50 bg-rose-50/80 dark:bg-rose-950/35">

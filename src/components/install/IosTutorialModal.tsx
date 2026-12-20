@@ -14,6 +14,7 @@ import {
 import type { InstallCenterTranslations } from '../../i18n/installTranslations';
 import type { DeviceInstallProfile } from '../../services/pwa';
 import { resolvePublicAsset } from '../../utils/assetUrl';
+import { getDisplayInstallHost, getDisplayInstallUrl } from '../../utils/installRoute';
 
 interface IosTutorialModalProps {
   isOpen: boolean;
@@ -34,6 +35,8 @@ export function IosTutorialModal({
 }: IosTutorialModalProps) {
   const [stepIndex, setStepIndex] = useState(initialStep);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const displayHost = getDisplayInstallHost(shareUrl);
+  const displayInstallUrl = getDisplayInstallUrl(shareUrl);
 
   useEffect(() => {
     if (isOpen) {
@@ -189,7 +192,7 @@ export function IosTutorialModal({
                   <div className="rounded-xl bg-[#071A3F] border border-cyan-400/55 px-3 py-2.5 flex items-center gap-2.5 shadow-[0_0_20px_rgba(34,211,238,0.28)]">
                     <Compass className="h-5 w-5 text-cyan-300 shrink-0" />
                     <span className="text-[11px] font-mono-num text-white truncate">
-                      shakhawatglobal-lab.github.io/Noor_AI/install/
+                      {displayInstallUrl}
                     </span>
                   </div>
                 </div>
@@ -235,7 +238,7 @@ export function IosTutorialModal({
                   <div className="min-w-0 text-left">
                     <p className="text-xs font-bold truncate">QALB — Install Center</p>
                     <p className="text-[10px] text-slate-500 truncate">
-                      shakhawatglobal-lab.github.io
+                      {displayHost}
                     </p>
                   </div>
                 </div>
@@ -268,7 +271,7 @@ export function IosTutorialModal({
                   <div className="text-left">
                     <p className="text-sm font-bold text-[#0C1E38]">QALB</p>
                     <p className="text-[10px] text-slate-500 font-mono-num">
-                      shakhawatglobal-lab.github.io
+                      {displayHost}
                     </p>
                   </div>
                 </div>

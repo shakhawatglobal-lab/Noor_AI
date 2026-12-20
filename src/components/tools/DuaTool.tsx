@@ -237,19 +237,26 @@ export function DuaTool() {
   return (
     <div className="space-y-6" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <FeatureHeroBanner
-        accent="royal"
+        accent="emerald"
+        heritage="dua"
+        showArtwork
+        compact
         arabicTitle="الأدعية المأثورة"
         title={headerTitle}
         subtitle={headerSubtitle}
-        icon={<HeartHandshake className="h-6 w-6 text-white" />}
+        icon={<HeartHandshake className="h-5 w-5" />}
         action={
           <button
             type="button"
             onClick={() => setShowControls((v) => !v)}
             aria-expanded={showControls}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+              showControls
+                ? 'border-emerald-700 bg-emerald-800 text-white'
+                : 'border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-[#08151A] text-emerald-900 dark:text-emerald-200 hover:border-emerald-600/45'
+            }`}
           >
-            <SlidersHorizontal className="h-4 w-4" />
+            <SlidersHorizontal className="h-3.5 w-3.5" />
             <span>Display Controls</span>
           </button>
         }

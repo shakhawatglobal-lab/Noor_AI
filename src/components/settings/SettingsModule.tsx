@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Bell,
@@ -6,6 +6,7 @@ import {
   Check,
   Cloud,
   Database,
+  Download,
   FileText,
   Globe,
   HardDrive,
@@ -26,6 +27,7 @@ import {
   Sun,
   Trash2,
   Type,
+  Upload,
   User,
   Volume2,
   VolumeX,
@@ -75,6 +77,13 @@ import type {
 } from '../../types/noor';
 import { resolveBrandMediaUrl } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
+import {
+  MAX_GUEST_BACKUP_BYTES,
+  parseAndValidateGuestBackup,
+  triggerGuestBackupDownload,
+  type GuestBackupSummary,
+  type QalbGuestBackupPayload,
+} from '../../utils/guestBackup';
 import { usePrefersReducedMotion } from '../../utils/heroSceneTransition';
 import { navigateToInstallCenter } from '../../utils/installRoute';
 import {
@@ -140,6 +149,8 @@ export function SettingsModule() {
     profileAvatarUrl,
     appConfig,
     isFeatureEnabled,
+    exportGuestBackup,
+    importAndMergeGuestBackup,
   } = useNoor();
   const t = getTranslations(preferences.language);
   const lang = preferences.language;
@@ -158,6 +169,99 @@ export function SettingsModule() {
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupFeedback, setBackupFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [pendingBackup, setPendingBackup] = useState<{
+    payload: QalbGuestBackupPayload;
+    summary: GuestBackupSummary;
+    fileName: string;
+  } | null>(null);
+  const [applyBackupPreferences, setApplyBackupPreferences] = useState(false);
+
+  const handleExportBackup = async () => {
+    setBackupBusy(true);
+    setBackupFeedback(null);
+    try {
+      const payload = await exportGuestBackup();
+      const fileName = triggerGuestBackupDownload(payload);
+      setBackupFeedback({
+        kind: 'success',
+        message: `Exported ${fileName}. Your original data on this browser remains unchanged.`,
+      });
+    } catch (err) {
+      setBackupFeedback({
+        kind: 'error',
+        message:
+          err instanceof Error ? err.message : 'Unable to export local backup right now.',
+      });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleBackupFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBackupFeedback(null);
+    setPendingBackup(null);
+
+    if (file.size > MAX_GUEST_BACKUP_BYTES) {
+      setBackupFeedback({
+        kind: 'error',
+        message: 'Backup file exceeds the 5 MB safety limit.',
+      });
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const parsed = parseAndValidateGuestBackup(text);
+      if (parsed.ok === false) {
+        setBackupFeedback({ kind: 'error', message: parsed.error });
+        return;
+      }
+      setApplyBackupPreferences(false);
+      setPendingBackup({
+        payload: parsed.payload,
+        summary: parsed.summary,
+        fileName: file.name,
+      });
+    } catch {
+      setBackupFeedback({
+        kind: 'error',
+        message: 'Unable to read the selected JSON backup file.',
+      });
+    }
+  };
+
+  const handleConfirmBackupMerge = async () => {
+    if (!pendingBackup) return;
+    setBackupBusy(true);
+    setBackupFeedback(null);
+    try {
+      const stats = await importAndMergeGuestBackup(pendingBackup.payload, {
+        applyPreferences: applyBackupPreferences,
+      });
+      setPendingBackup(null);
+      setBackupFeedback({
+        kind: 'success',
+        message: `Merged safely: +${stats.bookmarksAdded} bookmarks (${stats.bookmarksTotal} total), +${stats.favoritesAdded} favorites, +${stats.prayerDaysAdded} prayer days, +${stats.tasbihSessionsAdded} Tasbih sessions, +${stats.quizAttemptsAdded} quiz attempts, ${stats.completedLessonsTotal} completed lessons.${stats.preferencesApplied ? ' Saved preferences applied.' : ''}${stats.printedQuranUpdated > 0 ? ` Updated progress on ${stats.printedQuranUpdated} offline Mushaf edition(s).` : ''} Existing records were kept intact.`,
+      });
+    } catch (err) {
+      setBackupFeedback({
+        kind: 'error',
+        message:
+          err instanceof Error ? err.message : 'Unable to merge the selected backup file.',
+      });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (requestedSettingsSection) {
@@ -1555,6 +1659,123 @@ export function SettingsModule() {
                 </div>
               </div>
 
+              {/* Non-Destructive Guest JSON Backup Export / Import & Merge */}
+              <div className="rounded-xl border border-emerald-300/45 dark:border-emerald-400/20 bg-emerald-50/45 dark:bg-[#081A22]/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1 max-w-xl">
+                    <h4 className="text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                      Portable Backup &amp; Migration (JSON)
+                    </h4>
+                    <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
+                      Move Guest Mode progress safely between the Noor-AI URL and QALB without deleting original records. Exports exclude passwords, tokens, and large PDF blobs.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={backupBusy}
+                      onClick={() => void handleExportBackup()}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Export Backup</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={backupBusy}
+                      onClick={() => backupFileInputRef.current?.click()}
+                      className="min-h-[38px] px-3.5 rounded-xl border border-emerald-400/45 bg-white/70 dark:bg-[#0C2135] text-emerald-800 dark:text-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:border-emerald-400 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Import &amp; Merge</span>
+                    </button>
+                    <input
+                      ref={backupFileInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={(e) => void handleBackupFileSelected(e)}
+                      className="hidden"
+                      aria-label="Import QALB JSON backup file"
+                    />
+                  </div>
+                </div>
+
+                {pendingBackup && (
+                  <div className="rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-white/90 dark:bg-[#0B1B33] p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                          Ready to merge: {pendingBackup.fileName}
+                        </p>
+                        <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
+                          Exported from {pendingBackup.summary.sourceOrigin} ·{' '}
+                          {new Date(pendingBackup.summary.exportedAt).toLocaleString()}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPendingBackup(null)}
+                        className="text-[#496584] hover:text-[#0C1E38] dark:text-[#98B4D4] dark:hover:text-white cursor-pointer"
+                        aria-label="Cancel backup import"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <p className="text-[11px] font-mono-num text-[#2C4766] dark:text-[#B9CEE6]">
+                      Bookmarks: {pendingBackup.summary.bookmarksCount} · Favorites:{' '}
+                      {pendingBackup.summary.favoritesCount} · Prayer days:{' '}
+                      {pendingBackup.summary.prayerDaysCount} · Tasbih total:{' '}
+                      {pendingBackup.summary.tasbihLifetimeTotal} · Sessions:{' '}
+                      {pendingBackup.summary.tasbihSessionsCount} · Quizzes:{' '}
+                      {pendingBackup.summary.quizAttemptsCount} · Lessons:{' '}
+                      {pendingBackup.summary.completedLessonsCount}
+                    </p>
+                    {pendingBackup.summary.hasPreferences && (
+                      <label className="flex items-center gap-2 text-xs text-[#2C4766] dark:text-[#B9CEE6] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={applyBackupPreferences}
+                          onChange={(e) => setApplyBackupPreferences(e.target.checked)}
+                          className="h-4 w-4 rounded border-sky-400 text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span>Also apply saved preferences, location &amp; tool settings</span>
+                      </label>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={backupBusy}
+                        onClick={() => void handleConfirmBackupMerge()}
+                        className="noor-btn-3d min-h-[36px] px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Merge Safely</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingBackup(null)}
+                        className="min-h-[36px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/25 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {backupFeedback && (
+                  <p
+                    role={backupFeedback.kind === 'error' ? 'alert' : 'status'}
+                    className={`rounded-lg px-3 py-2 text-xs ${
+                      backupFeedback.kind === 'success'
+                        ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-400/30'
+                        : 'bg-rose-500/15 text-rose-800 dark:text-rose-200 border border-rose-400/30'
+                    }`}
+                  >
+                    {backupFeedback.message}
+                  </p>
+                )}
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
                 <p className="text-xs text-[#496584] dark:text-[#98B4D4] max-w-xl">
                   Resetting display defaults restores default typography, theme, and reading layers without deleting bookmarks, prayer logs, or offline PDFs.
@@ -1721,9 +1942,9 @@ export function SettingsModule() {
   return (
     <div className="max-w-3xl mx-auto pb-12">
       <div className="rounded-[28px] bg-[#FDFBF7]/96 dark:bg-[#08152C]/92 border border-[#E5E9F0] dark:border-sky-400/18 p-4 sm:p-6 shadow-[0_14px_38px_-24px_rgba(9,43,103,0.16)] space-y-6">
-        {/* Centered QALB Header & 4 Quick Icon Actions matching layout reference */}
-        <header className="pt-2 pb-1 flex flex-col items-center text-center">
-          <div className="h-20 w-20 rounded-[22px] overflow-hidden border border-[#D99B2B]/45 bg-[#FDFBF7] p-1 shadow-[0_10px_28px_-12px_rgba(9,43,103,0.28)]">
+        {/* Clean Minimal Centered QALB Header & 4 Quick Icon Actions */}
+        <header className="pt-2 pb-4 border-b border-emerald-900/10 dark:border-emerald-300/14 flex flex-col items-center text-center">
+          <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl overflow-hidden border border-emerald-900/15 dark:border-emerald-300/20 bg-[#FCFBF7] p-0.5 shadow-sm">
             <img
               src={brandLogoSrc}
               alt={brandName}
@@ -1733,14 +1954,14 @@ export function SettingsModule() {
                 e.currentTarget.dataset.fallbackApplied = '1';
                 e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
               }}
-              className="h-full w-full object-cover rounded-[16px]"
+              className="h-full w-full object-cover rounded-[13px]"
             />
           </div>
 
-          <h1 className="mt-3 font-display text-2xl font-bold tracking-[0.06em] text-[#092B67] dark:text-[#FDFBF7]">
+          <h1 className="mt-2.5 font-display text-xl sm:text-2xl font-bold tracking-[0.04em] text-emerald-950 dark:text-[#ECF6F4]">
             {brandName}
           </h1>
-          <p className="text-xs font-medium text-[#5C728A] dark:text-[#8FB0D4] mt-0.5">
+          <p className="text-xs font-medium text-[#526D6B] dark:text-[#8FB0AC] mt-0.5">
             {lang === 'bn'
               ? 'অ্যাপ সেটিংস ও পছন্দসমূহ'
               : lang === 'ar'
@@ -1749,7 +1970,7 @@ export function SettingsModule() {
           </p>
 
           {/* 4 Quick Working Action Circles */}
-          <div className="mt-4 flex items-center justify-center gap-3">
+          <div className="mt-3.5 flex items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={toggleTheme}
@@ -1816,7 +2037,7 @@ export function SettingsModule() {
           </div>
 
           {searchOpen && (
-            <div className="mt-4 w-full relative">
+            <div className="relative z-10 mt-4 w-full">
               <Search className="h-4 w-4 text-[#5C7896] absolute ltr:left-3.5 rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -1829,7 +2050,7 @@ export function SettingsModule() {
                     : 'Filter settings (e.g. Theme, Language, GPS, Hijri, PDF)...'
                 }
                 aria-label="Search settings"
-                className="w-full min-h-[44px] rounded-2xl border border-[#DCE3EC] dark:border-sky-400/25 bg-white dark:bg-[#09152B] ltr:pl-10 ltr:pr-10 rtl:pr-10 rtl:pl-10 text-sm text-[#0C1E38] dark:text-[#F0F7FF]"
+                className="w-full min-h-[44px] rounded-2xl border border-emerald-900/15 dark:border-emerald-300/20 bg-white dark:bg-[#09152B] ltr:pl-10 ltr:pr-10 rtl:pr-10 rtl:pl-10 text-sm text-[#0C1E38] dark:text-[#F0F7FF] shadow-sm"
               />
               {searchQuery && (
                 <button

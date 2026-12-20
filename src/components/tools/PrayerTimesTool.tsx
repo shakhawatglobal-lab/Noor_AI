@@ -269,18 +269,19 @@ export function PrayerTimesTool() {
   return (
     <div className="space-y-6">
       <FeatureHeroBanner
-        accent="sky"
+        accent="emerald"
+        compact
         arabicTitle="مواقيت الصلاة"
         title="Prayer Times & Salah Tracker"
         subtitle="Timezone-aware astronomical calculation via Adhan · Methods, alerts, and 7-day Salah log"
-        icon={<Clock className="h-6 w-6 text-white" />}
+        icon={<Clock className="h-5 w-5" />}
         action={
           <button
             type="button"
             onClick={() => openTool('qibla')}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer transition-colors"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-[#08151A] hover:border-emerald-600/45 px-3 text-xs font-semibold text-emerald-900 dark:text-emerald-200 cursor-pointer transition-colors"
           >
-            <Compass className="h-4 w-4" />
+            <Compass className="h-3.5 w-3.5" />
             <span>Qibla {prayerTimes?.qiblaDirection ?? '--'}°</span>
           </button>
         }

@@ -19,7 +19,7 @@ import { getTranslations } from '../../i18n/translations';
 import { offlineDb } from '../../services/offlineDb';
 import type { TasbihItem, TasbihSessionRecord } from '../../types/noor';
 import { playBeadCollisionSound } from '../../utils/tasbihAudio';
-import { SurfaceCard } from '../ui/CommonUI';
+import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 const Tasbih3DView = lazy(() => import('./Tasbih3DView'));
 
@@ -362,63 +362,56 @@ export function TasbihTool() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* Compact Sanctuary Header Bar */}
-      <div className="flex items-center justify-between gap-3 rounded-[22px] bg-gradient-to-r from-[#0F264A] via-[#2B2A7A] to-[#0D6E76] px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-[0_16px_36px_-18px_rgba(67,56,202,0.58)] border border-white/15">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-gradient-to-br from-emerald-400/30 via-cyan-400/25 to-violet-400/30 border border-white/25 shadow-inner flex items-center justify-center shrink-0">
-            <RotateCw className="h-5 w-5 text-amber-300" />
-          </div>
-          <div className="min-w-0">
-            <p dir="rtl" className="font-arabic text-sm sm:text-base leading-tight text-amber-200/95">
-              التسبيح والذكر
-            </p>
-            <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-white truncate">
-              {t.tasbih.title}
-            </h2>
-          </div>
-        </div>
+      <FeatureHeroBanner
+        accent="turquoise"
+        compact
+        arabicTitle="التسبيح والذكر"
+        title={t.tasbih.title}
+        subtitle="Calm dhikr counter with classic & 3D beads"
+        icon={<RotateCw className="h-5 w-5" />}
+        action={
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
+              }
+              aria-label={feedbackPrefs.soundEnabled ? t.tasbih.soundOn : t.tasbih.soundOff}
+              title={feedbackPrefs.soundEnabled ? t.tasbih.soundOn : t.tasbih.soundOff}
+              className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+                feedbackPrefs.soundEnabled
+                  ? 'bg-emerald-800 border-emerald-800 text-white dark:bg-emerald-600 dark:border-emerald-500'
+                  : 'bg-white dark:bg-[#08151A] border-emerald-900/15 dark:border-emerald-400/20 text-[#526D6B] dark:text-[#8FB0AC]'
+              }`}
+            >
+              {feedbackPrefs.soundEnabled ? (
+                <Volume2 className="h-4 w-4" />
+              ) : (
+                <VolumeX className="h-4 w-4" />
+              )}
+            </button>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() =>
-              setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
-            }
-            aria-label={feedbackPrefs.soundEnabled ? t.tasbih.soundOn : t.tasbih.soundOff}
-            title={feedbackPrefs.soundEnabled ? t.tasbih.soundOn : t.tasbih.soundOff}
-            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-b-[3px] transition-all cursor-pointer active:translate-y-[1px] ${
-              feedbackPrefs.soundEnabled
-                ? 'bg-white/20 border-white/35 border-b-white/45 text-white shadow-sm'
-                : 'bg-black/20 border-white/15 border-b-black/40 text-white/55'
-            }`}
-          >
-            {feedbackPrefs.soundEnabled ? (
-              <Volume2 className="h-4 w-4" />
-            ) : (
-              <VolumeX className="h-4 w-4" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setFeedbackPrefs((p) => ({
-                ...p,
-                vibrationEnabled: !p.vibrationEnabled,
-              }))
-            }
-            aria-label="Toggle Haptics"
-            title="Toggle Haptics"
-            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-b-[3px] transition-all cursor-pointer active:translate-y-[1px] ${
-              feedbackPrefs.vibrationEnabled
-                ? 'bg-white/20 border-white/35 border-b-white/45 text-white shadow-sm'
-                : 'bg-black/20 border-white/15 border-b-black/40 text-white/55'
-            }`}
-          >
-            <Vibrate className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() =>
+                setFeedbackPrefs((p) => ({
+                  ...p,
+                  vibrationEnabled: !p.vibrationEnabled,
+                }))
+              }
+              aria-label="Toggle Haptics"
+              title="Toggle Haptics"
+              className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+                feedbackPrefs.vibrationEnabled
+                  ? 'bg-emerald-800 border-emerald-800 text-white dark:bg-emerald-600 dark:border-emerald-500'
+                  : 'bg-white dark:bg-[#08151A] border-emerald-900/15 dark:border-emerald-400/20 text-[#526D6B] dark:text-[#8FB0AC]'
+              }`}
+            >
+              <Vibrate className="h-4 w-4" />
+            </button>
+          </div>
+        }
+      />
 
       {/* Design Mode Selector: Classic Tasbih | 3D Tasbih (shown when both modes are enabled) */}
       {bothModesEnabled && (

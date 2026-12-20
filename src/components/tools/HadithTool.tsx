@@ -167,10 +167,13 @@ export function HadithTool() {
     <div className="space-y-6" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <FeatureHeroBanner
         accent="amber"
+        heritage="hadith"
+        showArtwork
+        compact
         arabicTitle="الحديث النبوي الشريف"
         title={headerTitle}
         subtitle={headerSubtitle}
-        icon={<BookMarked className="h-6 w-6 text-white" />}
+        icon={<BookMarked className="h-5 w-5" />}
       />
 
       {/* Search & Filters */}

@@ -1,0 +1,64 @@
+name: Deploy QALB to Cloudflare Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Run TypeScript type check
+        run: npm run lint
+
+      - name: Build production bundle for QALB Cloudflare Pages (root path)
+        env:
+          # Non-secret build-time variables only — NEVER place backend secrets here.
+          VITE_BASE_PATH: '/'
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://noor-ai.shakhawat-global.workers.dev' }}
+          VITE_PUBLIC_SITE_URL: ${{ vars.VITE_QALB_PAGES_URL || 'https://qalb-companion.pages.dev' }}
+        run: npm run build
+
+      - name: Check Cloudflare Pages deployment secrets
+        id: cf_check
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CF_API_TOKEN" ] && [ -n "$CF_ACCOUNT_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Cloudflare Pages secrets (CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID) are not configured yet; build verified cleanly without deploying."
+          fi
+
+      - name: Deploy dist to Cloudflare Pages
+        if: steps.cf_check.outputs.configured == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=qalb-companion --branch=main

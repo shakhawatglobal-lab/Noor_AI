@@ -1,5 +1,28 @@
-export const CANONICAL_APP_URL = 'https://shakhawatglobal-lab.github.io/Noor_AI/';
-export const CANONICAL_INSTALL_URL = 'https://shakhawatglobal-lab.github.io/Noor_AI/install/';
+const LEGACY_GITHUB_PAGES_SITE = 'https://shakhawatglobal-lab.github.io/Noor_AI';
+
+function normalizeConfiguredSiteUrl(raw?: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const pathClean = parsed.pathname.replace(/\/+$/, '');
+    return `${parsed.origin}${pathClean}`;
+  } catch {
+    return null;
+  }
+}
+
+const metaEnv =
+  typeof import.meta !== 'undefined'
+    ? (import.meta as ImportMeta & { env?: { VITE_PUBLIC_SITE_URL?: unknown } }).env
+    : undefined;
+
+const CONFIGURED_SITE_BASE =
+  normalizeConfiguredSiteUrl(metaEnv?.VITE_PUBLIC_SITE_URL) ?? LEGACY_GITHUB_PAGES_SITE;
+
+export const CANONICAL_APP_URL = `${CONFIGURED_SITE_BASE}/`;
+export const CANONICAL_INSTALL_URL = `${CONFIGURED_SITE_BASE}/install/`;
 
 export const ROUTE_CHANGE_EVENT = 'noor:route-change';
 
@@ -62,12 +85,40 @@ export function navigateToMainApp(options?: { tab?: string }): void {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+function isLocalOrPreviewHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (lower === 'localhost' || lower === '127.0.0.1' || lower === '0.0.0.0') return true;
+  if (/^ais-(?:dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/.test(lower)) return true;
+  return false;
+}
+
 export function getShareableInstallUrl(): string {
   if (typeof window === 'undefined') return CANONICAL_INSTALL_URL;
-  // Use canonical GitHub Pages URL for QR & sharing whenever running on GitHub Pages,
-  // and honor the exact required shareable URL as default across environments.
-  if (window.location.hostname.endsWith('github.io')) {
-    return `${window.location.origin}${getInstallRoutePath()}`;
+  const { origin, hostname, protocol } = window.location;
+  // Use the live active HTTPS origin on GitHub Pages, Cloudflare Pages, and custom domains.
+  // Fall back to the configured canonical URL only on local dev or AI Studio preview iframes.
+  if (protocol === 'https:' && hostname && !isLocalOrPreviewHostname(hostname)) {
+    return `${origin}${getInstallRoutePath()}`;
   }
   return CANONICAL_INSTALL_URL;
+}
+
+export function getDisplayInstallHost(url?: string): string {
+  const target = url || getShareableInstallUrl();
+  try {
+    return new URL(target).host;
+  } catch {
+    return new URL(CANONICAL_INSTALL_URL).host;
+  }
+}
+
+export function getDisplayInstallUrl(url?: string): string {
+  const target = url || getShareableInstallUrl();
+  try {
+    const parsed = new URL(target);
+    return `${parsed.host}${parsed.pathname}`;
+  } catch {
+    const fallback = new URL(CANONICAL_INSTALL_URL);
+    return `${fallback.host}${fallback.pathname}`;
+  }
 }
