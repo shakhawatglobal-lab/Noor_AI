@@ -8,7 +8,6 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
-  Compass,
   MapPin,
   Moon,
   Play,
@@ -1440,7 +1439,167 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
           </div>
         )}
 
-        {/* HIJRI & MOON BANNER */}
+        {/* 2. QUICK ACCESS SHORTCUTS (QURAN | AI SCHOLAR | TOOLS | QIBLA) */}
+        {primaryQuickCards.length > 0 && (
+          <div
+            className={`grid gap-2 sm:gap-3 ${
+              primaryQuickCards.length === 1
+                ? 'grid-cols-1'
+                : primaryQuickCards.length === 2
+                  ? 'grid-cols-2'
+                  : primaryQuickCards.length === 3
+                    ? 'grid-cols-3'
+                    : 'grid-cols-4'
+            }`}
+          >
+            {primaryQuickCards.map((tile) => {
+              const Icon = tile.icon;
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={tile.onClick}
+                  className={`noor-p3d-glass-tile ${tile.surface} group rounded-[20px] p-2.5 sm:p-3.5 flex flex-col items-center justify-between gap-2 text-center hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer`}
+                >
+                  <span
+                    className={`h-11 w-11 sm:h-12 sm:w-12 rounded-2xl bg-gradient-to-br ${tile.orb} flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform`}
+                  >
+                    <Icon className="h-7 w-7 sm:h-8 sm:w-8" />
+                  </span>
+                  <span className="inline-flex items-center justify-center gap-0.5 text-[11px] sm:text-xs font-bold text-[#0C1E38] dark:text-sky-50 truncate max-w-full">
+                    <span className="truncate">{tile.label}</span>
+                    <ChevronRight className="h-3 w-3 text-sky-500/80 shrink-0 rtl:rotate-180" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 3. COMPACT SANCTUARY MODULES ICON GRID (NO SECTION TITLE OR PARENT CONTAINER) */}
+        {sanctuaryToolboxItems.length > 0 && (
+          <nav
+            aria-label={t.home.dailyTools}
+            className="grid grid-cols-4 sm:grid-cols-8 gap-x-2 gap-y-3 py-1"
+          >
+            {sanctuaryToolboxItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.onClick}
+                  className="group flex flex-col items-center gap-1.5 rounded-xl py-1 px-0.5 text-center transition-transform hover:-translate-y-0.5 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                >
+                  <span
+                    className={`h-11 w-11 sm:h-12 sm:w-12 rounded-full bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-md group-hover:scale-105 transition-transform`}
+                  >
+                    <Icon className="h-6 w-6 sm:h-7 sm:w-7" />
+                  </span>
+                  <span className="text-[11px] font-medium text-[#0C1E38] dark:text-sky-100 leading-tight line-clamp-1 max-w-full">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
+        {/* 4. SALAT TRACKING — PREMIUM TACTILE 3D PRESS-DOWN BUTTONS */}
+        <section
+          aria-label="Daily Salah tracker"
+          className="noor-card px-3.5 py-3 sm:px-4 sm:py-3.5 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="h-6 w-6 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-sm shrink-0">
+                <Star className="h-3 w-3 fill-current" />
+              </span>
+              <span className="text-xs sm:text-[13px] font-bold text-[#0C1E38] dark:text-sky-50 truncate">
+                {lang === 'bn'
+                  ? 'দৈনিক সালাত ট্র্যাকিং'
+                  : lang === 'ar'
+                    ? 'متابعة الصلوات اليومية'
+                    : 'Salat Tracking'}
+              </span>
+              <span className="font-mono-num text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 dark:bg-emerald-400/15 border border-emerald-500/20 rounded-full px-2 py-0.5 shrink-0">
+                {completedCount}/5
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => openTool('prayer-times')}
+              className="text-[11px] sm:text-xs font-semibold text-sky-700 dark:text-cyan-200 hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              {prayerTimes?.method ?? preferences.calculationMethod} →
+            </button>
+          </div>
+
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5">
+            {(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as ObligatoryPrayerKey[]).map((key) => {
+              const isDone = Boolean(todayLog[key]);
+              const isActiveWindow = prayerCardStates[key]?.isActivePeriod ?? false;
+              const match = timelinePrayers.find((p) => p.key === key);
+              const label = match
+                ? lang === 'bn'
+                  ? match.nameBengali
+                  : lang === 'ar'
+                    ? match.nameArabic
+                    : match.name
+                : key.charAt(0).toUpperCase() + key.slice(1);
+
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={isDone}
+                  aria-label={`${isDone ? 'Unmark' : 'Mark'} ${label} prayer completed`}
+                  onClick={() => void togglePrayerLogged(todayKey, key)}
+                  className={`group relative min-w-0 min-h-[54px] sm:min-h-[58px] rounded-2xl px-1 py-2 flex flex-col items-center justify-center gap-1 text-center cursor-pointer select-none transition-all duration-100 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                    isDone
+                      ? 'bg-gradient-to-b from-emerald-400 via-emerald-500 to-teal-600 text-white border border-emerald-300/80 border-b-[2px] border-b-emerald-900/75 translate-y-[2px] shadow-[inset_0_2px_4px_rgba(6,78,59,0.28),0_2px_6px_-2px_rgba(16,185,129,0.45)] active:translate-y-[3px] active:border-b-[1px] active:shadow-[inset_0_3px_6px_rgba(6,78,59,0.38)]'
+                      : `bg-gradient-to-b from-white via-[#F6FAFF] to-[#E5EFFB] dark:from-[#17305A] dark:via-[#112548] dark:to-[#0C1B36] text-[#0C1E38] dark:text-sky-100 border border-b-[4px] ${
+                          isActiveWindow
+                            ? 'border-sky-400 border-b-sky-600 dark:border-cyan-300/75 dark:border-b-cyan-600 ring-1 ring-sky-400/35'
+                            : 'border-sky-200/90 border-b-sky-300/90 dark:border-sky-400/25 dark:border-b-[#050C1B]'
+                        } shadow-[inset_0_1.5px_0_rgba(255,255,255,0.95),0_4px_10px_-4px_rgba(15,35,71,0.22)] hover:-translate-y-0.5 hover:border-sky-300 dark:hover:border-sky-300/45 active:translate-y-[3px] active:border-b-[1px] active:shadow-[inset_0_2px_5px_rgba(15,35,71,0.2)]`
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-5 w-5 rounded-full flex items-center justify-center transition-all ${
+                      isDone
+                        ? 'bg-white/25 text-white shadow-inner'
+                        : isActiveWindow
+                          ? 'bg-sky-500/15 text-sky-600 dark:text-cyan-300 border border-sky-400/50'
+                          : 'bg-sky-100/80 dark:bg-sky-900/50 border border-sky-200/80 dark:border-sky-400/20 text-transparent'
+                    }`}
+                  >
+                    <Check
+                      className={`h-3 w-3 stroke-[3] transition-transform duration-150 ${
+                        isDone ? 'scale-100 opacity-100' : 'scale-75 opacity-0'
+                      }`}
+                    />
+                  </span>
+                  <span
+                    className={`text-[10.5px] sm:text-xs font-bold leading-none truncate max-w-full ${
+                      isDone ? 'text-white' : 'text-[#0C1E38] dark:text-sky-50'
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {prayerLogError && (
+            <p className="w-full text-xs text-rose-600 dark:text-rose-300">{prayerLogError}</p>
+          )}
+        </section>
+
+        {/* 5. HIJRI CALENDAR BANNER */}
         <button
           type="button"
           onClick={() => openTool('calendar')}
@@ -1488,7 +1647,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
           </div>
         </button>
 
-        {/* CONTINUE READING BANNER WITH LUSH FOLIAGE QURAN ARTWORK */}
+        {/* 6. RESUME QURAN BANNER WITH LUSH FOLIAGE QURAN ARTWORK */}
         {isFeatureEnabled('quran') && (
           <div className="noor-p3d-quran-banner relative w-full rounded-[22px] text-white overflow-hidden flex items-center justify-between gap-2 sm:gap-3 min-h-[90px] pr-3 sm:pr-4">
             <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
@@ -1523,148 +1682,9 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
           </div>
         )}
 
-        {/* 4 QUICK ACCESS GLASS CARDS (QURAN | AI SCHOLAR | TOOLS | QIBLA) */}
-        {primaryQuickCards.length > 0 && (
-          <div
-            className={`grid gap-2 sm:gap-3 ${
-              primaryQuickCards.length === 1
-                ? 'grid-cols-1'
-                : primaryQuickCards.length === 2
-                  ? 'grid-cols-2'
-                  : primaryQuickCards.length === 3
-                    ? 'grid-cols-3'
-                    : 'grid-cols-4'
-            }`}
-          >
-            {primaryQuickCards.map((tile) => {
-            const Icon = tile.icon;
-            return (
-              <button
-                key={tile.id}
-                type="button"
-                onClick={tile.onClick}
-                className={`noor-p3d-glass-tile ${tile.surface} group rounded-[20px] p-2.5 sm:p-3.5 flex flex-col items-center justify-between gap-2 text-center hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer`}
-              >
-                <span
-                  className={`h-11 w-11 sm:h-12 sm:w-12 rounded-2xl bg-gradient-to-br ${tile.orb} flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform`}
-                >
-                  <Icon className="h-7 w-7 sm:h-8 sm:w-8" />
-                </span>
-                <span className="inline-flex items-center justify-center gap-0.5 text-[11px] sm:text-xs font-bold text-[#0C1E38] dark:text-sky-50 truncate max-w-full">
-                  <span className="truncate">{tile.label}</span>
-                  <ChevronRight className="h-3 w-3 text-sky-500/80 shrink-0 rtl:rotate-180" />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        )}
-
-        {/* INTEGRATED 5-PRAYER DAILY SALAH CHECK-IN BAR (Preserves prayer logging) */}
-        <section
-          aria-label="Daily Salah tracker"
-          className="noor-card px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <span className="h-7 w-7 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-sm shrink-0">
-              <Star className="h-3.5 w-3.5 fill-current" />
-            </span>
-            {(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as ObligatoryPrayerKey[]).map(
-              (key, idx) => {
-                const isDone = Boolean(todayLog[key]);
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => void togglePrayerLogged(todayKey, key)}
-                    aria-label={`Mark ${key} prayer completed`}
-                    className={`h-7 w-7 rounded-full font-mono-num text-[11px] font-bold flex items-center justify-center transition-all cursor-pointer ${
-                      isDone
-                        ? 'bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-sm'
-                        : 'bg-white/85 dark:bg-sky-900/45 text-[#496584] dark:text-sky-200 border border-sky-200/85 dark:border-sky-400/20 hover:border-sky-400'
-                    }`}
-                  >
-                    {isDone ? <Check className="h-3.5 w-3.5 stroke-[3]" /> : idx + 1}
-                  </button>
-                );
-              }
-            )}
-            <span className="font-mono-num text-xs font-bold text-[#355272] dark:text-sky-200 ml-1">
-              {completedCount}/5 Salah
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => openTool('prayer-times')}
-            className="rounded-full bg-sky-500/12 hover:bg-sky-500/20 border border-sky-400/35 px-3 py-1 text-xs font-semibold text-sky-700 dark:text-cyan-200 cursor-pointer transition-colors"
-          >
-            {prayerTimes?.method ?? preferences.calculationMethod} · Track →
-          </button>
-
-          {prayerLogError && (
-            <p className="w-full text-xs text-rose-600 dark:text-rose-300">{prayerLogError}</p>
-          )}
-        </section>
-
-        {/* SANCTUARY TOOLS & QUICK AI SCHOLAR */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {sanctuaryToolboxItems.length > 0 && (
-            <section
-              aria-label={t.home.dailyTools}
-              className="lg:col-span-7 noor-card p-4 sm:p-5 space-y-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 text-white flex items-center justify-center shadow-md shadow-sky-500/30">
-                    <Compass className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <h2 className="font-display text-base font-bold text-[#0C1E38] dark:text-white">
-                      {t.home.dailyTools}
-                    </h2>
-                    <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
-                      {totalTasbihCount.toLocaleString()} Total Dhikr · {quizAttempts.length} Quizzes ·{' '}
-                      {completedCount}/5 Salah
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openTool('overview')}
-                  className="text-xs font-semibold text-sky-600 dark:text-cyan-300 hover:underline cursor-pointer shrink-0"
-                >
-                  All Tools →
-                </button>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
-                {sanctuaryToolboxItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={item.onClick}
-                      className="group rounded-2xl border border-white/80 dark:border-sky-400/20 bg-white/60 dark:bg-[#0D2148]/70 p-2.5 flex flex-col items-center gap-1.5 text-center shadow-sm hover:-translate-y-0.5 hover:border-sky-300 transition-all cursor-pointer"
-                    >
-                      <span
-                        className={`h-10 w-10 rounded-full bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-md group-hover:scale-105 transition-transform`}
-                      >
-                        <Icon className="h-6 w-6" />
-                      </span>
-                      <span className="text-[11px] font-semibold text-[#0C1E38] dark:text-sky-100 leading-tight line-clamp-1 max-w-full">
-                        {item.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {isFeatureEnabled('assistant') && (
-            <section className={`${sanctuaryToolboxItems.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'} noor-card p-4 sm:p-5 space-y-3`}>
+        {/* QUICK AI SCHOLAR */}
+        {isFeatureEnabled('assistant') && (
+          <section className="noor-card p-4 sm:p-5 space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 via-cyan-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-sky-500/30 shrink-0">
@@ -1706,8 +1726,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
               </button>
             </form>
           </section>
-          )}
-        </div>
+        )}
 
         {/* DAILY SPIRITUAL REFLECTIONS GRID */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
