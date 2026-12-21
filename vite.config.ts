@@ -101,6 +101,12 @@ export default defineConfig(({ mode, command }) => {
             'assets/aistudio/**',
             'audio/adhan/**',
             '**/*.pdf',
+            'pdfjs/wasm/quickjs-eval.*',
+            'pdfjs/wasm/*_nowasm_fallback.js',
+            'assets/vendor-three-*.js',
+            'assets/three.module-*.js',
+            'assets/MoonDetailView-*.js',
+            'assets/Tasbih3DView-*.js',
             'vapid-generator.html',
             '404.html',
           ],
@@ -168,6 +174,20 @@ export default defineConfig(({ mode, command }) => {
               // Only user-downloaded Adhan recordings cached via CacheStorage ('noor-adhan-offline-v1') are stored offline
               urlPattern: /\/audio\/adhan\/.*\.mp3$/i,
               handler: 'NetworkOnly',
+            },
+            {
+              // Runtime cache lazy 3D chunks (Three.js, 3D Moon, 3D Tasbih) after first use to keep initial precache lightweight
+              urlPattern:
+                /\/assets\/(?:vendor-three|three\.module|MoonDetailView|Tasbih3DView)-.*\.(?:js|mjs)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'qalb-lazy-3d-v1',
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: { statuses: [0, 200] },
+              },
             },
           ],
         },
@@ -275,10 +295,25 @@ export default defineConfig(({ mode, command }) => {
         apply: 'build',
         writeBundle() {
           const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
+          // Copy only actively referenced src/assets/covers (skipping unused src/assets/images ~2.4 MB)
+          const srcCovers = path.resolve(__dirname, 'src/assets/covers');
+          const distCovers = path.resolve(distDir, 'src/assets/covers');
+          if (fs.existsSync(distDir) && fs.existsSync(srcCovers)) {
+            fs.cpSync(srcCovers, distCovers, { recursive: true, force: true });
+          }
+
+          // Prune unreferenced AI Studio attachments from dist/assets/aistudio while preserving active offline PDF & logo fallback
+          const distAistudio = path.resolve(distDir, 'assets/aistudio');
+          const keptAistudioFiles = new Set([
+            'Nurani_Quran_LQ_QA_9b9d23d4.pdf',
+            'F6551C56-D5E6-400C-A36F-C0DA85672091_5e09658a.png',
+          ]);
+          if (fs.existsSync(distAistudio)) {
+            for (const entry of fs.readdirSync(distAistudio)) {
+              if (!keptAistudioFiles.has(entry)) {
+                fs.rmSync(path.join(distAistudio, entry), { recursive: true, force: true });
+              }
+            }
           }
         },
         closeBundle(error?: Error): void {
@@ -330,6 +365,24 @@ export default defineConfig(({ mode, command }) => {
         },
       },
     ],
+    build: {
+      chunkSizeWarningLimit: 600,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+              { name: 'vendor-icons', test: /node_modules[\\/]lucide-react[\\/]/ },
+              { name: 'vendor-motion', test: /node_modules[\\/](motion|framer-motion)[\\/]/ },
+              { name: 'vendor-three', test: /node_modules[\\/]three[\\/]/ },
+              { name: 'vendor-pdfjs', test: /node_modules[\\/]pdfjs-dist[\\/]/ },
+              { name: 'vendor-adhan', test: /node_modules[\\/]adhan[\\/]/ },
+              { name: 'vendor-qr', test: /node_modules[\\/]qrcode[\\/]/ },
+            ],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

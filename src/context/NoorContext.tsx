@@ -121,10 +121,21 @@ import {
 } from '../utils/profileImage';
 import { buildPrayerWidgetPayload } from '../utils/prayerWidgetContract';
 import {
+  isRunningInNativeContainer,
   parseQalbDeepLink,
   subscribeNativeWidgetDeepLinks,
   syncPrayerWidgetSnapshot,
 } from '../services/nativeWidgetBridge';
+import {
+  clearPendingNativeOAuth,
+  formatNativeOAuthErrorMessage,
+  generatePkcePair,
+  loadPendingNativeOAuth,
+  openNativeOAuthBrowser,
+  savePendingNativeOAuth,
+  subscribeNativeOAuthCallbacks,
+  type ParsedNativeOAuthCallback,
+} from '../services/nativeOAuth';
 
 type DeepLinkDuaCategory = 'Morning' | 'Evening' | 'Sleep';
 
@@ -603,6 +614,11 @@ interface NoorContextValue {
   registerWithEmail: (name: string, email: string, password: string) => Promise<boolean>;
   loginWithGooglePopup: () => Promise<boolean>;
   logoutAccount: () => Promise<void>;
+  deleteAccount: (params: {
+    confirm: 'DELETE';
+    currentPassword?: string;
+    confirmEmail?: string;
+  }) => Promise<{ ok: boolean; error?: string; code?: string }>;
   confirmGuestMerge: (strategy: AuthMergeStrategy) => Promise<boolean>;
   dismissGuestMergeAndUseCloud: () => Promise<void>;
   syncNow: () => Promise<void>;
@@ -2982,9 +2998,78 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     [completeAuthenticatedSignIn]
   );
 
+  const nativeOAuthInFlightRef = useRef<{
+    nonce: string;
+    resolve: (cb: ParsedNativeOAuthCallback) => void;
+  } | null>(null);
+
   const loginWithGooglePopup = useCallback(async (): Promise<boolean> => {
     setAuthLoading(true);
     setAuthError(null);
+
+    if (isRunningInNativeContainer()) {
+      let timer: number | null = null;
+      try {
+        const pkce = await generatePkcePair();
+        const res = await api.auth.getGoogleUrl({
+          mode: 'native',
+          codeChallenge: pkce.codeChallenge,
+          codeChallengeMethod: pkce.codeChallengeMethod,
+        });
+        if (!res.nonce || !/^[a-f0-9]{48}$/i.test(res.nonce)) {
+          throw new Error('Server did not return a valid native sign-in nonce.');
+        }
+
+        const expectedNonce = res.nonce;
+        savePendingNativeOAuth({
+          nonce: expectedNonce,
+          codeVerifier: pkce.codeVerifier,
+          createdAt: Date.now(),
+        });
+
+        const callbackPromise = new Promise<ParsedNativeOAuthCallback>((resolve, reject) => {
+          timer = window.setTimeout(() => {
+            if (nativeOAuthInFlightRef.current?.nonce === expectedNonce) {
+              nativeOAuthInFlightRef.current = null;
+            }
+            clearPendingNativeOAuth();
+            reject(new Error('Google sign-in timed out. Please try again.'));
+          }, 180_000);
+
+          nativeOAuthInFlightRef.current = {
+            nonce: expectedNonce,
+            resolve,
+          };
+        });
+
+        await openNativeOAuthBrowser(res.url);
+        const callback = await callbackPromise;
+
+        if (!callback.ok) {
+          clearPendingNativeOAuth();
+          throw new Error(formatNativeOAuthErrorMessage(callback.error));
+        }
+
+        const exchanged = await api.auth.exchangeNativeGoogleCode({
+          exchange: callback.exchange,
+          codeVerifier: pkce.codeVerifier,
+        });
+        clearPendingNativeOAuth();
+        await completeAuthenticatedSignIn(exchanged.user, exchanged.token);
+        return true;
+      } catch (err) {
+        clearPendingNativeOAuth();
+        setAuthError(err instanceof Error ? err.message : 'Google sign-in unavailable.');
+        return false;
+      } finally {
+        if (timer !== null) {
+          window.clearTimeout(timer);
+        }
+        nativeOAuthInFlightRef.current = null;
+        setAuthLoading(false);
+      }
+    }
+
     try {
       const { url, callbackOrigin } = await api.auth.getGoogleUrl();
       const expectedOrigin = callbackOrigin || getApiOrigin();
@@ -3062,6 +3147,50 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setAuthLoading(false);
     }
+  }, [completeAuthenticatedSignIn]);
+
+  // Single native Android OAuth callback dispatcher (handles both warm in-flight promises and cold WebView resume)
+  useEffect(() => {
+    if (!isRunningInNativeContainer()) return;
+    return subscribeNativeOAuthCallbacks((callback) => {
+      const inFlight = nativeOAuthInFlightRef.current;
+      if (inFlight && inFlight.nonce.toLowerCase() === callback.nonce.toLowerCase()) {
+        nativeOAuthInFlightRef.current = null;
+        inFlight.resolve(callback);
+        return;
+      }
+
+      const pending = loadPendingNativeOAuth();
+      if (!pending || pending.nonce.toLowerCase() !== callback.nonce.toLowerCase()) {
+        return;
+      }
+      if (!callback.ok) {
+        clearPendingNativeOAuth();
+        setAuthError(formatNativeOAuthErrorMessage(callback.error));
+        setAuthLoading(false);
+        return;
+      }
+      setAuthLoading(true);
+      setAuthError(null);
+      void api.auth
+        .exchangeNativeGoogleCode({
+          exchange: callback.exchange,
+          codeVerifier: pending.codeVerifier,
+        })
+        .then(async (exchanged) => {
+          clearPendingNativeOAuth();
+          await completeAuthenticatedSignIn(exchanged.user, exchanged.token);
+        })
+        .catch((err) => {
+          clearPendingNativeOAuth();
+          setAuthError(
+            err instanceof Error ? err.message : 'Google sign-in could not be completed.'
+          );
+        })
+        .finally(() => {
+          setAuthLoading(false);
+        });
+    });
   }, [completeAuthenticatedSignIn]);
 
   const confirmGuestMerge = useCallback(
@@ -3177,6 +3306,81 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       setAuthLoading(false);
     }
   }, [isOnline, applySnapshotToState]);
+
+  const deleteAccount = useCallback(
+    async (params: {
+      confirm: 'DELETE';
+      currentPassword?: string;
+      confirmEmail?: string;
+    }): Promise<{ ok: boolean; error?: string; code?: string }> => {
+      const currentUser = authUserRef.current;
+      if (!currentUser) {
+        return { ok: false, error: 'You are not currently signed in.' };
+      }
+      setAuthError(null);
+      setAuthLoading(true);
+      try {
+        await api.account.deleteAccount(params);
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unable to delete account right now. Please try again.';
+        const code =
+          err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+            ? err.code
+            : undefined;
+        setAuthLoading(false);
+        return { ok: false, error: message, code };
+      }
+
+      // Account deleted on server: clear ONLY account-scoped session & profile cache,
+      // preserving all guest snapshot data, guest token, offline Quran, PDFs, and Adhan audio.
+      const deletedUserId = currentUser.id;
+      setAdminPanelOpen(false);
+      setApiAuthToken(null);
+      setAuthUser(null);
+      authUserRef.current = null;
+      setPendingMergeSummary(null);
+      pendingCloudSnapshotRef.current = null;
+
+      await Promise.all([
+        offlineDb.clearAuthSession(),
+        offlineDb.saveProfileAvatar(deletedUserId, null).catch(() => {}),
+        offlineDb.savePendingProfileSync(deletedUserId, null).catch(() => {}),
+      ]);
+
+      const [guestEnv, guestAvatar] = await Promise.all([
+        offlineDb.getGuestSnapshot(),
+        offlineDb.getProfileAvatar('guest'),
+      ]);
+      setProfileAvatarUrl(
+        guestAvatar && isValidSafeAvatarSrc(guestAvatar) ? guestAvatar : null
+      );
+      if (guestEnv?.snapshot) {
+        applySnapshotToState(guestEnv.snapshot);
+      } else {
+        applySnapshotToState({
+          ...stateSnapshotRef.current,
+          preferences: sanitizePreferences(FALLBACK_PREFS),
+          bookmarks: [],
+          favorites: [],
+          readingProgress: DEFAULT_READING_PROGRESS,
+          prayerLogs: {},
+          tasbih: DEFAULT_TASBIH_LOCAL,
+          quizAttempts: [],
+          learningProgress: createDefaultLearningProgress(),
+          announcementStates: {},
+        });
+      }
+      setSessionPopupSettled(false);
+      setActiveWalkthrough(null);
+      setSyncStatus(isOnline ? 'synced' : 'offline_local');
+      setAuthLoading(false);
+      return { ok: true };
+    },
+    [isOnline, applySnapshotToState]
+  );
 
   const updateUserProfile = useCallback(
     async (params: {
@@ -3816,6 +4020,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       registerWithEmail,
       loginWithGooglePopup,
       logoutAccount,
+      deleteAccount,
       confirmGuestMerge,
       dismissGuestMergeAndUseCloud,
       syncNow,
@@ -3944,6 +4149,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       registerWithEmail,
       loginWithGooglePopup,
       logoutAccount,
+      deleteAccount,
       confirmGuestMerge,
       dismissGuestMergeAndUseCloud,
       syncNow,

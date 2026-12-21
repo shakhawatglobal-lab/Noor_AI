@@ -1092,6 +1092,128 @@ export async function revokeAllUserSessions(db: D1Database, userId: string): Pro
   await db.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(userId).run();
 }
 
+export interface AccountDeletionResult {
+  deleted: boolean;
+  alreadyDeleted: boolean;
+  cleared: {
+    sessions: number;
+    userData: number;
+    chatConversations: number;
+    chatMessages: number;
+    pushSubscriptions: number;
+    pushDeliveryLogs: number;
+    adminAuditAnonymized: number;
+    userRecord: number;
+  };
+}
+
+export class PartialAccountDeletionError extends Error {
+  sessionsRevoked: boolean;
+  constructor(message: string, sessionsRevoked: boolean) {
+    super(message);
+    this.name = 'PartialAccountDeletionError';
+    this.sessionsRevoked = sessionsRevoked;
+  }
+}
+
+/**
+ * Permanently deletes all cloud records belonging to a single authenticated user ID.
+ * - Immediately revokes sessions first so the account is locked out even on transient errors.
+ * - Executes all remaining deletes atomically via D1 batch() inside a single transaction.
+ * - Strictly parameterized and scoped to userId / 'user:<userId>' / matching normalized email.
+ * - Preserves all unrelated accounts, guest snapshots ('guest:*'), shared Quran cache,
+ *   global app_config/app_media, anonymous ai_usage_logs, and ephemeral security tables.
+ * - Safe and idempotent if called repeatedly for the same userId.
+ */
+export async function deleteUserAccountData(
+  db: D1Database,
+  params: { userId: string; email?: string | null }
+): Promise<AccountDeletionResult> {
+  const userId = params.userId.trim();
+  if (!userId || !/^[A-Za-z0-9_-]{4,120}$/.test(userId)) {
+    throw new Error('INVALID_USER_ID');
+  }
+
+  const scopeId = `user:${userId}`;
+  assertValidScopeId(scopeId);
+  const normalizedEmail = (params.email || '').trim().toLowerCase();
+
+  // Step 1: Revoke active sessions first so compromised/deleted credentials stop working immediately.
+  let sessionsFromStep1 = 0;
+  let sessionsRevoked = false;
+  try {
+    const revRes = await db
+      .prepare('DELETE FROM user_sessions WHERE user_id = ?')
+      .bind(userId)
+      .run();
+    sessionsFromStep1 = Number(revRes.meta?.changes ?? 0);
+    sessionsRevoked = true;
+  } catch (err) {
+    throw new PartialAccountDeletionError(
+      err instanceof Error ? err.message : 'Unable to revoke active user sessions.',
+      false
+    );
+  }
+
+  // Step 2: Atomically purge every verified user-owned record in D1.
+  const statements = [
+    db.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM push_delivery_log WHERE owner_scope = ?').bind(scopeId),
+    db.prepare('DELETE FROM push_subscriptions WHERE owner_scope = ?').bind(scopeId),
+    db.prepare('DELETE FROM chat_messages WHERE guest_id = ?').bind(scopeId),
+    db.prepare('DELETE FROM chat_conversations WHERE guest_id = ?').bind(scopeId),
+    db.prepare('DELETE FROM user_data WHERE user_id = ?').bind(userId),
+    normalizedEmail
+      ? db
+          .prepare(
+            "UPDATE app_config SET updated_by = 'deleted-account' WHERE lower(updated_by) = ?"
+          )
+          .bind(normalizedEmail)
+      : db
+          .prepare(
+            "UPDATE app_config SET updated_by = 'deleted-account' WHERE 0 = 1"
+          ),
+    db.prepare('DELETE FROM users WHERE id = ?').bind(userId),
+  ];
+
+  let results: D1Result[];
+  try {
+    results = await db.batch(statements);
+  } catch (err) {
+    throw new PartialAccountDeletionError(
+      err instanceof Error ? err.message : 'Account deletion transaction failed.',
+      sessionsRevoked
+    );
+  }
+
+  const changesAt = (idx: number): number => Number(results[idx]?.meta?.changes ?? 0);
+  const cleared = {
+    sessions: sessionsFromStep1 + changesAt(0),
+    pushDeliveryLogs: changesAt(1),
+    pushSubscriptions: changesAt(2),
+    chatMessages: changesAt(3),
+    chatConversations: changesAt(4),
+    userData: changesAt(5),
+    adminAuditAnonymized: changesAt(6),
+    userRecord: changesAt(7),
+  };
+
+  const totalRemoved =
+    cleared.sessions +
+    cleared.pushDeliveryLogs +
+    cleared.pushSubscriptions +
+    cleared.chatMessages +
+    cleared.chatConversations +
+    cleared.userData +
+    cleared.userRecord;
+
+  return {
+    deleted: cleared.userRecord > 0 || totalRemoved > 0,
+    alreadyDeleted: cleared.userRecord === 0 && totalRemoved === 0,
+    cleared,
+  };
+}
+
 export async function getUserDataSnapshot(
   db: D1Database,
   userId: string

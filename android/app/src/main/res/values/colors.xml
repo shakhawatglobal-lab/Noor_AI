@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="colorPrimary">#092B67</color>
+    <color name="colorPrimaryDark">#071E47</color>
+    <color name="colorAccent">#0F766E</color>
+    <color name="ic_launcher_background">#FEFBF7</color>
+    <color name="qalb_splash_bg">#FEFBF7</color>
+    <color name="qalb_splash_gold">#C9A24B</color>
+    <color name="qalb_window_bg">#FDFBF7</color>
     <color name="qalb_widget_surface">#FDFBF7</color>
     <color name="qalb_countdown_text">#092B67</color>
 </resources>

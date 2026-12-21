@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — QALB (قلب)</title>
+    <meta
+      name="description"
+      content="Privacy Policy for QALB (قلب), detailing local-first device storage, optional cloud account sync, location permissions, notifications, AI Scholar processing, and data controls."
+    />
+    <meta name="theme-color" content="#0B4F4A" />
+    <style>
+      :root {
+        --bg: #fdfbf7;
+        --surface: #ffffff;
+        --surface-soft: #f5f1e6;
+        --ink: #16241f;
+        --muted: #4f615b;
+        --accent: #0b4f4a;
+        --accent-soft: #e6f2f0;
+        --gold: #c9a24b;
+        --border: #e5dec9;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #071917;
+          --surface: #0e2622;
+          --surface-soft: #13312c;
+          --ink: #edf4f1;
+          --muted: #b0c7be;
+          --accent: #5cd0bf;
+          --accent-soft: #143b35;
+          --gold: #dfb860;
+          --border: #1e423b;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.65;
+      }
+
+      .page {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 32px 20px 64px;
+      }
+
+      header.brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 28px;
+      }
+
+      .logo-wrap {
+        width: 58px;
+        height: 58px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1.5px solid var(--gold);
+        background: #fdfbf7;
+        padding: 2px;
+        flex-shrink: 0;
+      }
+
+      .logo-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: 12px;
+        display: block;
+      }
+
+      .brand-name {
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--accent);
+        letter-spacing: 0.01em;
+        margin: 0;
+      }
+
+      .brand-sub {
+        font-size: 0.9rem;
+        color: var(--muted);
+        margin: 2px 0 0;
+      }
+
+      h1 {
+        font-size: clamp(1.65rem, 3.8vw, 2.2rem);
+        line-height: 1.22;
+        margin: 0 0 10px;
+        color: var(--ink);
+      }
+
+      .meta {
+        font-size: 0.875rem;
+        color: var(--muted);
+        margin: 0 0 24px;
+      }
+
+      .summary {
+        background: var(--accent-soft);
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--accent);
+        border-radius: 12px;
+        padding: 16px 18px;
+        margin: 0 0 28px;
+        font-size: 0.95rem;
+      }
+
+      .summary p {
+        margin: 0;
+      }
+
+      section {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px 22px;
+        margin-bottom: 16px;
+      }
+
+      h2 {
+        font-size: 1.1rem;
+        line-height: 1.35;
+        margin: 0 0 10px;
+        color: var(--accent);
+      }
+
+      p {
+        margin: 0 0 10px;
+        font-size: 0.95rem;
+      }
+
+      p:last-child {
+        margin-bottom: 0;
+      }
+
+      ul {
+        margin: 8px 0 0;
+        padding-left: 20px;
+        font-size: 0.94rem;
+      }
+
+      li {
+        margin-bottom: 6px;
+      }
+
+      li:last-child {
+        margin-bottom: 0;
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.85em;
+        background: var(--surface-soft);
+        padding: 2px 5px;
+        border-radius: 5px;
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        margin: 0 0 24px;
+        padding: 0;
+        list-style: none;
+        font-size: 0.88rem;
+      }
+
+      .toc li {
+        margin: 0;
+      }
+
+      .toc a {
+        text-decoration: none;
+      }
+
+      .toc a:hover {
+        text-decoration: underline;
+      }
+
+      footer {
+        margin-top: 32px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+        font-size: 0.875rem;
+        color: var(--muted);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px 16px;
+      }
+
+      @media (max-width: 520px) {
+        .page {
+          padding: 22px 16px 48px;
+        }
+        section {
+          padding: 16px 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="brand">
+        <div class="logo-wrap">
+          <img src="./qalb-logo.jpg" alt="QALB official logo" width="54" height="54" />
+        </div>
+        <div>
+          <p class="brand-name">QALB (قلب)</p>
+          <p class="brand-sub">Connect Your Heart to Faith · Islamic Companion</p>
+        </div>
+      </header>
+
+      <h1>Privacy Policy</h1>
+      <p class="meta">Last updated: December 21, 2026</p>
+
+      <div class="summary">
+        <p>
+          QALB is designed as a local-first Islamic companion. Core worship features—including prayer time calculations, Qibla compass, Quran reading, bookmarks, Salah logs, and Tasbih counters—work on your device without requiring an account. QALB contains no advertising networks and no behavioral ad trackers.
+        </p>
+      </div>
+
+      <nav aria-label="Privacy policy sections">
+        <ul class="toc">
+          <li><a href="#local-storage">Local Storage</a></li>
+          <li><a href="#location-sensors">Location &amp; Sensors</a></li>
+          <li><a href="#accounts-sync">Accounts &amp; Sync</a></li>
+          <li><a href="#ai-scholar">AI Scholar</a></li>
+          <li><a href="#notifications">Notifications</a></li>
+          <li><a href="#third-party">External Services</a></li>
+          <li><a href="#sharing">Data Sharing</a></li>
+          <li><a href="#retention">Retention &amp; Deletion</a></li>
+          <li><a href="./delete-account.html">Delete Account</a></li>
+          <li><a href="#contact">Contact</a></li>
+        </ul>
+      </nav>
+
+      <section id="local-storage">
+        <h2>1. Local Storage &amp; Offline Sanctuary</h2>
+        <p>
+          To support offline reading and fast access across sessions, QALB stores your personal app data locally on your device using browser/app storage APIs:
+        </p>
+        <ul>
+          <li>
+            <strong>IndexedDB &amp; localStorage:</strong> Preferences, Quran reading progress, bookmarks, favorites, Salah prayer logs, Tasbih counters, quiz and learning progress, cached city labels, optional profile pictures, and session caches (for example, in the <code>noor-ai-offline-v1</code> database).
+          </li>
+          <li>
+            <strong>Printed Quran Offline PDFs:</strong> When you download or import a Printed Quran PDF copy, it is stored locally on your device inside the <code>noor-printed-quran-v1</code> IndexedDB database.
+          </li>
+          <li>
+            <strong>CacheStorage (Offline Audio &amp; App Assets):</strong> Quran recitation audio and Adhan tracks that you explicitly save for offline listening are cached locally on your device. On standard web browsers, the app also caches static interface assets for offline availability.
+          </li>
+        </ul>
+      </section>
+
+      <section id="location-sensors">
+        <h2>2. Location &amp; Device Sensor Permissions</h2>
+        <p>
+          Location access is optional and used strictly to compute accurate local prayer times, determine your Qibla direction bearing, and display a city label. Prayer time calculations run directly on your device using the local astronomical Adhan calculation engine.
+        </p>
+        <p>
+          Device orientation/compass sensors, when granted by your device or browser, are used locally on-device solely to orient the Qibla compass needle. QALB does not sell location history or share your coordinates for advertising.
+        </p>
+      </section>
+
+      <section id="accounts-sync">
+        <h2>3. Optional Accounts &amp; Cloud Sync</h2>
+        <p>
+          You can use QALB in Guest Mode without creating an account. Signing in is optional and enables cloud synchronization across devices via the QALB backend (Cloudflare Workers and Cloudflare D1 database).
+        </p>
+        <ul>
+          <li>
+            <strong>Email &amp; Password Sign-In:</strong> If you register with an email address and password, your email, profile metadata, and a salted password hash (derived with PBKDF2-SHA256) are stored in the backend database along with session tokens.
+          </li>
+          <li>
+            <strong>Google Sign-In (Optional OAuth):</strong> If you choose to sign in with Google, QALB requests the <code>openid</code>, <code>email</code>, and <code>profile</code> scopes to retrieve your basic Google account identifier, email address, and profile information for account creation and sign-in.
+          </li>
+          <li>
+            <strong>Synced App Data:</strong> While signed in, QALB synchronizes your saved preferences, Quran reading progress, bookmarks, favorites, prayer logs, Tasbih counters, quiz/learning progress, and AI Scholar conversation history to your account scope.
+          </li>
+        </ul>
+      </section>
+
+      <section id="ai-scholar">
+        <h2>4. AI Islamic Scholar</h2>
+        <p>
+          When you submit a question to the AI Islamic Scholar feature, your question, selected language/madhab preference, and recent conversation history are transmitted over HTTPS to the QALB backend.
+        </p>
+        <p>
+          The backend retrieves relevant reference sources and sends the prompt to the Google Gemini API (<code>@google/genai</code>) for server-side response generation with grounded citations. Avoid entering sensitive personal, financial, or confidential details into AI Scholar prompts.
+        </p>
+      </section>
+
+      <section id="notifications">
+        <h2>5. Prayer Notifications &amp; Web Push</h2>
+        <p>
+          If you opt in to prayer or Dua notifications on a supported web browser, QALB stores your Web Push subscription endpoint, encryption keys (<code>p256dh</code> and <code>auth</code>), configured timezone, location settings used for scheduling, and selected reminder preferences in the backend database so scheduled reminders can be delivered to your device.
+        </p>
+        <p>
+          You may disable notifications at any time through your app, browser, or device settings.
+        </p>
+      </section>
+
+      <section id="third-party">
+        <h2>6. External Content &amp; Infrastructure Services</h2>
+        <p>
+          Depending on the features you actively use, your device or the QALB backend may connect to the following external services:
+        </p>
+        <ul>
+          <li><strong>Cloudflare Workers &amp; D1:</strong> Hosts the backend API, authentication, AI routing, push scheduling, and synced account database.</li>
+          <li><strong>Google OAuth &amp; Google Gemini API:</strong> Used for optional Google Sign-In and server-side AI Scholar responses, respectively.</li>
+          <li><strong>Reverse Geocoding Services:</strong> When resolving coordinates into a city label, QALB may query BigDataCloud (<code>api.bigdatacloud.net</code>) or OpenStreetMap Nominatim (<code>nominatim.openstreetmap.org</code>).</li>
+          <li><strong>Quran Recitation Audio Mirrors:</strong> Streaming or downloading recitation audio fetches MP3 files from <code>verses.quran.foundation</code>, <code>everyayah.com</code>, or <code>cdn.islamic.network</code>.</li>
+          <li><strong>Google Fonts:</strong> Web builds load display, Arabic, and Bangla typography from <code>fonts.googleapis.com</code> and <code>fonts.gstatic.com</code>.</li>
+        </ul>
+      </section>
+
+      <section id="sharing">
+        <h2>7. Advertising, Tracking &amp; Data Sharing</h2>
+        <p>
+          QALB does not include third-party advertising networks, behavioral tracking SDKs, or data-broker integrations. QALB does not sell or rent personal information. Data is shared with external providers only as needed to deliver the features described above (such as optional sign-in, AI Scholar requests, push notifications, reverse geocoding, and Quran audio streaming).
+        </p>
+      </section>
+
+      <section id="retention">
+        <h2>8. Data Retention, Controls &amp; Deletion</h2>
+        <p>
+          Local data stored on your device remains there until you clear it through app settings, browser/site storage settings, or uninstalling the application. Display settings can also be reset independently of your bookmarks, prayer logs, and downloaded PDFs.
+        </p>
+        <p>
+          If you have an optional cloud account, synced data remains associated with your account while it is active. You can permanently delete your cloud account in either of two ways:
+        </p>
+        <ul>
+          <li>
+            <strong>In the app (when signed in):</strong> Open <strong>Profile &rarr; Account &rarr; Delete Account</strong>. Email/password accounts confirm with their current password and <code>DELETE</code>; Google-only accounts confirm with their exact account email address and <code>DELETE</code>. Active sessions are revoked immediately and your account-linked records are permanently removed from the backend database.
+          </li>
+          <li>
+            <strong>Without signing in (public web page):</strong> Visit the <a href="./delete-account.html">QALB Account Deletion page</a> for instructions on requesting deletion by email from your registered address.
+          </li>
+        </ul>
+        <p>
+          <strong>What is removed on cloud account deletion:</strong> Your user profile record, sign-in sessions, synced snapshot (preferences, bookmarks, favorites, Quran reading progress, Salah logs, Tasbih counters, quiz attempts, learning progress, and announcement states), account-scoped AI Scholar conversations/messages, and account-linked Web Push subscriptions and delivery log entries.
+        </p>
+        <p>
+          <strong>Verified exceptions (not deleted):</strong> Guest Mode and local offline data on your device (until you clear it or uninstall), shared public Quran content, global app configuration (if an administrator deletes their account, matching <code>updated_by</code> metadata is replaced with <code>deleted-account</code>), aggregate anonymous AI usage metrics (<code>ai_usage_logs</code>, which contain no user ID, email, or message text), and short-lived OAuth CSRF / rate-limit entries not tied to user accounts.
+        </p>
+      </section>
+
+      <section id="children">
+        <h2>9. Children&rsquo;s Privacy &amp; Policy Updates</h2>
+        <p>
+          QALB is a general-audience Islamic companion app and is not directed at collecting personal information from children under 13. If we update this Privacy Policy to reflect new features or platform requirements, we will publish the revised text on this page and update the &ldquo;Last updated&rdquo; date above.
+        </p>
+      </section>
+
+      <section id="contact">
+        <h2>10. Contact</h2>
+        <p>
+          For privacy questions, data concerns, or cloud account deletion requests, please contact:
+        </p>
+        <p>
+          <strong>Email:</strong> <a href="mailto:support@noorai.app">support@noorai.app</a>
+        </p>
+      </section>
+
+      <footer>
+        <span>QALB (قلب) — Islamic Companion</span>
+        <span>
+          <a href="./delete-account.html">Delete Account</a> · <a href="./">Return to QALB</a>
+        </span>
+      </footer>
+    </main>
+  </body>
+</html>

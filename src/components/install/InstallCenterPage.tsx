@@ -85,6 +85,7 @@ export function InstallCenterPage() {
   const t = INSTALL_TRANSLATIONS[lang];
 
   const {
+    isNativeApp,
     isStandalone,
     isInstalled,
     canPromptNative,
@@ -197,6 +198,80 @@ export function InstallCenterPage() {
   const iosInstalledOnThisDevice = isStandalone && deviceProfile.isIos;
   const windowsInstalledOnThisDevice =
     isInstalled && (deviceProfile.isWindows || deviceProfile.isDesktop);
+
+  if (isNativeApp) {
+    const nativeTitle =
+      lang === 'bn'
+        ? 'আপনি QALB অ্যাপ ব্যবহার করছেন'
+        : lang === 'ar'
+          ? 'أنت تستخدم تطبيق قلب'
+          : "You're using the QALB app";
+    const nativeBody =
+      lang === 'bn'
+        ? 'কোরআন, নামাজের সময়, কিবলা কম্পাস এবং আপনার সংরক্ষিত ডেটা এই ডিভাইসেই প্রস্তুত আছে। ব্রাউজার থেকে আলাদাভাবে ইনস্টল করার প্রয়োজন নেই।'
+        : lang === 'ar'
+          ? 'القرآن الكريم ومواقيت الصلاة والقبلة وبياناتك المحفوظة جاهزة داخل التطبيق دون حاجة إلى التثبيت عبر المتصفح.'
+          : 'Your Quran library, prayer times, Qibla compass, and saved data are already available right here inside the app. No browser installation is needed.';
+    const shareLabel =
+      lang === 'bn'
+        ? 'ওয়েব লিংক শেয়ার করুন'
+        : lang === 'ar'
+          ? 'مشاركة رابط الويب'
+          : 'Share web link';
+
+    return (
+      <div
+        dir={t.dir}
+        className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#FDFBF7] dark:bg-[#081A18] text-[#14231E] dark:text-[#EDF5F1] px-5 py-10 pt-safe pb-safe"
+      >
+        <div className="w-full max-w-md rounded-3xl border border-[#E5DEC9] dark:border-[#1E443B] bg-white/95 dark:bg-[#0F2A24]/95 p-6 sm:p-8 text-center shadow-[0_20px_50px_-20px_rgba(11,79,74,0.25)] space-y-5">
+          <div className="mx-auto h-20 w-20 rounded-[22px] border border-[#C9A24B]/55 bg-[#FDFBF7] p-1 shadow-sm overflow-hidden">
+            <img
+              src={resolvePublicAsset('qalb-logo.jpg')}
+              alt={t.brandTitle}
+              className="h-full w-full rounded-[17px] object-cover"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#0B4F4A] dark:text-emerald-300">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{t.installedBannerTitle}</span>
+            </div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-[#0B4F4A] dark:text-[#F4EFE3]">
+              {nativeTitle}
+            </h1>
+            <p className="text-sm leading-relaxed text-[#4F615B] dark:text-[#B9CFC6]">
+              {nativeBody}
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={handleOpenApp}
+              className="min-h-[46px] px-5 rounded-full bg-[#0B4F4A] hover:bg-[#0E625C] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <BackArrow className="h-4 w-4 shrink-0" />
+              <span>{t.backToApp}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleShareInstallUrl()}
+              className="min-h-[46px] px-4 rounded-full border border-[#D8CEB3] dark:border-[#2C5A4E] bg-[#FDFBF7] dark:bg-[#13332C] text-[#0B4F4A] dark:text-[#E6F1EC] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              {sharedLinkFeedback ? (
+                <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
+              ) : (
+                <Share2 className="h-4 w-4 shrink-0" />
+              )}
+              <span>{sharedLinkFeedback ? t.qrPanel.sharedFeedback : shareLabel}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

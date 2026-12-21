@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Delete Account — QALB (قلب)</title>
+    <meta
+      name="description"
+      content="How to permanently delete your QALB (قلب) cloud account and associated personal data, either inside the app or by submitting a request without signing in."
+    />
+    <meta name="theme-color" content="#0B4F4A" />
+    <style>
+      :root {
+        --bg: #fdfbf7;
+        --surface: #ffffff;
+        --surface-soft: #f5f1e6;
+        --ink: #16241f;
+        --muted: #4f615b;
+        --accent: #0b4f4a;
+        --accent-soft: #e6f2f0;
+        --danger: #9f1239;
+        --danger-soft: #fff1f2;
+        --danger-border: #fecdd3;
+        --gold: #c9a24b;
+        --border: #e5dec9;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #071917;
+          --surface: #0e2622;
+          --surface-soft: #13312c;
+          --ink: #edf4f1;
+          --muted: #b0c7be;
+          --accent: #5cd0bf;
+          --accent-soft: #143b35;
+          --danger: #fda4af;
+          --danger-soft: #2e121a;
+          --danger-border: #5c1f30;
+          --gold: #dfb860;
+          --border: #1e423b;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.65;
+      }
+
+      .page {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 32px 20px 64px;
+      }
+
+      header.brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 28px;
+      }
+
+      .logo-wrap {
+        width: 58px;
+        height: 58px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1.5px solid var(--gold);
+        background: #fdfbf7;
+        padding: 2px;
+        flex-shrink: 0;
+      }
+
+      .logo-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: 12px;
+        display: block;
+      }
+
+      .brand-name {
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--accent);
+        margin: 0;
+      }
+
+      .brand-sub {
+        font-size: 0.9rem;
+        color: var(--muted);
+        margin: 2px 0 0;
+      }
+
+      h1 {
+        font-size: clamp(1.6rem, 3.8vw, 2.15rem);
+        line-height: 1.22;
+        margin: 0 0 10px;
+      }
+
+      .meta {
+        font-size: 0.875rem;
+        color: var(--muted);
+        margin: 0 0 22px;
+      }
+
+      .callout {
+        background: var(--danger-soft);
+        border: 1px solid var(--danger-border);
+        border-left: 4px solid var(--danger);
+        border-radius: 12px;
+        padding: 15px 18px;
+        margin: 0 0 24px;
+        font-size: 0.93rem;
+      }
+
+      .callout p {
+        margin: 0;
+      }
+
+      section {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px 22px;
+        margin-bottom: 16px;
+      }
+
+      h2 {
+        font-size: 1.1rem;
+        line-height: 1.35;
+        margin: 0 0 10px;
+        color: var(--accent);
+      }
+
+      p {
+        margin: 0 0 10px;
+        font-size: 0.95rem;
+      }
+
+      p:last-child {
+        margin-bottom: 0;
+      }
+
+      ul,
+      ol {
+        margin: 8px 0 0;
+        padding-left: 20px;
+        font-size: 0.94rem;
+      }
+
+      li {
+        margin-bottom: 6px;
+      }
+
+      li:last-child {
+        margin-bottom: 0;
+      }
+
+      pre {
+        margin: 12px 0 0;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.84rem;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.85em;
+        background: var(--surface-soft);
+        padding: 2px 5px;
+        border-radius: 5px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: 12px;
+        padding: 11px 18px;
+        border-radius: 999px;
+        background: #0b4f4a;
+        color: #ffffff;
+        font-size: 0.92rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        .btn {
+          background: #5cd0bf;
+          color: #071917;
+        }
+      }
+
+      .lang-note {
+        font-size: 0.88rem;
+        color: var(--muted);
+        border-top: 1px solid var(--border);
+        padding-top: 12px;
+        margin-top: 12px;
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      footer {
+        margin-top: 32px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+        font-size: 0.875rem;
+        color: var(--muted);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px 16px;
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+
+      @media (max-width: 520px) {
+        .page {
+          padding: 22px 16px 48px;
+        }
+        section {
+          padding: 16px 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="brand">
+        <div class="logo-wrap">
+          <img src="./qalb-logo.jpg" alt="QALB official logo" width="54" height="54" />
+        </div>
+        <div>
+          <p class="brand-name">QALB (قلب)</p>
+          <p class="brand-sub">Account Deletion Request · Connect Your Heart to Faith</p>
+        </div>
+      </header>
+
+      <h1>Delete Your QALB Account</h1>
+      <p class="meta">Last updated: December 21, 2026 · Public page (no sign-in required)</p>
+
+      <div class="callout">
+        <p>
+          <strong>Important:</strong> Deleting a QALB cloud account is permanent and cannot be undone. Local guest data, offline Quran texts, downloaded Printed Quran PDFs, and saved Adhan audio on your device are <strong>not</strong> removed automatically by cloud account deletion.
+        </p>
+      </div>
+
+      <section id="in-app">
+        <h2>Option 1: Delete Directly Inside QALB (When Signed In)</h2>
+        <ol>
+          <li>Open QALB and sign in to the cloud account you want to delete (Email/Password or Google).</li>
+          <li>Go to <strong>Profile</strong> &rarr; <strong>Account</strong>.</li>
+          <li>Expand <strong>Delete Account</strong>.</li>
+          <li>
+            Confirm your identity:
+            <ul>
+              <li><strong>Email/Password accounts:</strong> enter your current password and type <code>DELETE</code>.</li>
+              <li><strong>Google Sign-In accounts (without a local password):</strong> enter your exact account email address and type <code>DELETE</code>.</li>
+            </ul>
+          </li>
+          <li>Select <strong>Permanently Delete Account</strong>. Your active sessions are revoked and you are returned to Guest Mode.</li>
+        </ol>
+        <p class="lang-note">
+          <strong>বাংলা:</strong> অ্যাপে লগইন করা থাকলে <strong>Profile &rarr; Account &rarr; Delete Account</strong> থেকে বর্তমান পাসওয়ার্ড (বা Google অ্যাকাউন্টের ইমেইল) এবং <code>DELETE</code> লিখে অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলতে পারবেন।
+        </p>
+        <p class="lang-note" dir="rtl">
+          <strong>العربية:</strong> إذا كنت مسجل الدخول داخل التطبيق، افتح <strong>Profile &rarr; Account &rarr; Delete Account</strong> وأدخل كلمة المرور الحالية (أو بريد حساب Google) واكتب <code>DELETE</code> لحذف الحساب نهائيًا.
+        </p>
+      </section>
+
+      <section id="without-login">
+        <h2>Option 2: Request Deletion Without Signing In</h2>
+        <p>
+          If you no longer have access to your password, cannot sign in, or prefer to request deletion from outside the app, send an email to us <strong>from the email address registered to your QALB account</strong>. This helps verify ownership before any cloud account is removed.
+        </p>
+        <p>
+          <strong>Never include your password, OAuth tokens, or session codes in your email.</strong>
+        </p>
+        <a
+          class="btn"
+          href="mailto:support@noorai.app?subject=QALB%20Account%20Deletion%20Request&amp;body=I%20request%20permanent%20deletion%20of%20my%20QALB%20cloud%20account.%0A%0ARegistered%20email%3A%20%0ASign-in%20method%20(Email%20%2F%20Google)%3A%20%0AConfirmation%3A%20I%20understand%20that%20deleting%20my%20cloud%20account%20and%20synced%20data%20is%20permanent."
+        >
+          Email Deletion Request
+        </a>
+        <pre>To: support@noorai.app
+Subject: QALB Account Deletion Request
+
+I request permanent deletion of my QALB cloud account.
+
+Registered email: [your account email]
+Sign-in method: [Email/Password or Google]
+Confirmation: I understand that deleting my cloud account and synced data is permanent.</pre>
+        <p>
+          Requests submitted via email are verified for account ownership and processed manually. If you need to know whether we received your request, reply from the same registered email address.
+        </p>
+      </section>
+
+      <section id="deleted-data">
+        <h2>What Account Data Is Deleted</h2>
+        <p>When your QALB cloud account is deleted, the following account-linked records are permanently removed from the QALB backend database:</p>
+        <ul>
+          <li><strong>Account profile record</strong> (account ID, email address, display name, password hash/salt if any, Google account identifier, and avatar URL).</li>
+          <li><strong>Active and expired sign-in sessions</strong> (revoked immediately so existing tokens stop working).</li>
+          <li><strong>Synced cloud snapshot</strong> (preferences, bookmarks, favorites, Quran reading progress, Salah prayer logs, Tasbih counters, quiz attempts, learning progress, and announcement states).</li>
+          <li><strong>AI Islamic Scholar cloud history</strong> (conversations and messages linked to your account scope).</li>
+          <li><strong>Account-linked push notifications</strong> (Web Push subscription endpoints, encryption keys, timezone/location settings for reminders, reminder schedule, and associated delivery log entries).</li>
+        </ul>
+      </section>
+
+      <section id="not-deleted">
+        <h2>What Is Not Deleted</h2>
+        <ul>
+          <li>
+            <strong>Local device &amp; Guest Mode data:</strong> Your local guest snapshot, offline Quran text/audio, downloaded Printed Quran PDFs, Adhan audio tracks, and browser/app storage remain on your device until you clear them manually or uninstall the app.
+          </li>
+          <li>
+            <strong>Shared &amp; global app records:</strong> Public Quran content, global app configuration, and other users&rsquo; accounts are never affected. If an administrator account deletes itself, any matching email reference in the global configuration metadata (<code>updated_by</code>) is replaced with <code>deleted-account</code>.
+          </li>
+          <li>
+            <strong>Anonymous operational records:</strong> Aggregate AI usage metrics (endpoint, intent, language, token count, latency — no user ID, email, or message content), short-lived OAuth CSRF state records, and IP-based rate-limit buckets are not tied to individual user accounts.
+          </li>
+        </ul>
+      </section>
+
+      <section id="contact">
+        <h2>Contact</h2>
+        <p>
+          Questions about account deletion or your personal data? Email <a href="mailto:support@noorai.app">support@noorai.app</a>.
+        </p>
+      </section>
+
+      <footer>
+        <span>QALB (قلب) — Islamic Companion</span>
+        <div class="footer-links">
+          <a href="./privacy.html">Privacy Policy</a>
+          <a href="./">Return to QALB</a>
+        </div>
+      </footer>
+    </main>
+  </body>
+</html>

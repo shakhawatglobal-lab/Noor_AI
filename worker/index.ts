@@ -45,6 +45,7 @@ import type {
 } from '../src/types/noor.ts';
 import {
   buildSessionCookieHeader,
+  consumeNativeOAuthHandoffCode,
   createGoogleAuthorizationUrl,
   dummyPasswordCheck,
   exchangeGoogleCodeForProfile,
@@ -58,6 +59,8 @@ import {
   isGoogleOAuthConfigured,
   isRequestOriginAllowed,
   isValidEmail,
+  isValidPkceValue,
+  issueNativeOAuthHandoffCode,
   mergeUserAccountSnapshots,
   normalizeEmail,
   resolveOrCreateGuestIdentity,
@@ -79,6 +82,7 @@ import {
   deleteConversation,
   deleteGuestBookmark,
   deleteGuestFavorite,
+  deleteUserAccountData,
   deleteUserSession,
   ensureConversation,
   ensureEnvAdminUserRecord,
@@ -92,6 +96,7 @@ import {
   getUserBySessionTokenHash,
   getUserDataSnapshot,
   listConversations,
+  PartialAccountDeletionError,
   resetAppRuntimeConfig,
   revokeOtherUserSessions,
   saveAppRuntimeConfig,
@@ -294,6 +299,36 @@ function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function buildNativeOAuthRedirectResponse(
+  deepLinkUrl: string,
+  heading: string,
+  description: string
+): Response {
+  if (!deepLinkUrl.startsWith('qalb://oauth-callback?')) {
+    return htmlResponse(
+      `<!doctype html><html><body style="font-family:sans-serif;background:#040B0E;color:#E6F7F8;padding:24px;">
+        <p>Invalid native callback destination.</p>
+      </body></html>`,
+      400
+    );
+  }
+  const safeHref = escapeHtml(deepLinkUrl);
+  const body = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
+    <body style="font-family:system-ui,-apple-system,sans-serif;background:#040B0E;color:#E6F7F8;padding:32px 24px;text-align:center;">
+      <h3 style="margin:0 0 8px;">${escapeHtml(heading)}</h3>
+      <p style="margin:0 0 20px;opacity:0.85;">${escapeHtml(description)}</p>
+      <a href="${safeHref}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#0F766E;color:#FFFFFF;text-decoration:none;font-weight:600;">Return to QALB</a>
+    </body></html>`;
+  return new Response(body, {
+    status: 302,
+    headers: {
+      Location: deepLinkUrl,
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
 }
 
 class HttpRequestError extends Error {
@@ -1105,7 +1140,7 @@ async function routeRequest(
     }
   }
 
-  // 9. Google OAuth URL (strict Origin + Redirect URI validation)
+  // 9. Google OAuth URL (strict Origin + Redirect URI validation; web + native PKCE modes)
   if (method === 'GET' && pathname === '/api/auth/google/url') {
     if (!isRequestOriginAllowed(request, env)) {
       return jsonResponse({ error: 'Untrusted origin for Google OAuth initialization.' }, 403);
@@ -1135,9 +1170,38 @@ async function routeRequest(
         503
       );
     }
+
+    const modeParam = (url.searchParams.get('mode') || '').trim().toLowerCase();
+    const isNative = modeParam === 'native';
+    let clientCodeChallenge: string | undefined;
+
+    if (isNative) {
+      const challengeMethod = (url.searchParams.get('code_challenge_method') || '').trim();
+      const rawChallenge = (url.searchParams.get('code_challenge') || '').trim();
+      if (challengeMethod !== 'S256' || !isValidPkceValue(rawChallenge)) {
+        return jsonResponse(
+          { error: 'A valid PKCE S256 code_challenge is required for native Google Sign-In.' },
+          400
+        );
+      }
+      clientCodeChallenge = rawChallenge;
+    }
+
     try {
-      const { url: authUrl, callbackOrigin } = await createGoogleAuthorizationUrl(request, env);
-      return jsonResponse({ url: authUrl, callbackOrigin });
+      const created = await createGoogleAuthorizationUrl(
+        request,
+        env,
+        isNative ? { mode: 'native', clientCodeChallenge } : undefined
+      );
+      if (isNative) {
+        return jsonResponse({
+          url: created.url,
+          callbackOrigin: created.callbackOrigin,
+          nonce: created.nonce,
+          mode: 'native',
+        });
+      }
+      return jsonResponse({ url: created.url, callbackOrigin: created.callbackOrigin });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'OAuth configuration error.';
       const status = /origin|untrusted/i.test(msg) ? 403 : 503;
@@ -1145,7 +1209,7 @@ async function routeRequest(
     }
   }
 
-  // 10. Google OAuth Callback (single-use D1 state + exact allowlisted targetOrigin postMessage)
+  // 10. Google OAuth Callback (single-use D1 state; web postMessage OR native PKCE deep-link handoff)
   if (method === 'GET' && (pathname === '/auth/callback' || pathname === '/auth/callback/')) {
     const state = url.searchParams.get('state') || '';
     const code = url.searchParams.get('code') || '';
@@ -1154,9 +1218,17 @@ async function routeRequest(
     const verifiedState = state ? await verifyAndConsumeGoogleState(state, request, env) : null;
 
     if (oauthError) {
-      const targetOriginScript = verifiedState
-        ? safeJsonForInlineScript(verifiedState.origin)
-        : 'null';
+      if (verifiedState?.mode === 'native') {
+        const reason = oauthError === 'access_denied' ? 'cancelled' : 'denied';
+        const deepLink = `qalb://oauth-callback?error=${encodeURIComponent(reason)}&nonce=${encodeURIComponent(verifiedState.nonce)}`;
+        return buildNativeOAuthRedirectResponse(
+          deepLink,
+          'Sign-in cancelled',
+          'Returning to QALB...'
+        );
+      }
+      const targetOriginScript =
+        verifiedState?.mode === 'web' ? safeJsonForInlineScript(verifiedState.origin) : 'null';
       const safeErr = safeJsonForInlineScript({
         type: 'OAUTH_AUTH_ERROR',
         error: `Google sign-in was cancelled or denied (${oauthError}).`,
@@ -1185,6 +1257,39 @@ async function routeRequest(
         </body></html>`,
         400
       );
+    }
+
+    if (verifiedState.mode === 'native') {
+      try {
+        const profile = await exchangeGoogleCodeForProfile(code, request, env, {
+          codeVerifier: verifiedState.workerVerifier,
+        });
+        const user = await upsertGoogleUser(env.DB, env, {
+          id: `usr-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
+          email: profile.email,
+          name: profile.name,
+          googleSub: profile.googleSub,
+          avatarUrl: profile.avatarUrl,
+        });
+
+        const exchangeCode = await issueNativeOAuthHandoffCode(env, {
+          userId: user.id,
+          clientChallenge: verifiedState.clientChallenge,
+        });
+        const deepLink = `qalb://oauth-callback?exchange=${encodeURIComponent(exchangeCode)}&nonce=${encodeURIComponent(verifiedState.nonce)}`;
+        return buildNativeOAuthRedirectResponse(
+          deepLink,
+          'QALB — Sign-in verified',
+          'Returning to the QALB app...'
+        );
+      } catch {
+        const deepLink = `qalb://oauth-callback?error=auth_failed&nonce=${encodeURIComponent(verifiedState.nonce)}`;
+        return buildNativeOAuthRedirectResponse(
+          deepLink,
+          'Sign-in could not be completed',
+          'Please return to QALB and try again.'
+        );
+      }
     }
 
     const targetOrigin = safeJsonForInlineScript(verifiedState.origin);
@@ -1242,6 +1347,61 @@ async function routeRequest(
         </body></html>`,
         500
       );
+    }
+  }
+
+  // 10b. Native Android Google OAuth PKCE Exchange (consumes single-use handoff code -> session)
+  if (method === 'POST' && pathname === '/api/auth/google/native/exchange') {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(
+      env.DB,
+      `auth-google-native:${ip}`,
+      RATE_WINDOW_MS,
+      AUTH_RATE_MAX_REQUESTS
+    );
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many sign-in verification attempts. Please wait a moment and try again.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+
+    try {
+      const body = await parseJsonBody<{ exchange?: unknown; codeVerifier?: unknown }>(request);
+      const exchangeCode = typeof body.exchange === 'string' ? body.exchange.trim() : '';
+      const codeVerifier = typeof body.codeVerifier === 'string' ? body.codeVerifier.trim() : '';
+      if (!/^[a-f0-9]{64}$/i.test(exchangeCode) || !isValidPkceValue(codeVerifier)) {
+        return jsonResponse({ error: 'Invalid sign-in exchange payload.' }, 400);
+      }
+
+      const handoff = await consumeNativeOAuthHandoffCode(env, { exchangeCode, codeVerifier });
+      if (!handoff) {
+        return jsonResponse(
+          { error: 'Invalid, expired, or already-used sign-in code. Please try again.' },
+          401
+        );
+      }
+
+      const fullUser = await getUserById(env.DB, handoff.userId);
+      if (!fullUser) {
+        return jsonResponse({ error: 'Account not found. Please try signing in again.' }, 401);
+      }
+
+      const token = generateSessionToken();
+      await createUserSession(env.DB, fullUser.id, await hashSessionToken(token));
+
+      return jsonResponse(
+        { user: toPublicAuthUser(fullUser, env), token },
+        200,
+        undefined,
+        [buildSessionCookieHeader(request, token, false)]
+      );
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse({ error: 'Unable to complete native Google Sign-In.' }, 400);
     }
   }
 
@@ -1368,6 +1528,133 @@ async function routeRequest(
             err instanceof Error ? err.message : 'Unable to merge guest data into account.',
         },
         400
+      );
+    }
+  }
+
+  // 13b. Permanently Delete Authenticated Account (self-only, CSRF-safe, re-authenticated, idempotent)
+  if (method === 'DELETE' && pathname === '/api/account') {
+    if (!verifyCookieOriginIfNeeded(request, env)) {
+      return jsonResponse(
+        { error: 'Cross-origin account deletion request rejected.' },
+        403
+      );
+    }
+
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(
+      env.DB,
+      `auth-del:${ip}`,
+      RATE_WINDOW_MS,
+      AUTH_RATE_MAX_REQUESTS
+    );
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many account deletion attempts. Please wait a moment and try again.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+
+    const authUser = await resolveAuthUser(request, env);
+    if (!authUser) {
+      return jsonResponse(
+        { error: 'Authentication required. Please sign in to delete your account.' },
+        401,
+        undefined,
+        [buildSessionCookieHeader(request, '', true)]
+      );
+    }
+
+    try {
+      const body = await parseJsonBody<{
+        confirm?: unknown;
+        currentPassword?: unknown;
+        confirmEmail?: unknown;
+      }>(request);
+
+      const confirmText =
+        typeof body.confirm === 'string' ? body.confirm.trim().toUpperCase() : '';
+      if (confirmText !== 'DELETE') {
+        return jsonResponse(
+          { error: 'Please type DELETE to confirm permanent account deletion.' },
+          400
+        );
+      }
+
+      // Always resolve account strictly from the authenticated server session (never body userId/email)
+      const fullUser = await getUserById(env.DB, authUser.id);
+      if (!fullUser) {
+        return jsonResponse(
+          { error: 'Authentication required. Please sign in to delete your account.' },
+          401,
+          undefined,
+          [buildSessionCookieHeader(request, '', true)]
+        );
+      }
+
+      if (fullUser.passwordHash && fullUser.passwordSalt) {
+        const currentPassword =
+          typeof body.currentPassword === 'string' ? body.currentPassword : '';
+        if (!currentPassword) {
+          return jsonResponse(
+            { error: 'Current password is required to delete your account.' },
+            401
+          );
+        }
+        const pwCheck = await verifyPassword(
+          currentPassword,
+          fullUser.passwordSalt,
+          fullUser.passwordHash
+        );
+        if (!pwCheck.valid) {
+          return jsonResponse({ error: 'Current password is incorrect.' }, 401);
+        }
+      } else {
+        const typedEmail = normalizeEmail(body.confirmEmail);
+        if (!typedEmail || typedEmail !== normalizeEmail(fullUser.email)) {
+          return jsonResponse(
+            { error: 'Please enter your exact account email address to confirm deletion.' },
+            400
+          );
+        }
+      }
+
+      const result = await deleteUserAccountData(env.DB, {
+        userId: fullUser.id,
+        email: fullUser.email,
+      });
+
+      return jsonResponse(
+        {
+          ok: true,
+          deleted: result.deleted,
+          alreadyDeleted: result.alreadyDeleted,
+        },
+        200,
+        undefined,
+        [buildSessionCookieHeader(request, '', true)]
+      );
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      if (err instanceof PartialAccountDeletionError) {
+        return jsonResponse(
+          {
+            error:
+              'Account deletion could not be completed. Please try again later or submit a request via the account deletion page.',
+            code: 'DELETION_INCOMPLETE',
+            retryable: true,
+          },
+          503,
+          undefined,
+          err.sessionsRevoked ? [buildSessionCookieHeader(request, '', true)] : undefined
+        );
+      }
+      return jsonResponse(
+        { error: 'Unable to delete account right now. Please try again later.' },
+        500
       );
     }
   }

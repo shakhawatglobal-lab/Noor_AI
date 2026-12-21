@@ -16,9 +16,11 @@ interface QalbWidgetBridgeNativePlugin {
   }): Promise<{ ok: boolean; syncedAt?: string; platform?: string }>;
   reloadTimelines(): Promise<{ ok: boolean }>;
   consumePendingDeepLink(): Promise<{ url?: string | null }>;
+  consumePendingOAuthCallback(): Promise<{ url?: string | null }>;
+  openExternalUrl(options: { url: string }): Promise<{ ok: boolean; method?: string }>;
 }
 
-const QalbWidgetBridgeNative =
+export const QalbWidgetBridgeNative =
   registerPlugin<QalbWidgetBridgeNativePlugin>('QalbWidgetBridge');
 
 export type QalbDeepLinkTarget =
@@ -147,6 +149,9 @@ export function parseQalbDeepLink(rawUrl: string | null | undefined): QalbDeepLi
     if (url.protocol === 'qalb:') {
       const host = url.hostname.toLowerCase();
       const path = url.pathname.replace(/^\/+/, '').toLowerCase();
+      if (host === 'oauth-callback' || path === 'oauth-callback') {
+        return null;
+      }
       if (host === 'prayer-times' || path === 'prayer-times' || path === 'tools/prayer-times') {
         return { tab: 'tools', tool: 'prayer-times' };
       }

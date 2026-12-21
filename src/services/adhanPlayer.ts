@@ -128,7 +128,7 @@ class AdhanAudioController {
     if (this.audio) return this.audio;
 
     const el = new Audio();
-    el.preload = 'auto';
+    el.preload = 'none';
 
     el.addEventListener('loadedmetadata', () => {
       this.emit({

@@ -49,8 +49,8 @@ const RAW_ASSETS = {
   masjidAlHaram: {
     landmark: 'Masjid al-Haram',
     city: 'Makkah',
-    publicPath: 'assets/heritage/masjid-al-haram.jpg',
-    inkPublicPath: 'assets/heritage-ink/masjid-al-haram-ink.jpg',
+    publicPath: 'assets/heritage/masjid-al-haram.webp',
+    inkPublicPath: 'assets/heritage-ink/masjid-al-haram-ink.webp',
     author: 'مريم محمد الغلبان',
     license: 'CC0',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:Masjid_al-Haram_2022.jpg',
@@ -59,8 +59,8 @@ const RAW_ASSETS = {
   masjidAnNabawi: {
     landmark: 'Al-Masjid an-Nabawi',
     city: 'Al-Madinah',
-    publicPath: 'assets/heritage/masjid-an-nabawi.jpg',
-    inkPublicPath: 'assets/heritage-ink/masjid-an-nabawi-ink.jpg',
+    publicPath: 'assets/heritage/masjid-an-nabawi.webp',
+    inkPublicPath: 'assets/heritage-ink/masjid-an-nabawi-ink.webp',
     author: 'TheHadiRahim',
     license: 'CC0',
     sourceUrl:
@@ -70,8 +70,8 @@ const RAW_ASSETS = {
   masjidQuba: {
     landmark: 'Masjid Quba',
     city: 'Al-Madinah',
-    publicPath: 'assets/heritage/masjid-quba.jpg',
-    inkPublicPath: 'assets/heritage-ink/masjid-quba-ink.jpg',
+    publicPath: 'assets/heritage/masjid-quba.webp',
+    inkPublicPath: 'assets/heritage-ink/masjid-quba-ink.webp',
     author: 'Kaliper1',
     license: 'CC BY-SA 4.0',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:Quba_Mosque_Full_Picture_(2024).jpg',
@@ -80,8 +80,8 @@ const RAW_ASSETS = {
   alAqsa: {
     landmark: 'Al-Aqsa Mosque',
     city: 'Jerusalem',
-    publicPath: 'assets/heritage/al-aqsa.jpg',
-    inkPublicPath: 'assets/heritage-ink/al-aqsa-ink.jpg',
+    publicPath: 'assets/heritage/al-aqsa.webp',
+    inkPublicPath: 'assets/heritage-ink/al-aqsa-ink.webp',
     author: 'Godot13',
     license: 'CC BY-SA 4.0',
     sourceUrl:
@@ -91,8 +91,8 @@ const RAW_ASSETS = {
   domeOfTheRock: {
     landmark: 'Dome of the Rock',
     city: 'Jerusalem',
-    publicPath: 'assets/heritage/dome-of-the-rock.jpg',
-    inkPublicPath: 'assets/heritage-ink/dome-of-the-rock-ink.jpg',
+    publicPath: 'assets/heritage/dome-of-the-rock.webp',
+    inkPublicPath: 'assets/heritage-ink/dome-of-the-rock-ink.webp',
     author: 'Godot13',
     license: 'CC BY-SA 4.0',
     sourceUrl:
@@ -102,8 +102,8 @@ const RAW_ASSETS = {
   sultanAhmed: {
     landmark: 'Sultan Ahmed Mosque',
     city: 'Istanbul',
-    publicPath: 'assets/heritage/sultan-ahmed.jpg',
-    inkPublicPath: 'assets/heritage-ink/sultan-ahmed-ink.jpg',
+    publicPath: 'assets/heritage/sultan-ahmed.webp',
+    inkPublicPath: 'assets/heritage-ink/sultan-ahmed-ink.webp',
     author: 'Benh LIEU SONG',
     license: 'CC BY-SA 3.0',
     sourceUrl:
@@ -113,8 +113,8 @@ const RAW_ASSETS = {
   badshahi: {
     landmark: 'Badshahi Mosque',
     city: 'Lahore',
-    publicPath: 'assets/heritage/badshahi-mosque.jpg',
-    inkPublicPath: 'assets/heritage-ink/badshahi-mosque-ink.jpg',
+    publicPath: 'assets/heritage/badshahi-mosque.webp',
+    inkPublicPath: 'assets/heritage-ink/badshahi-mosque-ink.webp',
     author: 'Fassifarooq',
     license: 'CC BY-SA 4.0',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:Badshahi_Mosque,_Lahore_I.jpg',

@@ -11,6 +11,19 @@ let deferredPromptGlobal: BeforeInstallPromptEvent | null = null;
 const installListeners = new Set<() => void>();
 
 import { getEffectiveApiBase } from './apiBase';
+import { getNativePlatformKind, isRunningInNativeContainer } from './nativeWidgetBridge';
+
+/**
+ * Returns true when QALB is running inside a Capacitor native shell (e.g. Android/iOS).
+ * Uses @capacitor/core via nativeWidgetBridge and returns false on normal web browsers and SSR.
+ */
+export function isNativeCapacitorApp(): boolean {
+  return isRunningInNativeContainer();
+}
+
+export function getNativeCapacitorPlatform(): 'ios' | 'android' | 'web' {
+  return getNativePlatformKind();
+}
 
 function getHealthProbeUrl(): string {
   const apiBase = getEffectiveApiBase();
@@ -88,6 +101,10 @@ export async function verifyOnlineConnectivity(): Promise<boolean> {
 
 export function initPwaServiceWorker(): void {
   if (swRegistered || typeof window === 'undefined') return;
+  if (isNativeCapacitorApp()) {
+    swRegistered = true;
+    return;
+  }
   swRegistered = true;
 
   if (!IS_PRODUCTION_BUILD) {
@@ -133,7 +150,11 @@ export function initPwaServiceWorker(): void {
 export async function getActiveServiceWorkerRegistration(
   timeoutMs = 3000
 ): Promise<ServiceWorkerRegistration | null> {
-  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+  if (
+    typeof window === 'undefined' ||
+    isNativeCapacitorApp() ||
+    !('serviceWorker' in navigator)
+  ) {
     return null;
   }
   initPwaServiceWorker();
@@ -300,9 +321,10 @@ export function detectDeviceInstallProfile(): DeviceInstallProfile {
     isDesktop && (browser === 'chrome' || browser === 'edge' || browser === 'opera');
 
   const supportsBeforeInstallPromptHint =
-    'BeforeInstallPromptEvent' in window ||
-    'onbeforeinstallprompt' in window ||
-    (!isIos && (browser === 'chrome' || browser === 'edge' || browser === 'samsung' || browser === 'opera'));
+    !isNativeCapacitorApp() &&
+    ('BeforeInstallPromptEvent' in window ||
+      'onbeforeinstallprompt' in window ||
+      (!isIos && (browser === 'chrome' || browser === 'edge' || browser === 'samsung' || browser === 'opera')));
 
   let recommendedPlatform: PlatformCardId = 'windows';
   if (isAndroid) recommendedPlatform = 'android';
@@ -344,7 +366,7 @@ export function detectStandaloneInstalled(): boolean {
   );
 }
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && !isNativeCapacitorApp()) {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPromptGlobal = e as BeforeInstallPromptEvent;
@@ -428,15 +450,19 @@ export type InstallOutcomeState =
   | 'installed';
 
 export function usePWAInstall() {
+  const isNativeApp = isNativeCapacitorApp();
   const [, bump] = useState(0);
   const [installOutcome, setInstallOutcome] = useState<InstallOutcomeState>(() =>
-    detectStandaloneInstalled() || appInstalledConfirmedGlobal ? 'installed' : 'idle'
+    isNativeApp || detectStandaloneInstalled() || appInstalledConfirmedGlobal ? 'installed' : 'idle'
   );
   const [deviceProfile, setDeviceProfile] = useState<DeviceInstallProfile>(() =>
     detectDeviceInstallProfile()
   );
 
   useEffect(() => {
+    if (isNativeApp) {
+      return;
+    }
     initPwaServiceWorker();
     const notify = () => {
       setDeviceProfile(detectDeviceInstallProfile());
@@ -453,16 +479,19 @@ export function usePWAInstall() {
       swListeners.delete(notify);
       window.removeEventListener('resize', notify);
     };
-  }, []);
+  }, [isNativeApp]);
 
   const isStandalone = detectStandaloneInstalled();
   const isIos = deviceProfile.isIos;
-  const canPromptNative = Boolean(deferredPromptGlobal);
-  const isInstalled = isStandalone || appInstalledConfirmedGlobal;
+  const canPromptNative = !isNativeApp && Boolean(deferredPromptGlobal);
+  const isInstalled = isNativeApp || isStandalone || appInstalledConfirmedGlobal;
 
   const promptInstall = useCallback(async (): Promise<
     'accepted' | 'dismissed' | 'ios_instructions' | 'manual_instructions'
   > => {
+    if (isNativeApp) {
+      return 'dismissed';
+    }
     if (deferredPromptGlobal) {
       setInstallOutcome('prompting');
       try {
@@ -486,21 +515,25 @@ export function usePWAInstall() {
       return 'ios_instructions';
     }
     return 'manual_instructions';
-  }, [isIos]);
+  }, [isIos, isNativeApp]);
 
   const applySwUpdate = useCallback(async () => {
+    if (isNativeApp) {
+      return;
+    }
     if (swUpdateFn) {
       await swUpdateFn(true);
     }
-  }, []);
+  }, [isNativeApp]);
 
   return {
+    isNativeApp,
     isStandalone,
     isInstalled,
     appInstalledConfirmed: appInstalledConfirmedGlobal,
     isIos,
     canPromptNative,
-    swNeedsRefresh,
+    swNeedsRefresh: isNativeApp ? false : swNeedsRefresh,
     installOutcome,
     deviceProfile,
     promptInstall,

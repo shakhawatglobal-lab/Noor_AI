@@ -1,15 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AIAssistantModule } from './components/assistant/AIAssistantModule';
-import { AdminControlPanel } from './components/admin/AdminControlPanel';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { HomeDashboard } from './components/home/HomeDashboard';
-import { InstallCenterPage } from './components/install/InstallCenterPage';
 import { NavigationShell } from './components/layout/NavigationShell';
 import { SplashScreen } from './components/layout/SplashScreen';
 import { NotificationOnboardingModal } from './components/notifications/NotificationOnboardingModal';
-import { ProfileModule } from './components/profile/ProfileModule';
-import { QuranModule } from './components/quran/QuranModule';
-import { SettingsModule } from './components/settings/SettingsModule';
-import { IslamicToolsHub } from './components/tools/IslamicToolsHub';
 import { FeatureWalkthroughBanner } from './components/updates/FeatureWalkthroughBanner';
 import { WhatsNewModal } from './components/updates/WhatsNewModal';
 import { LoadingState } from './components/ui/CommonUI';
@@ -22,6 +15,40 @@ import {
   navigateToMainApp,
   ROUTE_CHANGE_EVENT,
 } from './utils/installRoute';
+
+const QuranModule = lazy(() =>
+  import('./components/quran/QuranModule').then((m) => ({ default: m.QuranModule }))
+);
+const AIAssistantModule = lazy(() =>
+  import('./components/assistant/AIAssistantModule').then((m) => ({
+    default: m.AIAssistantModule,
+  }))
+);
+const IslamicToolsHub = lazy(() =>
+  import('./components/tools/IslamicToolsHub').then((m) => ({
+    default: m.IslamicToolsHub,
+  }))
+);
+const ProfileModule = lazy(() =>
+  import('./components/profile/ProfileModule').then((m) => ({
+    default: m.ProfileModule,
+  }))
+);
+const SettingsModule = lazy(() =>
+  import('./components/settings/SettingsModule').then((m) => ({
+    default: m.SettingsModule,
+  }))
+);
+const AdminControlPanel = lazy(() =>
+  import('./components/admin/AdminControlPanel').then((m) => ({
+    default: m.AdminControlPanel,
+  }))
+);
+const InstallCenterPage = lazy(() =>
+  import('./components/install/InstallCenterPage').then((m) => ({
+    default: m.InstallCenterPage,
+  }))
+);
 
 function NoorContent() {
   const { activeTab, loadingState, preferences, setActiveTab, authUser, adminPanelOpen, appConfig } =
@@ -82,7 +109,9 @@ function NoorContent() {
   if (isInstallRoute) {
     return (
       <ErrorBoundary onReset={() => navigateToMainApp()}>
-        <InstallCenterPage />
+        <Suspense fallback={<LoadingState message="Loading installation center..." />}>
+          <InstallCenterPage />
+        </Suspense>
       </ErrorBoundary>
     );
   }
@@ -109,7 +138,9 @@ function NoorContent() {
         )}
         {activeTab === 'quran' && (
           <ErrorBoundary onReset={() => setActiveTab('home')}>
-            <QuranModule />
+            <Suspense fallback={<LoadingState message="Opening Quran..." />}>
+              <QuranModule />
+            </Suspense>
           </ErrorBoundary>
         )}
         {activeTab === 'assistant' && (
@@ -119,29 +150,41 @@ function NoorContent() {
             resetLabel={t.assistant.resetView}
             onReset={() => setActiveTab('assistant')}
           >
-            <AIAssistantModule />
+            <Suspense fallback={<LoadingState message="Opening AI Scholar..." />}>
+              <AIAssistantModule />
+            </Suspense>
           </ErrorBoundary>
         )}
         {activeTab === 'tools' && (
           <ErrorBoundary onReset={() => setActiveTab('home')}>
-            <IslamicToolsHub />
+            <Suspense fallback={<LoadingState message="Opening tools..." />}>
+              <IslamicToolsHub />
+            </Suspense>
           </ErrorBoundary>
         )}
         {activeTab === 'profile' && (
           <ErrorBoundary onReset={() => setActiveTab('home')}>
-            <ProfileModule />
+            <Suspense fallback={<LoadingState message="Opening profile..." />}>
+              <ProfileModule />
+            </Suspense>
           </ErrorBoundary>
         )}
         {activeTab === 'settings' && (
           <ErrorBoundary onReset={() => setActiveTab('home')}>
-            <SettingsModule />
+            <Suspense fallback={<LoadingState message="Opening settings..." />}>
+              <SettingsModule />
+            </Suspense>
           </ErrorBoundary>
         )}
         <NotificationOnboardingModal />
         <WhatsNewModal />
         <FeatureWalkthroughBanner />
       </NavigationShell>
-      {adminPanelOpen && authUser?.isAdmin && <AdminControlPanel />}
+      {adminPanelOpen && authUser?.isAdmin && (
+        <Suspense fallback={<LoadingState message="Opening admin panel..." />}>
+          <AdminControlPanel />
+        </Suspense>
+      )}
     </>
   );
 }

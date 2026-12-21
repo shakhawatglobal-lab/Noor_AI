@@ -733,8 +733,30 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ email }),
       }),
-    getGoogleUrl: () =>
-      requestJson<{ url: string; callbackOrigin?: string }>('/api/auth/google/url'),
+    getGoogleUrl: (params?: {
+      mode?: 'web' | 'native';
+      codeChallenge?: string;
+      codeChallengeMethod?: 'S256';
+    }) => {
+      const qs = new URLSearchParams();
+      if (params?.mode === 'native') {
+        qs.set('mode', 'native');
+        if (params.codeChallenge) qs.set('code_challenge', params.codeChallenge);
+        qs.set('code_challenge_method', params.codeChallengeMethod || 'S256');
+      }
+      const suffix = qs.toString();
+      return requestJson<{
+        url: string;
+        callbackOrigin?: string;
+        nonce?: string;
+        mode?: 'web' | 'native';
+      }>(suffix ? `/api/auth/google/url?${suffix}` : '/api/auth/google/url');
+    },
+    exchangeNativeGoogleCode: (params: { exchange: string; codeVerifier: string }) =>
+      requestJson<{ user: AuthUser; token: string }>('/api/auth/google/native/exchange', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }),
     updateProfile: (params: { name: string; avatarDataUrl?: string | null }) =>
       requestJson<{ user: AuthUser }>('/api/auth/profile', {
         method: 'PUT',
@@ -803,6 +825,15 @@ export const api = {
         hadExistingCloudData: boolean;
       }>('/api/account/merge', {
         method: 'POST',
+        body: JSON.stringify(params),
+      }),
+    deleteAccount: (params: {
+      confirm: 'DELETE';
+      currentPassword?: string;
+      confirmEmail?: string;
+    }) =>
+      requestJson<{ ok: boolean; deleted: boolean; alreadyDeleted: boolean }>('/api/account', {
+        method: 'DELETE',
         body: JSON.stringify(params),
       }),
   },

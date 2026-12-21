@@ -263,13 +263,14 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
   useEffect(() => {
     let active = true;
 
-    void preloadHeroAsset(resolvePublicAsset('assets/themes/noor-premium-mosque.webp'));
-    void preloadHeroAsset(
-      resolvePublicAsset('assets/themes/noor-premium-mosque-day.webp')
-    );
-    void preloadHeroAsset(
-      resolvePublicAsset('assets/themes/noor-premium-mosque-night.webp')
-    );
+    const hour = new Date().getHours();
+    const initialHeroAsset =
+      hour >= 19 || hour < 5
+        ? 'assets/themes/noor-premium-mosque-night.webp'
+        : hour >= 8 && hour < 17
+          ? 'assets/themes/noor-premium-mosque-day.webp'
+          : 'assets/themes/noor-premium-mosque.webp';
+    void preloadHeroAsset(resolvePublicAsset(initialHeroAsset));
 
     const finishFonts = () => {
       if (active) setFontsSettled(true);

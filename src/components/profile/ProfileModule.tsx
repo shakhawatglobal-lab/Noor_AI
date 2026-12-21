@@ -127,6 +127,7 @@ export function ProfileModule() {
     registerWithEmail,
     loginWithGooglePopup,
     logoutAccount,
+    deleteAccount,
     confirmGuestMerge,
     dismissGuestMergeAndUseCloud,
     syncNow,
@@ -142,7 +143,7 @@ export function ProfileModule() {
   } = useNoor();
   const t = getTranslations(preferences.language);
   const lang = preferences.language;
-  const { isStandalone, isIos, canPromptNative, promptInstall } = usePWAInstall();
+  const { isNativeApp, isStandalone, isIos, canPromptNative, promptInstall } = usePWAInstall();
 
   const [subView, setSubView] = useState<ProfileSubView>('index');
   const [savedCollection, setSavedCollection] = useState<'bookmarks' | 'favorites'>('bookmarks');
@@ -167,6 +168,14 @@ export function ProfileModule() {
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [accountNotice, setAccountNotice] = useState<string | null>(null);
   const [canClaimAdminSetup, setCanClaimAdminSetup] = useState(false);
+
+  // Account Deletion state
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deletePasswordInput, setDeletePasswordInput] = useState('');
+  const [deleteEmailInput, setDeleteEmailInput] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   // Edit Profile draft state
   const uploadInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -352,6 +361,7 @@ export function ProfileModule() {
   }, [savedCollection, bookmarks, favorites, bookmarkFilter, savedSearch]);
 
   const handleInstallClick = async () => {
+    if (isNativeApp) return;
     const outcome = await promptInstall();
     if (outcome === 'ios_instructions' || outcome === 'manual_instructions') {
       setInstallHelpMode(outcome);
@@ -453,6 +463,125 @@ export function ProfileModule() {
         err instanceof Error ? err.message : 'Unable to update password.'
       );
     }
+  };
+
+  const deleteCopy = useMemo(() => {
+    if (lang === 'bn') {
+      return {
+        button: 'অ্যাকাউন্ট মুছে ফেলুন',
+        heading: 'স্থায়ীভাবে ক্লাউড অ্যাকাউন্ট মুছুন',
+        warning:
+          'এটি স্থায়ী এবং ফিরিয়ে আনা যাবে না। আপনার প্রোফাইল, সেশন, সিঙ্ক করা বুকমার্ক, অগ্রগতি, নামাজ লগ, তাসবিহ, এআই স্কলার ইতিহাস এবং অ্যাকাউন্ট-সংযুক্ত পুশ নোটিফিকেশন মুছে ফেলা হবে।',
+        localSafe:
+          'আপনার ডিভাইসে থাকা গেস্ট ডেটা, অফলাইন কোরআন, ডাউনলোড করা PDF এবং আজান অডিও মুছে ফেলা হবে না।',
+        passwordLabel: 'বর্তমান পাসওয়ার্ড',
+        passwordPlaceholder: 'নিশ্চিত করতে বর্তমান পাসওয়ার্ড লিখুন',
+        emailLabel: 'অ্যাকাউন্ট ইমেইল নিশ্চিত করুন',
+        emailPlaceholder: 'আপনার নিবন্ধিত ইমেইল লিখুন',
+        confirmLabel: 'নিশ্চিত করতে DELETE লিখুন',
+        confirmPlaceholder: 'DELETE',
+        submit: 'অ্যাকাউন্ট স্থায়ীভাবে মুছুন',
+        submitting: 'মুছে ফেলা হচ্ছে...',
+        cancel: 'বাতিল',
+        confirmMismatch: 'নিশ্চিত করতে ঠিক DELETE লিখুন।',
+        passwordRequired: 'অনুগ্রহ করে আপনার বর্তমান পাসওয়ার্ড লিখুন।',
+        emailMismatch: 'অনুগ্রহ করে আপনার সঠিক অ্যাকাউন্ট ইমেইল লিখুন।',
+        success:
+          'আপনার QALB ক্লাউড অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলা হয়েছে। আপনার লোকাল অফলাইন কোরআন এবং গেস্ট ডেটা এই ডিভাইসেই নিরাপদ আছে।',
+        cantSignInLink: 'লগইন করতে পারছেন না? অ্যাকাউন্ট মুছতে অনুরোধ করুন',
+      };
+    }
+    if (lang === 'ar') {
+      return {
+        button: 'حذف الحساب',
+        heading: 'حذف الحساب السحابي نهائيًا',
+        warning:
+          'هذا الإجراء دائم ولا يمكن التراجع عنه. سيتم حذف ملفك الشخصي وجلساتك والإشارات المرجعية والتقدم وسجلات الصلاة والتسبيح ومحادثات المساعد الإسلامي واشتراكات الإشعارات المرتبطة بحسابك.',
+        localSafe:
+          'لن يتم حذف بيانات الضيف المحلية أو القرآن دون اتصال أو ملفات PDF المحملة أو أصوات الأذان على جهازك.',
+        passwordLabel: 'كلمة المرور الحالية',
+        passwordPlaceholder: 'أدخل كلمة المرور الحالية للتأكيد',
+        emailLabel: 'تأكيد البريد الإلكتروني للحساب',
+        emailPlaceholder: 'أدخل بريدك الإلكتروني المسجل',
+        confirmLabel: 'اكتب DELETE للتأكيد',
+        confirmPlaceholder: 'DELETE',
+        submit: 'حذف الحساب نهائيًا',
+        submitting: 'جارٍ الحذف...',
+        cancel: 'إلغاء',
+        confirmMismatch: 'يرجى كتابة DELETE للتأكيد.',
+        passwordRequired: 'يرجى إدخال كلمة المرور الحالية.',
+        emailMismatch: 'يرجى إدخال بريدك الإلكتروني المسجل بدقة.',
+        success:
+          'تم حذف حسابك السحابي في QALB نهائيًا. لا تزال بياناتك المحلية والقرآن دون اتصال محفوظة على هذا الجهاز.',
+        cantSignInLink: 'لا يمكنك تسجيل الدخول؟ اطلب حذف الحساب',
+      };
+    }
+    return {
+      button: 'Delete Account',
+      heading: 'Permanently Delete Cloud Account',
+      warning:
+        'This action is permanent and cannot be undone. Your profile, active sessions, synced bookmarks, progress, prayer logs, Tasbih counts, AI Scholar chat history, and account-linked push subscriptions will be deleted from the server.',
+      localSafe:
+        'Your local Guest Mode data, offline Quran, downloaded PDFs, and saved Adhan audio on this device will not be removed.',
+      passwordLabel: 'Current password',
+      passwordPlaceholder: 'Enter current password to confirm',
+      emailLabel: 'Confirm account email',
+      emailPlaceholder: 'Enter your exact account email',
+      confirmLabel: 'Type DELETE to confirm',
+      confirmPlaceholder: 'DELETE',
+      submit: 'Permanently Delete Account',
+      submitting: 'Deleting account...',
+      cancel: 'Cancel',
+      confirmMismatch: 'Please type DELETE to confirm permanent deletion.',
+      passwordRequired: 'Please enter your current password.',
+      emailMismatch: 'Please enter your exact registered account email address.',
+      success:
+        'Your QALB cloud account has been permanently deleted. Your local offline Quran and guest data remain on this device.',
+      cantSignInLink: "Can't sign in? Request account deletion",
+    };
+  }, [lang]);
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authUser) return;
+    setDeleteError(null);
+    setAccountNotice(null);
+
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      setDeleteError(deleteCopy.confirmMismatch);
+      return;
+    }
+
+    if (authUser.hasPassword) {
+      if (!deletePasswordInput) {
+        setDeleteError(deleteCopy.passwordRequired);
+        return;
+      }
+    } else if (deleteEmailInput.trim().toLowerCase() !== authUser.email.trim().toLowerCase()) {
+      setDeleteError(deleteCopy.emailMismatch);
+      return;
+    }
+
+    setDeletingAccount(true);
+    const res = await deleteAccount({
+      confirm: 'DELETE',
+      currentPassword: authUser.hasPassword ? deletePasswordInput : undefined,
+      confirmEmail: authUser.hasPassword ? undefined : deleteEmailInput.trim().toLowerCase(),
+    });
+    setDeletingAccount(false);
+
+    if (!res.ok) {
+      setDeleteError(res.error || 'Unable to delete account right now.');
+      return;
+    }
+
+    setShowDeleteAccount(false);
+    setDeletePasswordInput('');
+    setDeleteEmailInput('');
+    setDeleteConfirmText('');
+    setDeleteError(null);
+    setShowChangePassword(false);
+    setAccountNotice(deleteCopy.success);
   };
 
   const handleCopySaved = async (item: {
@@ -929,11 +1058,153 @@ export function ProfileModule() {
                       </button>
                     </form>
                   )}
+
+                  {/* Danger Zone — Permanent Account Deletion */}
+                  <div className="pt-3 border-t border-rose-500/20 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        data-testid="toggle-delete-account-btn"
+                        onClick={() => {
+                          setShowDeleteAccount((v) => !v);
+                          setDeleteError(null);
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/15 px-3.5 text-xs font-semibold text-rose-700 dark:text-rose-300 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>{deleteCopy.button}</span>
+                      </button>
+                      <a
+                        href={resolvePublicAsset('delete-account.html')}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] underline text-[#5C7896] dark:text-[#86A4C4] hover:text-rose-700 dark:hover:text-rose-300"
+                      >
+                        {deleteCopy.cantSignInLink}
+                      </a>
+                    </div>
+
+                    {showDeleteAccount && (
+                      <form
+                        data-testid="delete-account-form"
+                        onSubmit={(e) => void handleDeleteAccount(e)}
+                        className="rounded-2xl border border-rose-500/35 bg-rose-50/75 dark:bg-rose-950/35 p-4 space-y-3 text-xs"
+                      >
+                        <div className="space-y-1">
+                          <h4 className="font-semibold text-sm text-rose-800 dark:text-rose-200">
+                            {deleteCopy.heading}
+                          </h4>
+                          <p className="leading-relaxed text-rose-900/85 dark:text-rose-100/85">
+                            {deleteCopy.warning}
+                          </p>
+                          <p className="leading-relaxed text-[#496584] dark:text-[#B4CCE6]">
+                            {deleteCopy.localSafe}
+                          </p>
+                        </div>
+
+                        {deleteError && (
+                          <div
+                            role="alert"
+                            className="rounded-xl border border-rose-500/45 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-800 dark:text-rose-200"
+                          >
+                            {deleteError}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {authUser.hasPassword ? (
+                            <label className="space-y-1 block">
+                              <span className="text-[11px] font-medium text-rose-900 dark:text-rose-200">
+                                {deleteCopy.passwordLabel}
+                              </span>
+                              <input
+                                type="password"
+                                autoComplete="current-password"
+                                required
+                                value={deletePasswordInput}
+                                onChange={(e) => setDeletePasswordInput(e.target.value)}
+                                placeholder={deleteCopy.passwordPlaceholder}
+                                className="w-full min-h-[42px] rounded-xl border border-rose-400/45 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                              />
+                            </label>
+                          ) : (
+                            <label className="space-y-1 block">
+                              <span className="text-[11px] font-medium text-rose-900 dark:text-rose-200">
+                                {deleteCopy.emailLabel}
+                              </span>
+                              <input
+                                type="email"
+                                autoComplete="email"
+                                required
+                                value={deleteEmailInput}
+                                onChange={(e) => setDeleteEmailInput(e.target.value)}
+                                placeholder={deleteCopy.emailPlaceholder}
+                                className="w-full min-h-[42px] rounded-xl border border-rose-400/45 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                              />
+                            </label>
+                          )}
+
+                          <label className="space-y-1 block">
+                            <span className="text-[11px] font-medium text-rose-900 dark:text-rose-200">
+                              {deleteCopy.confirmLabel}
+                            </span>
+                            <input
+                              type="text"
+                              autoComplete="off"
+                              required
+                              value={deleteConfirmText}
+                              onChange={(e) => setDeleteConfirmText(e.target.value)}
+                              placeholder={deleteCopy.confirmPlaceholder}
+                              className="w-full min-h-[42px] rounded-xl border border-rose-400/45 bg-white dark:bg-[#09152B] px-3 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                          <button
+                            type="submit"
+                            disabled={deletingAccount || authLoading}
+                            data-testid="confirm-delete-account-btn"
+                            className="min-h-[42px] px-4 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>
+                              {deletingAccount ? deleteCopy.submitting : deleteCopy.submit}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingAccount}
+                            onClick={() => {
+                              setShowDeleteAccount(false);
+                              setDeleteError(null);
+                              setDeletePasswordInput('');
+                              setDeleteEmailInput('');
+                              setDeleteConfirmText('');
+                            }}
+                            className="min-h-[42px] px-4 rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer"
+                          >
+                            {deleteCopy.cancel}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-4">
                   <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
                     {t.profile.guestDescription}
+                  </p>
+                  <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
+                    <a
+                      href={resolvePublicAsset('delete-account.html')}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline hover:text-[#0B6878] dark:hover:text-cyan-300"
+                    >
+                      {deleteCopy.cantSignInLink}
+                    </a>
                   </p>
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1167,9 +1438,9 @@ export function ProfileModule() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                      {t.profile.installTitle}
+                      {isNativeApp ? "You're using the QALB app" : t.profile.installTitle}
                     </h3>
-                    {isStandalone && (
+                    {(isStandalone || isNativeApp) && (
                       <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                         <CheckCircle2 className="h-3 w-3" />
                         {t.profile.installedBadge}
@@ -1177,43 +1448,47 @@ export function ProfileModule() {
                     )}
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
-                    {t.profile.installSubtitle}
+                    {isNativeApp
+                      ? 'Offline Quran, prayer times, Qibla compass, and your saved data are already built into this app. No browser installation is needed.'
+                      : t.profile.installSubtitle}
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                {!isStandalone && (
+              {!isNativeApp && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {!isStandalone && (
+                    <button
+                      type="button"
+                      onClick={() => void handleInstallClick()}
+                      className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>
+                        {canPromptNative
+                          ? t.profile.installButton
+                          : isIos
+                            ? t.profile.iosInstallTitle
+                            : t.profile.installButton}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => void handleInstallClick()}
-                    className="noor-btn-3d min-h-[44px] px-4 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    onClick={navigateToInstallCenter}
+                    className="min-h-[44px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Download className="h-4 w-4" />
+                    <Share2 className="h-4 w-4 shrink-0" />
                     <span>
-                      {canPromptNative
-                        ? t.profile.installButton
-                        : isIos
-                          ? t.profile.iosInstallTitle
-                          : t.profile.installButton}
+                      {lang === 'bn'
+                        ? 'ইনস্টল ও শেয়ার পেজ'
+                        : lang === 'ar'
+                          ? 'مركز التثبيت والمشاركة'
+                          : 'Install & Share Center'}
                     </span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={navigateToInstallCenter}
-                  className="min-h-[44px] px-3.5 rounded-xl border border-sky-300/60 dark:border-sky-400/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Share2 className="h-4 w-4 shrink-0" />
-                  <span>
-                    {lang === 'bn'
-                      ? 'ইনস্টল ও শেয়ার পেজ'
-                      : lang === 'ar'
-                        ? 'مركز التثبيت والمشاركة'
-                        : 'Install & Share Center'}
-                  </span>
-                </button>
-              </div>
+                </div>
+              )}
 
               {installHelpMode && (
                 <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3.5 text-xs space-y-1.5 text-[#0C1E38] dark:text-sky-100">
@@ -1769,13 +2044,15 @@ export function ProfileModule() {
         <MenuCategoryGroup
           title={lang === 'bn' ? 'অন্যান্য' : lang === 'ar' ? 'أخرى' : 'Other'}
         >
-          <MenuListRow
-            testId="profile-row-install"
-            icon={<Smartphone className="h-[18px] w-[18px]" />}
-            label={t.profile.installTitle}
-            valueHint={isStandalone ? t.profile.installedBadge : 'PWA Ready'}
-            onClick={() => setSubView('install')}
-          />
+          {!isNativeApp && (
+            <MenuListRow
+              testId="profile-row-install"
+              icon={<Smartphone className="h-[18px] w-[18px]" />}
+              label={t.profile.installTitle}
+              valueHint={isStandalone ? t.profile.installedBadge : 'PWA Ready'}
+              onClick={() => setSubView('install')}
+            />
+          )}
           <MenuListRow
             testId="profile-open-whats-new-btn"
             icon={<Bell className="h-[18px] w-[18px]" />}

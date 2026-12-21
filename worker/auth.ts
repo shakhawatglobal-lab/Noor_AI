@@ -589,6 +589,30 @@ export function getGoogleCallbackUrl(request: Request, env: Env): string {
   return candidate;
 }
 
+const PKCE_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
+const NATIVE_HANDOFF_TTL_MS = 2 * 60 * 1000;
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+export function isValidPkceValue(value: unknown): value is string {
+  return typeof value === 'string' && PKCE_PATTERN.test(value.trim());
+}
+
+export async function computePkceChallengeS256(verifier: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return bytesToBase64Url(new Uint8Array(digest));
+}
+
+export function generatePkceVerifier(): string {
+  return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
 export function isGoogleOAuthConfigured(env: Env): boolean {
   const id = (env.GOOGLE_CLIENT_ID || '').trim();
   const secret = (env.GOOGLE_CLIENT_SECRET || '').trim();
@@ -602,13 +626,62 @@ export function isGoogleOAuthConfigured(env: Env): boolean {
 
 export async function createGoogleAuthorizationUrl(
   request: Request,
-  env: Env
-): Promise<{ url: string; callbackOrigin: string; frontendOrigin: string }> {
+  env: Env,
+  options?: { mode?: 'web' | 'native'; clientCodeChallenge?: string }
+): Promise<{
+  url: string;
+  callbackOrigin: string;
+  frontendOrigin: string;
+  mode: 'web' | 'native';
+  nonce: string;
+}> {
   const clientId = (env.GOOGLE_CLIENT_ID || '').trim();
   const nonce = bytesToHex(crypto.getRandomValues(new Uint8Array(24)));
-  const frontendOrigin = resolveSafeFrontendOrigin(request, env);
   const redirectUri = getGoogleCallbackUrl(request, env);
   const stateSecret = getOAuthStateSecret(env);
+
+  if (options?.mode === 'native') {
+    const clientChallenge = (options.clientCodeChallenge || '').trim();
+    if (!isValidPkceValue(clientChallenge)) {
+      throw new Error('A valid PKCE S256 code_challenge is required for native sign-in.');
+    }
+    const frontendOrigin = resolveSafeFrontendOrigin(request, env);
+    const workerVerifier = generatePkceVerifier();
+    const workerChallenge = await computePkceChallengeS256(workerVerifier);
+    const sig = await hmacSignHex(
+      stateSecret,
+      `native|${nonce}|${clientChallenge}|${redirectUri}`
+    );
+    const state = `${nonce}.${sig.slice(0, 32)}`;
+
+    const storedMeta = JSON.stringify({
+      mode: 'native',
+      cc: clientChallenge,
+      wv: workerVerifier,
+    });
+    await saveOAuthState(env.DB, state, storedMeta, OAUTH_STATE_TTL_MS);
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: 'openid email profile',
+      access_type: 'offline',
+      prompt: 'select_account',
+      state,
+      code_challenge: workerChallenge,
+      code_challenge_method: 'S256',
+    });
+    return {
+      url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
+      callbackOrigin: new URL(redirectUri).origin,
+      frontendOrigin,
+      mode: 'native',
+      nonce,
+    };
+  }
+
+  const frontendOrigin = resolveSafeFrontendOrigin(request, env);
   const sig = await hmacSignHex(stateSecret, `${nonce}|${frontendOrigin}|${redirectUri}`);
   const state = `${nonce}.${sig.slice(0, 32)}`;
 
@@ -627,14 +700,20 @@ export async function createGoogleAuthorizationUrl(
     url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
     callbackOrigin: new URL(redirectUri).origin,
     frontendOrigin,
+    mode: 'web',
+    nonce,
   };
 }
+
+export type VerifiedGoogleOAuthState =
+  | { mode: 'web'; origin: string; nonce: string }
+  | { mode: 'native'; nonce: string; clientChallenge: string; workerVerifier: string };
 
 export async function verifyAndConsumeGoogleState(
   state: string,
   request: Request,
   env: Env
-): Promise<{ origin: string } | null> {
+): Promise<VerifiedGoogleOAuthState | null> {
   const parts = state.split('.');
   if (parts.length !== 2) return null;
   const [nonce, sigPrefix] = parts;
@@ -644,11 +723,6 @@ export async function verifyAndConsumeGoogleState(
   const stored = await consumeOAuthState(env.DB, state);
   if (!stored) return null;
 
-  const allowed = getAllowedOrigins(env);
-  if (!allowed.has(stored.frontendOrigin)) {
-    return null;
-  }
-
   let redirectUri: string;
   try {
     redirectUri = getGoogleCallbackUrl(request, env);
@@ -657,6 +731,46 @@ export async function verifyAndConsumeGoogleState(
   }
 
   const stateSecret = getOAuthStateSecret(env);
+
+  if (stored.frontendOrigin.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(stored.frontendOrigin) as {
+        mode?: unknown;
+        cc?: unknown;
+        wv?: unknown;
+      };
+      if (
+        parsed?.mode === 'native' &&
+        isValidPkceValue(parsed.cc) &&
+        isValidPkceValue(parsed.wv)
+      ) {
+        const expectedSig = await hmacSignHex(
+          stateSecret,
+          `native|${nonce}|${parsed.cc}|${redirectUri}`
+        );
+        const expectedBytes = hexToBytes(expectedSig.slice(0, 32));
+        const actualBytes = hexToBytes(sigPrefix);
+        if (!expectedBytes || !actualBytes || !timingSafeBytesEqual(expectedBytes, actualBytes)) {
+          return null;
+        }
+        return {
+          mode: 'native',
+          nonce,
+          clientChallenge: parsed.cc,
+          workerVerifier: parsed.wv,
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  const allowed = getAllowedOrigins(env);
+  if (!allowed.has(stored.frontendOrigin)) {
+    return null;
+  }
+
   const expectedSig = await hmacSignHex(
     stateSecret,
     `${nonce}|${stored.frontendOrigin}|${redirectUri}`
@@ -666,13 +780,77 @@ export async function verifyAndConsumeGoogleState(
   if (!expectedBytes || !actualBytes || !timingSafeBytesEqual(expectedBytes, actualBytes)) {
     return null;
   }
-  return { origin: stored.frontendOrigin };
+  return { mode: 'web', origin: stored.frontendOrigin, nonce };
+}
+
+/**
+ * Issues a short-lived (2-min), single-use opaque exchange code for native deep-link handoff.
+ * Only the SHA-256 hash of the code is stored in D1 (oauth_states table), bound to the user ID
+ * and client PKCE code_challenge. No access, refresh, or session tokens ever enter deep-link URLs.
+ */
+export async function issueNativeOAuthHandoffCode(
+  env: Env,
+  params: { userId: string; clientChallenge: string }
+): Promise<string> {
+  if (!params.userId || !isValidPkceValue(params.clientChallenge)) {
+    throw new Error('Invalid native handoff parameters.');
+  }
+  const exchangeCode = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+  const key = `handoff:${await hashSessionToken(exchangeCode)}`;
+  const payload = JSON.stringify({
+    mode: 'native_handoff',
+    u: params.userId,
+    cc: params.clientChallenge,
+  });
+  await saveOAuthState(env.DB, key, payload, NATIVE_HANDOFF_TTL_MS);
+  return exchangeCode;
+}
+
+export async function consumeNativeOAuthHandoffCode(
+  env: Env,
+  params: { exchangeCode: string; codeVerifier: string }
+): Promise<{ userId: string } | null> {
+  const rawCode = (params.exchangeCode || '').trim();
+  const verifier = (params.codeVerifier || '').trim();
+  if (!/^[a-f0-9]{64}$/i.test(rawCode) || !isValidPkceValue(verifier)) {
+    return null;
+  }
+
+  const key = `handoff:${await hashSessionToken(rawCode)}`;
+  const stored = await consumeOAuthState(env.DB, key);
+  if (!stored) return null;
+
+  try {
+    const parsed = JSON.parse(stored.frontendOrigin) as {
+      mode?: unknown;
+      u?: unknown;
+      cc?: unknown;
+    };
+    if (
+      parsed?.mode !== 'native_handoff' ||
+      typeof parsed.u !== 'string' ||
+      !parsed.u ||
+      !isValidPkceValue(parsed.cc)
+    ) {
+      return null;
+    }
+
+    const derivedChallenge = await computePkceChallengeS256(verifier);
+    const enc = new TextEncoder();
+    if (!timingSafeBytesEqual(enc.encode(derivedChallenge), enc.encode(parsed.cc))) {
+      return null;
+    }
+    return { userId: parsed.u };
+  } catch {
+    return null;
+  }
 }
 
 export async function exchangeGoogleCodeForProfile(
   code: string,
   request: Request,
-  env: Env
+  env: Env,
+  options?: { codeVerifier?: string }
 ): Promise<{
   email: string;
   name: string;
@@ -683,16 +861,21 @@ export async function exchangeGoogleCodeForProfile(
   const clientSecret = (env.GOOGLE_CLIENT_SECRET || '').trim();
   const redirectUri = getGoogleCallbackUrl(request, env);
 
+  const formParams: Record<string, string> = {
+    code,
+    client_id: clientId,
+    client_secret: clientSecret,
+    redirect_uri: redirectUri,
+    grant_type: 'authorization_code',
+  };
+  if (options?.codeVerifier && isValidPkceValue(options.codeVerifier)) {
+    formParams.code_verifier = options.codeVerifier;
+  }
+
   const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      code,
-      client_id: clientId,
-      client_secret: clientSecret,
-      redirect_uri: redirectUri,
-      grant_type: 'authorization_code',
-    }),
+    body: new URLSearchParams(formParams),
   });
   const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
     access_token?: string;

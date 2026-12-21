@@ -17,6 +17,7 @@
     "worker:d1:migrations:list:remote": "wrangler d1 migrations list noor-ai-production --remote"
   },
   "dependencies": {
+    "@capacitor/android": "9.2.0",
     "@capacitor/cli": "^9.2.0",
     "@capacitor/core": "^9.2.0",
     "@google/genai": "^3.6.1",

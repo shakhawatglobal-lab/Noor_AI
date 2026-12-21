@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -51,10 +51,15 @@ import {
 } from '../ui/CommonUI';
 import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
 import { MushafSurahView } from './MushafSurahView';
-import { PrintedQuranGallery } from './PrintedQuranGallery';
 import { QuranReadingSettingsPanel } from './QuranReadingSettingsPanel';
 import { SurahBottomNav } from './SurahBottomNav';
 import { SurahHeaderCard } from './SurahHeaderCard';
+
+const PrintedQuranGallery = lazy(() =>
+  import('./PrintedQuranGallery').then((m) => ({
+    default: m.PrintedQuranGallery,
+  }))
+);
 
 export function QuranModule() {
   const {
@@ -440,6 +445,7 @@ export function QuranModule() {
     setAudioError(null);
     if (!audioRef.current) {
       audioRef.current = new Audio();
+      audioRef.current.preload = 'none';
     }
     const audio = audioRef.current;
 
@@ -1834,7 +1840,9 @@ export function QuranModule() {
       </div>
 
       {effectiveQuranSubView === 'printed' ? (
-        <PrintedQuranGallery />
+        <Suspense fallback={<LoadingState message="Loading Printed Quran library..." />}>
+          <PrintedQuranGallery />
+        </Suspense>
       ) : (
         <>
 

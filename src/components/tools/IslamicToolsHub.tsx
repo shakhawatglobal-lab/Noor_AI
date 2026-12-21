@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import {
   ArrowLeft,
   BookMarked,
@@ -13,15 +13,37 @@ import {
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import type { ToolId } from '../../types/noor';
-import { FeatureHeroBanner, SurfaceCard, type FeatureAccent } from '../ui/CommonUI';
-import { CalendarTool } from './CalendarTool';
-import { DuaTool } from './DuaTool';
-import { HadithTool } from './HadithTool';
-import { PrayerTimesTool } from './PrayerTimesTool';
-import { QiblaTool } from './QiblaTool';
-import { QuizTool } from './QuizTool';
-import { TasbihTool } from './TasbihTool';
-import { ZakatTool } from './ZakatTool';
+import {
+  FeatureHeroBanner,
+  LoadingState,
+  SurfaceCard,
+  type FeatureAccent,
+} from '../ui/CommonUI';
+
+const CalendarTool = lazy(() =>
+  import('./CalendarTool').then((m) => ({ default: m.CalendarTool }))
+);
+const DuaTool = lazy(() =>
+  import('./DuaTool').then((m) => ({ default: m.DuaTool }))
+);
+const HadithTool = lazy(() =>
+  import('./HadithTool').then((m) => ({ default: m.HadithTool }))
+);
+const PrayerTimesTool = lazy(() =>
+  import('./PrayerTimesTool').then((m) => ({ default: m.PrayerTimesTool }))
+);
+const QiblaTool = lazy(() =>
+  import('./QiblaTool').then((m) => ({ default: m.QiblaTool }))
+);
+const QuizTool = lazy(() =>
+  import('./QuizTool').then((m) => ({ default: m.QuizTool }))
+);
+const TasbihTool = lazy(() =>
+  import('./TasbihTool').then((m) => ({ default: m.TasbihTool }))
+);
+const ZakatTool = lazy(() =>
+  import('./ZakatTool').then((m) => ({ default: m.ZakatTool }))
+);
 
 const TOOLS_LIST: Array<{
   id: Exclude<ToolId, 'overview'>;
@@ -115,14 +137,16 @@ export function IslamicToolsHub() {
           <span>All Islamic Tools</span>
         </button>
 
-        {resolvedTool === 'prayer-times' && <PrayerTimesTool />}
-        {resolvedTool === 'qibla' && <QiblaTool />}
-        {resolvedTool === 'dua' && <DuaTool />}
-        {resolvedTool === 'hadith' && <HadithTool />}
-        {resolvedTool === 'tasbih' && <TasbihTool />}
-        {resolvedTool === 'quiz' && <QuizTool />}
-        {resolvedTool === 'zakat' && <ZakatTool />}
-        {resolvedTool === 'calendar' && <CalendarTool />}
+        <Suspense fallback={<LoadingState message="Loading module..." />}>
+          {resolvedTool === 'prayer-times' && <PrayerTimesTool />}
+          {resolvedTool === 'qibla' && <QiblaTool />}
+          {resolvedTool === 'dua' && <DuaTool />}
+          {resolvedTool === 'hadith' && <HadithTool />}
+          {resolvedTool === 'tasbih' && <TasbihTool />}
+          {resolvedTool === 'quiz' && <QuizTool />}
+          {resolvedTool === 'zakat' && <ZakatTool />}
+          {resolvedTool === 'calendar' && <CalendarTool />}
+        </Suspense>
       </div>
     );
   }

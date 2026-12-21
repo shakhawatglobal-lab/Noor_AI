@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Seamless warm ivory surface matching official QALB logo -->
+    <path
+        android:fillColor="#FEFBF7"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Subtle inner tonal border framing the calligraphy without distracting from it -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M14,14h80v80h-80z"
+        android:strokeWidth="0.6"
+        android:strokeColor="#1AC9A24B" />
+</vector>

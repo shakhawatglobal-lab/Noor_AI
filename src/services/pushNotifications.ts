@@ -6,7 +6,7 @@ import {
   showNotificationViaServiceWorker,
   type BrowserNotificationSupport,
 } from './prayerNotifications';
-import { getActiveServiceWorkerRegistration } from './pwa';
+import { getActiveServiceWorkerRegistration, isNativeCapacitorApp } from './pwa';
 
 export interface PushPlatformDiagnostics {
   isIos: boolean;
@@ -79,23 +79,27 @@ export function getPushPlatformDiagnostics(): PushPlatformDiagnostics {
   }
 
   const ua = navigator.userAgent || '';
+  const isNativeApp = isNativeCapacitorApp();
   const isIos =
     (/iPad|iPhone|iPod/.test(ua) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) &&
     !(window as Window & { MSStream?: unknown }).MSStream;
   const isAndroid = /Android/i.test(ua);
   const isStandalone =
+    isNativeApp ||
     window.matchMedia('(display-mode: standalone)').matches ||
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
   const iosVersion = isIos ? parseIosMajorMinorVersion(ua) : null;
 
   const supportsNotificationApi = 'Notification' in window;
-  const supportsServiceWorker = 'serviceWorker' in navigator;
-  const supportsPushManager = 'PushManager' in window;
+  const supportsServiceWorker = !isNativeApp && 'serviceWorker' in navigator;
+  const supportsPushManager = !isNativeApp && 'PushManager' in window;
   const permission = getNotificationPermissionState();
 
   let readinessCode: PushPlatformDiagnostics['readinessCode'] = 'ready';
-  if (isIos && !isStandalone) {
+  if (isNativeApp) {
+    readinessCode = 'unsupported_browser';
+  } else if (isIos && !isStandalone) {
     readinessCode = 'ios_needs_home_screen';
   } else if (isIos && iosVersion !== null && iosVersion < 16.4) {
     readinessCode = 'ios_too_old';
@@ -113,7 +117,12 @@ export function getPushPlatformDiagnostics(): PushPlatformDiagnostics {
     supportsNotificationApi,
     supportsServiceWorker,
     supportsPushManager,
-    canUseWebPush: supportsNotificationApi && supportsServiceWorker && supportsPushManager && (!isIos || isStandalone),
+    canUseWebPush:
+      !isNativeApp &&
+      supportsNotificationApi &&
+      supportsServiceWorker &&
+      supportsPushManager &&
+      (!isIos || isStandalone),
     permission,
     readinessCode,
   };

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -27,7 +27,12 @@ import {
 } from '../../services/printedQuranStorage';
 import { verifyOnlineConnectivity } from '../../services/pwa';
 import { resolvePublicAsset } from '../../utils/assetUrl';
-import { PrintedQuranReader } from './PrintedQuranReader';
+
+const PrintedQuranReader = lazy(() =>
+  import('./PrintedQuranReader').then((m) => ({
+    default: m.PrintedQuranReader,
+  }))
+);
 
 export function PrintedQuranGallery() {
   const { preferences, isOnline } = useNoor();
@@ -139,13 +144,21 @@ export function PrintedQuranGallery() {
 
   if (activeEdition && activeRecord && activeRecord.status === 'completed') {
     return (
-      <PrintedQuranReader
-        edition={activeEdition}
-        record={activeRecord}
-        language={preferences.language}
-        initialDarkChrome={preferences.theme === 'dark'}
-        onClose={() => setActiveReaderEditionId(null)}
-      />
+      <Suspense
+        fallback={
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#071022] text-sm font-medium text-[#E6F7F8]">
+            Opening Printed Quran reader...
+          </div>
+        }
+      >
+        <PrintedQuranReader
+          edition={activeEdition}
+          record={activeRecord}
+          language={preferences.language}
+          initialDarkChrome={preferences.theme === 'dark'}
+          onClose={() => setActiveReaderEditionId(null)}
+        />
+      </Suspense>
     );
   }
 

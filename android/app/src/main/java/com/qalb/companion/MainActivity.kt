@@ -2,11 +2,13 @@ package com.qalb.companion
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.getcapacitor.BridgeActivity
 import com.qalb.companion.widget.QalbWidgetBridgePlugin
 
 class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         registerPlugin(QalbWidgetBridgePlugin::class.java)
         handleIncomingDeepLink(intent)
         super.onCreate(savedInstanceState)
