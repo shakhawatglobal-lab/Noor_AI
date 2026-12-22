@@ -34,18 +34,74 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install required Android SDK platforms and accept licenses
+      - name: Setup Android SDK (official Google command-line tools)
+        env:
+          CMDLINE_TOOLS_URL: 'https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip'
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "platform-tools" "platforms;android-36" "platforms;android-37"
+          SDK_ROOT="${HOME}/android-sdk"
+          TMP_DIR="${RUNNER_TEMP}/android-cmdline-tools"
 
-      - name: Verify toolchain versions
+          rm -rf "$SDK_ROOT" "$TMP_DIR"
+          mkdir -p "${SDK_ROOT}/cmdline-tools" "$TMP_DIR"
+
+          echo "Downloading official Android command-line tools from Google..."
+          curl -fsSL "$CMDLINE_TOOLS_URL" -o "${TMP_DIR}/cmdline-tools.zip" \
+            || { echo "ERROR: Failed to download Android command-line tools from ${CMDLINE_TOOLS_URL}"; exit 1; }
+
+          unzip -q "${TMP_DIR}/cmdline-tools.zip" -d "$TMP_DIR" \
+            || { echo "ERROR: Failed to unzip Android command-line tools archive"; exit 1; }
+
+          test -d "${TMP_DIR}/cmdline-tools" \
+            || { echo "ERROR: Unexpected archive structure (missing cmdline-tools directory)"; exit 1; }
+
+          mv "${TMP_DIR}/cmdline-tools" "${SDK_ROOT}/cmdline-tools/latest"
+          rm -rf "$TMP_DIR"
+
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER" \
+            || { echo "ERROR: sdkmanager binary missing or not executable at ${SDKMANAGER}"; exit 1; }
+
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "${SDK_ROOT}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+
+          echo "Android SDK command-line tools installed at ${SDK_ROOT}/cmdline-tools/latest"
+
+      - name: Accept Android SDK licenses and install required packages
         run: |
           set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER" \
+            || { echo "ERROR: sdkmanager not found at ${SDKMANAGER}"; exit 1; }
+
+          echo "sdkmanager version: $("$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --version)"
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --licenses >/dev/null
+          LIC_RC=${PIPESTATUS[1]}
+          set -o pipefail
+          if [ "$LIC_RC" -ne 0 ]; then
+            echo "ERROR: Failed to accept Android SDK licenses (sdkmanager exit code ${LIC_RC})"
+            exit 1
+          fi
+
+          test -d "${ANDROID_HOME}/licenses" \
+            || { echo "ERROR: Android SDK licenses directory was not created"; exit 1; }
+
+          echo "Installing required Android SDK packages (explicitly excluding obsolete 'tools' package)..."
+          "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "platforms;android-37" \
+            "build-tools;36.0.0" \
+            || { echo "ERROR: Failed to install one or more required Android SDK packages"; exit 1; }
+
+      - name: Verify toolchain versions and installed Android SDK packages
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           echo "Node: $(node --version)"
           echo "npm: $(npm --version)"
           echo "Bun: $(bun --version)"
@@ -53,7 +109,18 @@ jobs:
           java -version
           echo "ANDROID_HOME=${ANDROID_HOME:-}"
           echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
-          ls -la "${ANDROID_HOME}/platforms"
+          echo "sdkmanager: $("$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --version)"
+
+          for required_path in \
+            "${ANDROID_HOME}/platform-tools" \
+            "${ANDROID_HOME}/platforms/android-36" \
+            "${ANDROID_HOME}/platforms/android-37" \
+            "${ANDROID_HOME}/build-tools/36.0.0"; do
+            test -d "$required_path" || { echo "ERROR: Required Android SDK path missing: ${required_path}"; exit 1; }
+          done
+
+          echo "Installed Android SDK packages:"
+          "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --list_installed
 
       - name: Install dependencies (frozen bun.lock)
         run: bun install --frozen-lockfile
