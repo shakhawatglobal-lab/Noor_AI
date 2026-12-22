@@ -1,0 +1,337 @@
+name: Build QALB Android Release (APK & AAB)
+
+on:
+  workflow_dispatch:
+    inputs:
+      require_signing:
+        description: 'Fail immediately if Release signing secrets are not configured (set true for Play Store release builds)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-build
+  cancel-in-progress: true
+
+jobs:
+  build-android-release:
+    name: Build Android Release APK & AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup Java JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK (official Google command-line tools)
+        env:
+          CMDLINE_TOOLS_URL: 'https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip'
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${HOME}/android-sdk"
+          TMP_DIR="${RUNNER_TEMP}/android-cmdline-tools"
+
+          rm -rf "$SDK_ROOT" "$TMP_DIR"
+          mkdir -p "${SDK_ROOT}/cmdline-tools" "$TMP_DIR"
+
+          curl -fsSL "$CMDLINE_TOOLS_URL" -o "${TMP_DIR}/cmdline-tools.zip" \
+            || { echo "ERROR: Failed to download Android command-line tools"; exit 1; }
+          unzip -q "${TMP_DIR}/cmdline-tools.zip" -d "$TMP_DIR"
+          mv "${TMP_DIR}/cmdline-tools" "${SDK_ROOT}/cmdline-tools/latest"
+          rm -rf "$TMP_DIR"
+
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "${SDK_ROOT}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Accept Android SDK licenses and install required packages
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          echo "sdkmanager version: $("$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --version)"
+
+          set +e
+          set +o pipefail
+          yes 2>/dev/null | "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --licenses >/dev/null
+          LIC_RC=${PIPESTATUS[1]}
+          set -o pipefail
+          set -e
+          if [ "$LIC_RC" -ne 0 ]; then
+            echo "ERROR: Failed to accept Android SDK licenses (exit code ${LIC_RC})"
+            exit 1
+          fi
+
+          LIST_FILE="${RUNNER_TEMP}/sdkmanager-list.txt"
+          "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --list > "$LIST_FILE" \
+            || { echo "ERROR: Failed to retrieve Android SDK package list"; exit 1; }
+
+          PACKAGES=(
+            "platform-tools"
+            "platforms;android-36"
+            "build-tools;36.0.0"
+          )
+
+          API37_PKG=""
+          if grep -Eq '^[[:space:]]*platforms;android-37([[:space:]]|\|)' "$LIST_FILE"; then
+            API37_PKG="platforms;android-37"
+          elif grep -Eq '^[[:space:]]*platforms;android-37\.0([[:space:]]|\|)' "$LIST_FILE"; then
+            API37_PKG="platforms;android-37.0"
+          fi
+
+          if [ -n "$API37_PKG" ]; then
+            echo "Confirmed ${API37_PKG} is available; adding to install list."
+            PACKAGES+=("$API37_PKG")
+          else
+            echo "WARNING: No API 37 platform found in sdkmanager --list; aligning compileSdkVersion to 36 on runner."
+            sed -i 's/compileSdkVersion = 37/compileSdkVersion = 36/' android/variables.gradle
+          fi
+
+          "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --install "${PACKAGES[@]}" \
+            || { echo "ERROR: Failed to install required Android SDK packages"; exit 1; }
+
+      - name: Evaluate Release signing secret availability
+        id: signing_state
+        env:
+          HAS_KEYSTORE: ${{ secrets.QALB_ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PW: ${{ secrets.QALB_ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.QALB_ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PW: ${{ secrets.QALB_ANDROID_KEY_PASSWORD != '' }}
+          REQUIRE_SIGNING: ${{ inputs.require_signing }}
+        run: |
+          set -euo pipefail
+          COUNT=0
+          MISSING=""
+          for pair in \
+            "QALB_ANDROID_KEYSTORE_BASE64:${HAS_KEYSTORE}" \
+            "QALB_ANDROID_KEYSTORE_PASSWORD:${HAS_STORE_PW}" \
+            "QALB_ANDROID_KEY_ALIAS:${HAS_ALIAS}" \
+            "QALB_ANDROID_KEY_PASSWORD:${HAS_KEY_PW}"; do
+            NAME="${pair%%:*}"
+            FLAG="${pair##*:}"
+            if [ "$FLAG" = "true" ]; then
+              COUNT=$((COUNT + 1))
+            else
+              MISSING="${MISSING} ${NAME}"
+            fi
+          done
+
+          if [ "$COUNT" -eq 4 ]; then
+            echo "mode=signed" >> "$GITHUB_OUTPUT"
+            echo "All four Release signing secrets are configured. Building SIGNED Release APK & AAB."
+          elif [ "$COUNT" -gt 0 ]; then
+            echo "ERROR: Partial Release signing secrets detected. Missing:${MISSING}"
+            exit 1
+          elif [ "$REQUIRE_SIGNING" = "true" ]; then
+            echo "ERROR: require_signing=true, but signing secrets are missing:${MISSING}"
+            exit 1
+          else
+            echo "mode=unsigned_validation" >> "$GITHUB_OUTPUT"
+            echo "WARNING: No Release signing secrets configured. Building UNSIGNED VALIDATION APK & AAB (NOT Play Store upload-ready)."
+          fi
+
+      - name: Install dependencies (frozen bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: Run frontend and Worker type checks (read-only)
+        run: |
+          set -euo pipefail
+          bun run lint
+          bun run lint:worker
+
+      - name: Build production frontend bundle for Android Release
+        env:
+          # Non-secret public build-time values only.
+          VITE_BASE_PATH: '/'
+          VITE_API_BASE_URL: 'https://noor-ai.shakhawat-global.workers.dev'
+        run: bun run build
+
+      - name: Run Release configuration and bundle security validation
+        id: release_checks
+        run: |
+          set -euo pipefail
+          # Identity & versioning
+          grep -q "appId: 'com.qalb.companion'" capacitor.config.ts || { echo "ERROR: appId mismatch in capacitor.config.ts"; exit 1; }
+          grep -q 'applicationId "com.qalb.companion"' android/app/build.gradle || { echo "ERROR: applicationId mismatch in build.gradle"; exit 1; }
+          grep -q '<string name="app_name">QALB</string>' android/app/src/main/res/values/strings.xml || { echo "ERROR: app_name mismatch"; exit 1; }
+          VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+' android/app/build.gradle | awk '{print $2}' | head -n 1)"
+          VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+' android/app/build.gradle | sed -E 's/.*"([^"]+)".*/\1/' | head -n 1)"
+          test -n "$VERSION_CODE" && test -n "$VERSION_NAME" || { echo "ERROR: Could not read versionCode/versionName"; exit 1; }
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Identity verified: com.qalb.companion | QALB | v${VERSION_NAME} (${VERSION_CODE})"
+
+          # Bundle & asset checks
+          test -s dist/index.html || { echo "ERROR: dist/index.html missing or empty"; exit 1; }
+          grep -qE 'src="/assets/' dist/index.html || { echo "ERROR: Root-relative /assets/ script path missing"; exit 1; }
+          grep -qE 'href="/assets/' dist/index.html || { echo "ERROR: Root-relative /assets/ stylesheet/preload path missing"; exit 1; }
+          ! grep -q '/Noor_AI/' dist/index.html || { echo "ERROR: Unexpected /Noor_AI/ subpath in dist/index.html"; exit 1; }
+          grep -rlq 'https://noor-ai.shakhawat-global.workers.dev' dist/assets/ || { echo "ERROR: Production Worker API URL not embedded"; exit 1; }
+          test -s dist/privacy.html || { echo "ERROR: privacy.html missing"; exit 1; }
+          test -s dist/delete-account.html || { echo "ERROR: delete-account.html missing"; exit 1; }
+          test -s dist/qalb-official-logo.png || { echo "ERROR: Official QALB logo missing"; exit 1; }
+          test -s dist/assets/aistudio/Nurani_Quran_LQ_QA_9b9d23d4.pdf || { echo "ERROR: Offline Quran PDF missing"; exit 1; }
+          test "$(find dist/audio/adhan -maxdepth 1 -type f -name '*.mp3' -size +0c | wc -l | tr -d ' ')" -ge 1 || { echo "ERROR: Adhan audio missing"; exit 1; }
+
+          # Disallow unexpected localhost API URLs or secrets in built frontend bundle
+          if grep -rlE 'https?://(localhost|127\.0\.0\.1):3000/api' dist/assets/ 2>/dev/null; then
+            echo "ERROR: Hardcoded localhost API URL found in dist/assets/"
+            exit 1
+          fi
+          if grep -rlE 'AIza[0-9A-Za-z_-]{35}|GOCSPX-[0-9A-Za-z_-]{20,}|BEGIN (RSA |EC )?PRIVATE KEY|sk-[0-9A-Za-z]{20,}' dist/assets/ 2>/dev/null; then
+            echo "ERROR: Potential secret pattern detected in dist/assets/"
+            exit 1
+          fi
+
+          # Manifest, deep links, backup rules, and native PWA gating
+          ! grep -qE 'android:debuggable[[:space:]]*=[[:space:]]*"true"' android/app/src/main/AndroidManifest.xml || { echo "ERROR: Hardcoded android:debuggable=true"; exit 1; }
+          grep -q 'android:usesCleartextTraffic="false"' android/app/src/main/AndroidManifest.xml || { echo "ERROR: usesCleartextTraffic=false missing"; exit 1; }
+          grep -q 'android:scheme="qalb"' android/app/src/main/AndroidManifest.xml || { echo "ERROR: qalb:// deep link scheme missing"; exit 1; }
+          grep -q 'android:launchMode="singleTask"' android/app/src/main/AndroidManifest.xml || { echo "ERROR: singleTask launchMode missing"; exit 1; }
+          grep -q 'android:fullBackupContent="@xml/backup_rules"' android/app/src/main/AndroidManifest.xml || { echo "ERROR: backup_rules reference missing"; exit 1; }
+          grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' android/app/src/main/AndroidManifest.xml || { echo "ERROR: data_extraction_rules reference missing"; exit 1; }
+          test -s android/app/src/main/res/xml/backup_rules.xml || { echo "ERROR: backup_rules.xml missing"; exit 1; }
+          test -s android/app/src/main/res/xml/data_extraction_rules.xml || { echo "ERROR: data_extraction_rules.xml missing"; exit 1; }
+          grep -q 'isNativeCapacitorApp' src/services/pwa.ts || { echo "ERROR: Native PWA gating missing in pwa.ts"; exit 1; }
+          grep -q 'isNativeCapacitorApp' src/services/pushNotifications.ts || { echo "ERROR: Native push gating missing in pushNotifications.ts"; exit 1; }
+
+          echo "All static release security and configuration checks passed."
+
+      - name: Sync Capacitor Android project
+        run: |
+          set -euo pipefail
+          npx cap sync android
+          test -s android/capacitor.settings.gradle
+          test -s android/app/capacitor.build.gradle
+          test -s android/app/src/main/assets/public/index.html
+          test -s android/app/src/main/assets/capacitor.config.json
+
+      - name: Decode temporary Release keystore (signed mode only)
+        if: steps.signing_state.outputs.mode == 'signed'
+        env:
+          KEYSTORE_B64: ${{ secrets.QALB_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          KS_PATH="${RUNNER_TEMP}/qalb-release.keystore"
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$KS_PATH"
+          chmod 600 "$KS_PATH"
+          test -s "$KS_PATH" || { echo "ERROR: Decoded keystore file is empty"; exit 1; }
+          echo "Decoded temporary keystore inside RUNNER_TEMP (not logged, will be deleted in teardown)."
+
+      - name: Build Android Release APK and AAB (Signed)
+        if: steps.signing_state.outputs.mode == 'signed'
+        working-directory: android
+        env:
+          QALB_KEYSTORE_PATH: ${{ runner.temp }}/qalb-release.keystore
+          QALB_KEYSTORE_PASSWORD: ${{ secrets.QALB_ANDROID_KEYSTORE_PASSWORD }}
+          QALB_KEY_ALIAS: ${{ secrets.QALB_ANDROID_KEY_ALIAS }}
+          QALB_KEY_PASSWORD: ${{ secrets.QALB_ANDROID_KEY_PASSWORD }}
+          QALB_REQUIRE_RELEASE_SIGNING: 'true'
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
+
+      - name: Build Android Release APK and AAB (Unsigned Validation — NOT for Play Store)
+        if: steps.signing_state.outputs.mode == 'unsigned_validation'
+        working-directory: android
+        env:
+          QALB_REQUIRE_RELEASE_SIGNING: 'false'
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
+
+      - name: Verify Release APK/AAB outputs, signatures, and checksums
+        run: |
+          set -euo pipefail
+          MODE="${{ steps.signing_state.outputs.mode }}"
+          OUT_DIR="release-artifacts"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR"
+
+          if [ "$MODE" = "signed" ]; then
+            APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          else
+            APK_SRC="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          fi
+          AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
+
+          test -s "$APK_SRC" || { echo "ERROR: Expected Release APK missing or empty at ${APK_SRC}"; exit 1; }
+          test -s "$AAB_SRC" || { echo "ERROR: Expected Release AAB missing or empty at ${AAB_SRC}"; exit 1; }
+
+          cp "$APK_SRC" "${OUT_DIR}/$(basename "$APK_SRC")"
+          cp "$AAB_SRC" "${OUT_DIR}/app-release.aab"
+
+          if [ "$MODE" = "signed" ]; then
+            APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+            test -x "$APKSIGNER" || { echo "ERROR: apksigner missing at ${APKSIGNER}"; exit 1; }
+            echo "Verifying APK signature (certificate metadata only, no private keys):"
+            "$APKSIGNER" verify --print-certs "${OUT_DIR}/app-release.apk"
+            echo "Verifying AAB signature:"
+            jarsigner -verify "${OUT_DIR}/app-release.aab" >/dev/null
+            echo "PASS: Both Release APK and AAB signatures verified."
+          fi
+
+          (cd "$OUT_DIR" && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          ls -lh "$OUT_DIR"
+
+          {
+            echo "### QALB Android Release Build Summary"
+            echo ""
+            if [ "$MODE" = "signed" ]; then
+              echo "**Status:** SIGNED Release APK & AAB built and signature-verified."
+            else
+              echo "**Status:** UNSIGNED VALIDATION ONLY — **NOT** upload-ready for Google Play Store."
+              echo "Configure all four GitHub Actions Release signing secrets and re-run with \`require_signing=true\` to produce a signed release."
+            fi
+            echo ""
+            echo "- **App ID:** \`com.qalb.companion\`"
+            echo "- **App Name:** \`QALB\`"
+            echo "- **Version:** \`${{ steps.release_checks.outputs.version_name }} (${{ steps.release_checks.outputs.version_code }})\`"
+            echo "- **R8/ProGuard Minification:** \`false\` (safe initial Release build)"
+            echo ""
+            echo '```'
+            cat "${OUT_DIR}/SHA256SUMS.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload SIGNED Release artifacts
+        if: steps.signing_state.outputs.mode == 'signed'
+        uses: actions/upload-artifact@v4
+        with:
+          name: QALB-Android-Release-SIGNED
+          path: release-artifacts/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload UNSIGNED VALIDATION artifacts (NOT for Play Store)
+        if: steps.signing_state.outputs.mode == 'unsigned_validation'
+        uses: actions/upload-artifact@v4
+        with:
+          name: QALB-Android-Release-UNSIGNED-VALIDATION-NOT-FOR-PLAY-STORE
+          path: release-artifacts/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Remove temporary decoded keystore
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/qalb-release.keystore"

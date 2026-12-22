@@ -1,0 +1,196 @@
+name: Build QALB Signed Release AAB
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-aab
+  cancel-in-progress: true
+
+jobs:
+  build-signed-aab:
+    name: Build Signed Android Release AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required signing secrets exist (names only)
+        env:
+          HAS_KEYSTORE: ${{ secrets.QALB_UPLOAD_KEYSTORE_B64 != '' }}
+          HAS_STORE_PW: ${{ secrets.QALB_UPLOAD_STORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.QALB_UPLOAD_KEY_ALIAS != '' }}
+          HAS_KEY_PW: ${{ secrets.QALB_UPLOAD_KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          MISSING=""
+          for pair in \
+            "QALB_UPLOAD_KEYSTORE_B64:${HAS_KEYSTORE}" \
+            "QALB_UPLOAD_STORE_PASSWORD:${HAS_STORE_PW}" \
+            "QALB_UPLOAD_KEY_ALIAS:${HAS_ALIAS}" \
+            "QALB_UPLOAD_KEY_PASSWORD:${HAS_KEY_PW}"; do
+            NAME="${pair%%:*}"
+            FLAG="${pair##*:}"
+            if [ "$FLAG" != "true" ]; then
+              MISSING="${MISSING} ${NAME}"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "ERROR: Missing required GitHub Actions signing secret(s):${MISSING}"
+            exit 1
+          fi
+          echo "All four required signing secrets are present."
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup Java JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK (official Google command-line tools)
+        env:
+          CMDLINE_TOOLS_URL: 'https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip'
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${HOME}/android-sdk"
+          TMP_DIR="${RUNNER_TEMP}/android-cmdline-tools"
+
+          rm -rf "$SDK_ROOT" "$TMP_DIR"
+          mkdir -p "${SDK_ROOT}/cmdline-tools" "$TMP_DIR"
+
+          curl -fsSL "$CMDLINE_TOOLS_URL" -o "${TMP_DIR}/cmdline-tools.zip" \
+            || { echo "ERROR: Failed to download Android command-line tools"; exit 1; }
+          unzip -q "${TMP_DIR}/cmdline-tools.zip" -d "$TMP_DIR" \
+            || { echo "ERROR: Failed to unzip Android command-line tools"; exit 1; }
+          mv "${TMP_DIR}/cmdline-tools" "${SDK_ROOT}/cmdline-tools/latest"
+          rm -rf "$TMP_DIR"
+
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "${SDK_ROOT}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Accept Android SDK licenses and install required packages
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          echo "sdkmanager version: $("$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --version)"
+
+          # Accept licenses without letting `yes` SIGPIPE (exit 141) fail under pipefail
+          set +e
+          set +o pipefail
+          yes 2>/dev/null | "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --licenses >/dev/null
+          LIC_RC=${PIPESTATUS[1]}
+          set -o pipefail
+          set -e
+          if [ "$LIC_RC" -ne 0 ]; then
+            echo "ERROR: Failed to accept Android SDK licenses (sdkmanager exit code ${LIC_RC})"
+            exit 1
+          fi
+
+          # Capture available packages for diagnostics and dynamic API 37 check
+          LIST_FILE="${RUNNER_TEMP}/sdkmanager-list.txt"
+          "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --list > "$LIST_FILE" \
+            || { echo "ERROR: Failed to retrieve Android SDK package list"; exit 1; }
+
+          PACKAGES=(
+            "platform-tools"
+            "platforms;android-36"
+            "build-tools;36.0.0"
+          )
+
+          API37_PKG=""
+          if grep -Eq '^[[:space:]]*platforms;android-37([[:space:]]|\|)' "$LIST_FILE"; then
+            API37_PKG="platforms;android-37"
+          elif grep -Eq '^[[:space:]]*platforms;android-37\.0([[:space:]]|\|)' "$LIST_FILE"; then
+            API37_PKG="platforms;android-37.0"
+          fi
+
+          if [ -n "$API37_PKG" ]; then
+            echo "Confirmed ${API37_PKG} is available in sdkmanager --list; adding it to install list."
+            PACKAGES+=("$API37_PKG")
+          else
+            echo "WARNING: Neither platforms;android-37 nor platforms;android-37.0 appeared in sdkmanager --list."
+            echo "Aligning compileSdkVersion to 36 on the runner to match android-36."
+            sed -i 's/compileSdkVersion = 37/compileSdkVersion = 36/' android/variables.gradle
+          fi
+
+          echo "Installing Android SDK packages: ${PACKAGES[*]}"
+          "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --install "${PACKAGES[@]}" \
+            || { echo "ERROR: Failed to install required Android SDK packages"; exit 1; }
+
+      - name: Decode upload keystore into temporary runner directory
+        env:
+          QALB_UPLOAD_KEYSTORE_B64: ${{ secrets.QALB_UPLOAD_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          KS_DIR="${RUNNER_TEMP}/keystore"
+          KS_FILE="${KS_DIR}/qalb-upload.jks"
+          mkdir -p "$KS_DIR"
+          chmod 700 "$KS_DIR"
+          printf '%s' "$QALB_UPLOAD_KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$KS_FILE"
+          chmod 600 "$KS_FILE"
+          test -s "$KS_FILE" || { echo "ERROR: Decoded keystore file is empty"; exit 1; }
+          echo "Keystore decoded to temporary runner path (contents and secrets not logged)."
+
+      - name: Install dependencies (frozen bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: Build production frontend bundle for Android
+        env:
+          # Non-secret public build-time values only.
+          VITE_BASE_PATH: '/'
+          VITE_API_BASE_URL: 'https://noor-ai.shakhawat-global.workers.dev'
+        run: bun run build
+
+      - name: Sync Capacitor Android project
+        run: bunx cap sync android
+
+      - name: Build signed Release AAB
+        working-directory: android
+        env:
+          QALB_UPLOAD_KEYSTORE: ${{ runner.temp }}/keystore/qalb-upload.jks
+          QALB_UPLOAD_STORE_PASSWORD: ${{ secrets.QALB_UPLOAD_STORE_PASSWORD }}
+          QALB_UPLOAD_KEY_ALIAS: ${{ secrets.QALB_UPLOAD_KEY_ALIAS }}
+          QALB_UPLOAD_KEY_PASSWORD: ${{ secrets.QALB_UPLOAD_KEY_PASSWORD }}
+          QALB_REQUIRE_RELEASE_SIGNING: 'true'
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew bundleRelease --no-daemon --stacktrace
+
+      - name: Verify signed Release AAB
+        run: |
+          set -euo pipefail
+          AAB_FILE="$(find android/app/build/outputs/bundle/release -maxdepth 1 -type f -name '*.aab' | head -n 1)"
+          test -n "$AAB_FILE" && test -s "$AAB_FILE" || { echo "ERROR: Signed Release AAB not found or empty"; exit 1; }
+          jarsigner -verify "$AAB_FILE" >/dev/null \
+            || { echo "ERROR: Release AAB signature verification failed"; exit 1; }
+          echo "PASS: Release AAB signature verified."
+          ls -lh "$AAB_FILE"
+          sha256sum "$AAB_FILE"
+
+      - name: Upload signed Release AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QALB-Android-Release-AAB
+          path: android/app/build/outputs/bundle/release/*.aab
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Remove temporary keystore directory
+        if: always()
+        run: rm -rf "${RUNNER_TEMP}/keystore"

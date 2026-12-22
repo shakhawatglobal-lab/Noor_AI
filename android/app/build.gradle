@@ -9,6 +9,39 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 def junitVersion = rootProject.ext.junitVersion
 
+// Optional Release signing configuration (environment variables take precedence over untracked android/key.properties).
+// Never commit keystores, passwords, or key.properties. Never falls back to the debug signing key.
+def qalbKeyProps = new java.util.Properties()
+def qalbKeyPropsFile = rootProject.file("key.properties")
+if (qalbKeyPropsFile.exists()) {
+    qalbKeyPropsFile.withInputStream { qalbKeyProps.load(it) }
+}
+
+def qalbStorePath = (System.getenv("QALB_UPLOAD_KEYSTORE") ?: System.getenv("QALB_KEYSTORE_PATH") ?: qalbKeyProps.getProperty("storeFile") ?: "").trim()
+def qalbStorePassword = System.getenv("QALB_UPLOAD_STORE_PASSWORD") ?: System.getenv("QALB_KEYSTORE_PASSWORD") ?: qalbKeyProps.getProperty("storePassword") ?: ""
+def qalbKeyAlias = System.getenv("QALB_UPLOAD_KEY_ALIAS") ?: System.getenv("QALB_KEY_ALIAS") ?: qalbKeyProps.getProperty("keyAlias") ?: ""
+def qalbKeyPassword = System.getenv("QALB_UPLOAD_KEY_PASSWORD") ?: System.getenv("QALB_KEY_PASSWORD") ?: qalbKeyProps.getProperty("keyPassword") ?: ""
+def qalbRequireSigning = (System.getenv("QALB_REQUIRE_RELEASE_SIGNING") ?: "false").equalsIgnoreCase("true")
+
+def qalbHasAnySigning = !qalbStorePath.isEmpty() || !qalbStorePassword.isEmpty() || !qalbKeyAlias.isEmpty() || !qalbKeyPassword.isEmpty()
+def qalbHasAllSigning = !qalbStorePath.isEmpty() && !qalbStorePassword.isEmpty() && !qalbKeyAlias.isEmpty() && !qalbKeyPassword.isEmpty()
+
+if (qalbRequireSigning && !qalbHasAllSigning) {
+    throw new GradleException("Release signing is required (QALB_REQUIRE_RELEASE_SIGNING=true), but one or more signing inputs are missing.")
+}
+if (qalbHasAnySigning && !qalbHasAllSigning) {
+    throw new GradleException("Partial release signing configuration detected. Supply all four signing values or none.")
+}
+
+File qalbResolvedStoreFile = null
+if (qalbHasAllSigning) {
+    def candidate = new File(qalbStorePath)
+    qalbResolvedStoreFile = candidate.isAbsolute() ? candidate : rootProject.file(qalbStorePath)
+    if (!qalbResolvedStoreFile.exists()) {
+        throw new GradleException("Configured release keystore file does not exist.")
+    }
+}
+
 android {
     namespace = "com.qalb.companion"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -34,9 +67,25 @@ android {
         targetCompatibility JavaVersion.VERSION_21
     }
 
+    signingConfigs {
+        if (qalbResolvedStoreFile != null) {
+            release {
+                storeFile qalbResolvedStoreFile
+                storePassword qalbStorePassword
+                keyAlias qalbKeyAlias
+                keyPassword qalbKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // Keep R8/ProGuard minification disabled for the initial Release build until verified on a real device.
             minifyEnabled false
+            shrinkResources false
+            if (qalbResolvedStoreFile != null) {
+                signingConfig signingConfigs.release
+            }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
