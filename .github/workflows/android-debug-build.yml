@@ -1,0 +1,154 @@
+name: Build QALB Android Debug APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-debug-build
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install required Android SDK platforms and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | sdkmanager --licenses > /dev/null
+          set -o pipefail
+          sdkmanager "platform-tools" "platforms;android-36" "platforms;android-37" "build-tools;36.0.0"
+
+      - name: Verify toolchain versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Node.js: $(node -v)"
+          echo "npm: $(npm -v)"
+          echo "Bun: $(bun -v)"
+          echo "Java:"
+          java -version
+          javac -version
+          echo "ANDROID_HOME=${ANDROID_HOME:-UNSET}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-UNSET}"
+          echo "Installed SDK packages:"
+          sdkmanager --list_installed
+
+      - name: Install dependencies (frozen bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: Build production frontend bundle for Android
+        env:
+          # Non-secret build-time variables only — never store secrets here.
+          VITE_BASE_PATH: '/'
+          VITE_API_BASE_URL: 'https://noor-ai.shakhawat-global.workers.dev'
+        run: bun run build
+
+      - name: Verify frontend build outputs and embedded assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/index.html || { echo "::error::dist/index.html is missing or empty"; exit 1; }
+          grep -q "https://noor-ai.shakhawat-global.workers.dev" dist/assets/*.js || { echo "::error::Expected Worker API URL not found in dist/assets/*.js"; exit 1; }
+          grep -qE '(src|href)="/assets/' dist/index.html || { echo "::error::Root-relative /assets/ paths missing in dist/index.html"; exit 1; }
+          if grep -q '/Noor_AI/' dist/index.html; then
+            echo "::error::Unexpected GitHub Pages subpath /Noor_AI/ found in Android dist/index.html"
+            exit 1
+          fi
+          test -s dist/qalb-official-logo.png || { echo "::error::Official QALB logo missing from dist/"; exit 1; }
+          test -s dist/assets/aistudio/Nurani_Quran_LQ_QA_9b9d23d4.pdf || { echo "::error::Offline Quran PDF missing from dist/"; exit 1; }
+          test -s dist/privacy.html || { echo "::error::dist/privacy.html missing"; exit 1; }
+          test -s dist/delete-account.html || { echo "::error::dist/delete-account.html missing"; exit 1; }
+          ADHAN_COUNT=$(find dist/audio/adhan -maxdepth 1 -type f -name '*.mp3' -size +0c | wc -l | tr -d ' ')
+          test "$ADHAN_COUNT" -ge 1 || { echo "::error::No non-empty Adhan MP3 files found in dist/audio/adhan/"; exit 1; }
+          echo "Verified dist/index.html, API URL, root paths, logo, Quran PDF, privacy/delete pages, and $ADHAN_COUNT Adhan MP3 files."
+          du -sh dist/
+
+      - name: Sync Capacitor Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Capacitor CLI: $(npx cap --version)"
+          npx cap sync android
+
+      - name: Verify Capacitor sync outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s android/capacitor.settings.gradle || { echo "::error::android/capacitor.settings.gradle not generated"; exit 1; }
+          test -s android/app/capacitor.build.gradle || { echo "::error::android/app/capacitor.build.gradle not generated"; exit 1; }
+          test -d android/app/src/main/assets || { echo "::error::android/app/src/main/assets/ not generated"; exit 1; }
+          test -s android/app/src/main/assets/public/index.html || { echo "::error::android/app/src/main/assets/public/index.html missing"; exit 1; }
+          test -s android/app/src/main/assets/capacitor.config.json || { echo "::error::android/app/src/main/assets/capacitor.config.json missing"; exit 1; }
+          test -s android/app/src/main/assets/capacitor.plugins.json || { echo "::error::android/app/src/main/assets/capacitor.plugins.json missing"; exit 1; }
+          test -s android/app/src/main/res/xml/backup_rules.xml || { echo "::error::backup_rules.xml missing"; exit 1; }
+          test -s android/app/src/main/res/xml/data_extraction_rules.xml || { echo "::error::data_extraction_rules.xml missing"; exit 1; }
+          echo "Capacitor Android sync and backup XML verification passed."
+
+      - name: Assemble Android Debug APK
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Verify Debug APK artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK_PATH" || { echo "::error::Debug APK missing or empty at $APK_PATH"; exit 1; }
+          APK_SIZE=$(du -h "$APK_PATH" | cut -f1)
+          APK_BYTES=$(wc -c < "$APK_PATH" | tr -d ' ')
+          APK_SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          echo "APK generated: $APK_PATH ($APK_SIZE / $APK_BYTES bytes)"
+          echo "SHA-256: $APK_SHA256"
+          {
+            echo "### QALB Android Debug APK Build"
+            echo "- **File:** \`app-debug.apk\`"
+            echo "- **Size:** $APK_SIZE ($APK_BYTES bytes)"
+            echo "- **SHA-256:** \`$APK_SHA256\`"
+            echo "- **App ID:** \`com.qalb.companion\`"
+            echo "- **API Base:** \`https://noor-ai.shakhawat-global.workers.dev\`"
+            echo "- **Build Type:** Debug only (unsigned for Play Store; not a release AAB)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QALB-Android-Debug-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
