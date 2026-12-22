@@ -10,6 +10,7 @@ class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         registerPlugin(QalbWidgetBridgePlugin::class.java)
+        registerPlugin(QalbAppUpdatePlugin::class.java)
         handleIncomingDeepLink(intent)
         super.onCreate(savedInstanceState)
     }

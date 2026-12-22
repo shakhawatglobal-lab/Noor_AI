@@ -4,6 +4,7 @@ import { NavigationShell } from './components/layout/NavigationShell';
 import { SplashScreen } from './components/layout/SplashScreen';
 import { NotificationOnboardingModal } from './components/notifications/NotificationOnboardingModal';
 import { FeatureWalkthroughBanner } from './components/updates/FeatureWalkthroughBanner';
+import { AppUpdateDialog } from './components/updates/AppUpdateDialog';
 import { WhatsNewModal } from './components/updates/WhatsNewModal';
 import { LoadingState } from './components/ui/CommonUI';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
@@ -178,6 +179,7 @@ function NoorContent() {
         )}
         <NotificationOnboardingModal />
         <WhatsNewModal />
+        <AppUpdateDialog />
         <FeatureWalkthroughBanner />
       </NavigationShell>
       {adminPanelOpen && authUser?.isAdmin && (

@@ -110,6 +110,9 @@ dependencies {
     implementation "androidx.glance:glance-appwidget:1.1.1"
     implementation "androidx.glance:glance-material3:1.1.1"
 
+    // Google Play In-App Updates API (unbundled replacement for legacy play-core)
+    implementation "com.google.android.play:app-update:2.1.0"
+
     implementation project(':capacitor-android')
 
     testImplementation "junit:junit:$junitVersion"
