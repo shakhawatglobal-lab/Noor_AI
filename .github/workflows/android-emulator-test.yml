@@ -1,0 +1,441 @@
+name: Test QALB Android Debug APK (Emulator)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: 'Optional run ID from "Build QALB Android Debug APK" (leave empty for latest successful run)'
+        required: false
+        type: string
+        default: ''
+      api_level:
+        description: 'Android emulator API level (minSdk is 26)'
+        required: false
+        type: choice
+        default: '34'
+        options:
+          - '34'
+          - '35'
+          - '36'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: android-emulator-test
+  cancel-in-progress: true
+
+jobs:
+  emulator-smoke-test:
+    name: Emulator Smoke Test (API ${{ inputs.api_level || '34' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Prepare test output directory
+        run: |
+          set -euo pipefail
+          mkdir -p test-results apk-artifact
+
+      - name: Resolve Debug APK workflow run ID
+        id: resolve_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_RUN_ID" ]; then
+            RUN_ID="$(echo "$INPUT_RUN_ID" | tr -d '[:space:]')"
+            if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
+              echo "ERROR: build_run_id must be numeric, got: ${INPUT_RUN_ID}"
+              exit 1
+            fi
+            echo "Using manually specified build run ID: ${RUN_ID}"
+          else
+            RUN_ID="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/android-debug-build.yml/runs?status=success&per_page=10" \
+              --jq '.workflow_runs[0].id // empty')"
+            if [ -z "$RUN_ID" ]; then
+              echo "ERROR: No successful run found for android-debug-build.yml. Run 'Build QALB Android Debug APK' first."
+              exit 1
+            fi
+            echo "Resolved latest successful build run ID: ${RUN_ID}"
+          fi
+
+          # Confirm artifact exists and is not expired before attempting download
+          EXPIRED="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts" \
+            --jq '.artifacts[] | select(.name == "QALB-Android-Debug-APK") | .expired' | head -n 1 || true)"
+
+          if [ -z "$EXPIRED" ]; then
+            echo "ERROR: Artifact 'QALB-Android-Debug-APK' not found in run ${RUN_ID}."
+            echo "Trigger 'Build QALB Android Debug APK' to generate a fresh APK artifact."
+            exit 1
+          fi
+          if [ "$EXPIRED" = "true" ]; then
+            echo "ERROR: Artifact 'QALB-Android-Debug-APK' in run ${RUN_ID} has expired."
+            echo "Trigger 'Build QALB Android Debug APK' to generate a fresh APK artifact."
+            exit 1
+          fi
+
+          echo "run_id=${RUN_ID}" >> "$GITHUB_OUTPUT"
+
+      - name: Download QALB Debug APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: QALB-Android-Debug-APK
+          path: apk-artifact
+          run-id: ${{ steps.resolve_run.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify downloaded Debug APK
+        run: |
+          set -euo pipefail
+          APK_PATH="apk-artifact/app-debug.apk"
+          test -s "$APK_PATH" || { echo "ERROR: Downloaded APK missing or empty at ${APK_PATH}"; exit 1; }
+          echo "APK size and checksum:"
+          ls -lh "$APK_PATH" | tee test-results/apk-info.txt
+          sha256sum "$APK_PATH" | tee -a test-results/apk-info.txt
+
+      - name: Enable KVM hardware acceleration permissions
+        run: |
+          set -euo pipefail
+          if [ ! -e /dev/kvm ]; then
+            echo "ERROR: /dev/kvm is not available on this runner. Cloud emulator requires KVM."
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm
+
+      - name: Setup Java JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK (official Google command-line tools)
+        env:
+          CMDLINE_TOOLS_URL: 'https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip'
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${HOME}/android-sdk"
+          TMP_DIR="${RUNNER_TEMP}/android-cmdline-tools"
+
+          rm -rf "$SDK_ROOT" "$TMP_DIR"
+          mkdir -p "${SDK_ROOT}/cmdline-tools" "$TMP_DIR"
+
+          curl -fsSL "$CMDLINE_TOOLS_URL" -o "${TMP_DIR}/cmdline-tools.zip" \
+            || { echo "ERROR: Failed to download Android command-line tools"; exit 1; }
+          unzip -q "${TMP_DIR}/cmdline-tools.zip" -d "$TMP_DIR"
+          mv "${TMP_DIR}/cmdline-tools" "${SDK_ROOT}/cmdline-tools/latest"
+          rm -rf "$TMP_DIR"
+
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "${SDK_ROOT}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/emulator" >> "$GITHUB_PATH"
+
+      - name: Accept licenses and install emulator packages
+        env:
+          API_LEVEL: ${{ inputs.api_level || '34' }}
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+
+          set +e
+          set +o pipefail
+          yes 2>/dev/null | "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --licenses >/dev/null
+          LIC_RC=${PIPESTATUS[1]}
+          set -o pipefail
+          set -e
+          if [ "$LIC_RC" -ne 0 ]; then
+            echo "ERROR: Failed to accept Android SDK licenses (exit code ${LIC_RC})"
+            exit 1
+          fi
+
+          SYS_IMAGE="system-images;android-${API_LEVEL};google_apis;x86_64"
+          echo "Installing emulator, platform-tools, android-${API_LEVEL}, and ${SYS_IMAGE}..."
+          "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --install \
+            "platform-tools" \
+            "emulator" \
+            "platforms;android-${API_LEVEL}" \
+            "$SYS_IMAGE" \
+            || { echo "ERROR: Failed to install emulator SDK packages for API ${API_LEVEL}"; exit 1; }
+
+          echo "SYS_IMAGE=${SYS_IMAGE}" >> "$GITHUB_ENV"
+          "$SDKMANAGER" --sdk_root="${ANDROID_HOME}" --list_installed > test-results/sdk-installed.txt
+
+      - name: Create and boot Android emulator
+        env:
+          API_LEVEL: ${{ inputs.api_level || '34' }}
+        run: |
+          set -euo pipefail
+          AVDMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager"
+          ADB="${ANDROID_HOME}/platform-tools/adb"
+          EMULATOR="${ANDROID_HOME}/emulator/emulator"
+
+          echo "no" | "$AVDMANAGER" create avd \
+            --force \
+            --name qalb_test_avd \
+            --package "$SYS_IMAGE" \
+            --device "pixel_6"
+
+          nohup "$EMULATOR" \
+            -avd qalb_test_avd \
+            -no-window \
+            -no-audio \
+            -no-boot-anim \
+            -no-snapshot \
+            -gpu swiftshader_indirect \
+            -memory 2048 \
+            -cores 2 \
+            > test-results/emulator.log 2>&1 &
+          EMU_PID=$!
+          echo "EMULATOR_PID=${EMU_PID}" >> "$GITHUB_ENV"
+          echo "Started emulator (PID ${EMU_PID}); waiting for device boot..."
+
+          "$ADB" wait-for-device
+          BOOT_TIMEOUT=300
+          ELAPSED=0
+          while [ "$ELAPSED" -lt "$BOOT_TIMEOUT" ]; do
+            if ! kill -0 "$EMU_PID" 2>/dev/null; then
+              echo "ERROR: Emulator process exited unexpectedly before completing boot."
+              tail -n 50 test-results/emulator.log || true
+              exit 1
+            fi
+            BOOT_DONE="$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$BOOT_DONE" = "1" ] && "$ADB" shell pm path android >/dev/null 2>&1; then
+              echo "Emulator boot completed in ~${ELAPSED}s."
+              break
+            fi
+            sleep 5
+            ELAPSED=$((ELAPSED + 5))
+          done
+
+          if [ "$ELAPSED" -ge "$BOOT_TIMEOUT" ]; then
+            echo "ERROR: Emulator failed to finish booting within ${BOOT_TIMEOUT}s."
+            exit 1
+          fi
+
+          # Disable animations and dismiss lock screen for reliable UI checks
+          "$ADB" shell settings put global window_animation_scale 0 || true
+          "$ADB" shell settings put global transition_animation_scale 0 || true
+          "$ADB" shell settings put global animator_duration_scale 0 || true
+          "$ADB" shell wm dismiss-keyguard || true
+          "$ADB" shell input keyevent 82 || true
+
+          {
+            echo "Android release: $("$ADB" shell getprop ro.build.version.release | tr -d '\r')"
+            echo "API level: $("$ADB" shell getprop ro.build.version.sdk | tr -d '\r')"
+            echo "Device model: $("$ADB" shell getprop ro.product.model | tr -d '\r')"
+            echo "ABI: $("$ADB" shell getprop ro.product.cpu.abi | tr -d '\r')"
+            echo "Build run ID tested: ${{ steps.resolve_run.outputs.run_id }}"
+          } > test-results/device-info.txt
+          cat test-results/device-info.txt
+
+      - name: Run automated emulator smoke tests
+        env:
+          APP_ID: 'com.qalb.companion'
+          MAIN_ACTIVITY: 'com.qalb.companion/.MainActivity'
+          APK_PATH: 'apk-artifact/app-debug.apk'
+        run: |
+          set -euo pipefail
+          ADB="${ANDROID_HOME}/platform-tools/adb"
+
+          INSTALL_STATUS="FAIL"
+          LAUNCH_STATUS="FAIL"
+          CRASH_STATUS="FAIL"
+          UI_STATUS="FAIL"
+          DEEPLINK_STATUS="FAIL"
+          OVERALL_FAIL=0
+
+          write_summary() {
+            {
+              echo "### QALB Android Emulator Smoke Test Results"
+              echo ""
+              echo "| Check | Status |"
+              echo "|---|---|"
+              echo "| APK Installation (\`${APP_ID}\`) | ${INSTALL_STATUS} |"
+              echo "| Cold App Launch (\`${MAIN_ACTIVITY}\`) | ${LAUNCH_STATUS} |"
+              echo "| Startup Stability & Crash Check (25s) | ${CRASH_STATUS} |"
+              echo "| Basic UI / WebView Availability | ${UI_STATUS} |"
+              echo "| Deep Link Smoke Test (\`qalb://prayer-times\`) | ${DEEPLINK_STATUS} |"
+              echo ""
+              echo "Build Run ID tested: \`${{ steps.resolve_run.outputs.run_id }}\`"
+              echo "Emulator API Level: \`${{ inputs.api_level || '34' }}\`"
+            } > test-results/summary.md
+
+            cat <<EOF > test-results/results.json
+          {
+            "appId": "${APP_ID}",
+            "mainActivity": "${MAIN_ACTIVITY}",
+            "buildRunId": "${{ steps.resolve_run.outputs.run_id }}",
+            "apiLevel": "${{ inputs.api_level || '34' }}",
+            "checks": {
+              "apkInstall": "${INSTALL_STATUS}",
+              "coldLaunch": "${LAUNCH_STATUS}",
+              "startupCrashCheck": "${CRASH_STATUS}",
+              "uiAvailability": "${UI_STATUS}",
+              "deepLinkSmokeTest": "${DEEPLINK_STATUS}"
+            },
+            "passed": $([ "$OVERALL_FAIL" -eq 0 ] && echo "true" || echo "false")
+          }
+          EOF
+            cat test-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+            cat test-results/summary.md
+          }
+
+          # Start continuous logcat capture (cleaned up by teardown step)
+          "$ADB" logcat -c || true
+          "$ADB" logcat -v time > test-results/logcat-full.txt 2>&1 &
+          LOGCAT_PID=$!
+          echo "LOGCAT_PID=${LOGCAT_PID}" >> "$GITHUB_ENV"
+
+          # 1. APK Installation (preserving any existing app data)
+          echo "=== [1/5] Installing Debug APK ==="
+          if "$ADB" install -r -d "$APK_PATH" > test-results/install-output.txt 2>&1 \
+            && "$ADB" shell pm list packages "$APP_ID" | tr -d '\r' | grep -qx "package:${APP_ID}"; then
+            INSTALL_STATUS="PASS"
+            echo "PASS: APK installed cleanly."
+          else
+            cat test-results/install-output.txt || true
+            OVERALL_FAIL=1
+            write_summary
+            exit 1
+          fi
+
+          # 2. Cold App Launch
+          echo "=== [2/5] Launching ${MAIN_ACTIVITY} ==="
+          if "$ADB" shell am start -W -n "$MAIN_ACTIVITY" > test-results/launch-metrics.txt 2>&1; then
+            cat test-results/launch-metrics.txt
+            sleep 3
+            APP_PID="$("$ADB" shell pidof "$APP_ID" | tr -d '\r' || true)"
+            if grep -q "Status: ok" test-results/launch-metrics.txt && [ -n "$APP_PID" ]; then
+              LAUNCH_STATUS="PASS"
+              echo "PASS: App launched (PID ${APP_PID})."
+            else
+              echo "FAIL: Launch status not ok or app PID missing."
+              OVERALL_FAIL=1
+            fi
+          else
+            cat test-results/launch-metrics.txt || true
+            echo "FAIL: am start returned non-zero."
+            OVERALL_FAIL=1
+          fi
+
+          # 3. Startup Stability & Crash Detection (25-second observation window)
+          echo "=== [3/5] Monitoring startup stability for 25s ==="
+          STABILITY_OK=1
+          for step in 1 2 3 4 5; do
+            sleep 5
+            CUR_PID="$("$ADB" shell pidof "$APP_ID" | tr -d '\r' || true)"
+            if [ -z "$CUR_PID" ]; then
+              echo "FAIL: App process exited during startup soak (check ${step}/5)."
+              STABILITY_OK=0
+              break
+            fi
+            echo "  Heartbeat ${step}/5: PID ${CUR_PID} alive."
+          done
+
+          "$ADB" logcat -d -b crash > test-results/logcat-crash.txt 2>&1 || true
+          grep -Ei "chromium|Capacitor|QalbWidgetBridge|AndroidRuntime|FATAL EXCEPTION" test-results/logcat-full.txt \
+            > test-results/webview-console.txt 2>/dev/null || true
+
+          if grep -Eq "ANR in ${APP_ID}|Process: ${APP_ID}, PID:" test-results/logcat-full.txt test-results/logcat-crash.txt \
+            || (grep -A 6 "FATAL EXCEPTION" test-results/logcat-full.txt test-results/logcat-crash.txt 2>/dev/null | grep -q "${APP_ID}"); then
+            echo "FAIL: Fatal crash or ANR detected for ${APP_ID} in logcat."
+            STABILITY_OK=0
+          fi
+
+          if [ "$STABILITY_OK" -eq 1 ]; then
+            CRASH_STATUS="PASS"
+            echo "PASS: No crashes or ANRs detected during startup."
+          else
+            OVERALL_FAIL=1
+          fi
+
+          # 4. Basic UI / WebView Availability
+          echo "=== [4/5] Verifying basic UI hierarchy and screenshot ==="
+          UI_OK=1
+          "$ADB" shell uiautomator dump /sdcard/qalb-ui.xml >/dev/null 2>&1 || true
+          "$ADB" pull /sdcard/qalb-ui.xml test-results/ui-hierarchy.xml >/dev/null 2>&1 || true
+          "$ADB" exec-out screencap -p > test-results/app-launch-screenshot.png 2>/dev/null || true
+
+          if [ -s test-results/ui-hierarchy.xml ] && grep -q "package=\"${APP_ID}\"" test-results/ui-hierarchy.xml; then
+            if grep -Eq "android\.webkit\.WebView|android\.widget\.FrameLayout" test-results/ui-hierarchy.xml; then
+              echo "PASS: UI hierarchy dumped for ${APP_ID}."
+            else
+              echo "FAIL: Expected root view/WebView missing in ui-hierarchy.xml."
+              UI_OK=0
+            fi
+          else
+            echo "FAIL: ui-hierarchy.xml missing or does not belong to ${APP_ID}."
+            UI_OK=0
+          fi
+
+          if [ ! -s test-results/app-launch-screenshot.png ]; then
+            echo "FAIL: Launch screenshot missing or empty."
+            UI_OK=0
+          fi
+
+          if [ "$UI_OK" -eq 1 ]; then
+            UI_STATUS="PASS"
+          else
+            OVERALL_FAIL=1
+          fi
+
+          # 5. Deep Link Smoke Test (non-destructive qalb://prayer-times)
+          echo "=== [5/5] Testing deep link qalb://prayer-times ==="
+          "$ADB" shell am start -W -a android.intent.action.VIEW -d "qalb://prayer-times" "$APP_ID" \
+            > test-results/deeplink-metrics.txt 2>&1 || true
+          sleep 5
+          DL_PID="$("$ADB" shell pidof "$APP_ID" | tr -d '\r' || true)"
+          "$ADB" shell uiautomator dump /sdcard/qalb-ui-deeplink.xml >/dev/null 2>&1 || true
+          "$ADB" pull /sdcard/qalb-ui-deeplink.xml test-results/ui-hierarchy-deeplink.xml >/dev/null 2>&1 || true
+          "$ADB" exec-out screencap -p > test-results/deeplink-screenshot.png 2>/dev/null || true
+
+          "$ADB" logcat -d -b crash > test-results/logcat-crash.txt 2>&1 || true
+          if [ -n "$DL_PID" ] \
+            && ! grep -Eq "FATAL EXCEPTION|ANR in ${APP_ID}" test-results/logcat-crash.txt \
+            && [ -s test-results/deeplink-screenshot.png ]; then
+            DEEPLINK_STATUS="PASS"
+            echo "PASS: Deep link handled without crashing (PID ${DL_PID})."
+          else
+            echo "FAIL: Deep link check failed."
+            OVERALL_FAIL=1
+          fi
+
+          write_summary
+          if [ "$OVERALL_FAIL" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Collect final diagnostics and stop emulator
+        if: always()
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "${ANDROID_HOME}/platform-tools/adb" ]; then
+            ADB="${ANDROID_HOME}/platform-tools/adb"
+            "$ADB" shell dumpsys activity top > test-results/activity-top.txt 2>&1 || true
+            "$ADB" shell dumpsys meminfo com.qalb.companion > test-results/meminfo.txt 2>&1 || true
+            "$ADB" emu kill >/dev/null 2>&1 || true
+          fi
+          if [ -n "${LOGCAT_PID:-}" ]; then
+            kill "$LOGCAT_PID" >/dev/null 2>&1 || true
+          fi
+          if [ -n "${EMULATOR_PID:-}" ]; then
+            kill "$EMULATOR_PID" >/dev/null 2>&1 || true
+          fi
+
+      - name: Upload emulator logs, screenshots, and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: QALB-Android-Emulator-Test-Results
+          path: test-results/
+          retention-days: 14
+          if-no-files-found: warn
