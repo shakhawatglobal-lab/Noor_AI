@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Android Auto Backup rules for API 26–30 (legacy fullBackupContent).
-  Allowlist strategy: only non-sensitive home-screen widget prayer preferences are backed up.
-  WebView storage (app_webview/) mixes OAuth PKCE pending state, bearer/guest tokens, cookies,
-  and caches with local IndexedDB records, and Android backup operates only at file/directory
-  granularity. Signed-in users restore their data via Cloudflare Worker + D1 cloud sync.
+  Strict allowlist: once any <include> is specified, Android excludes all other domains and paths
+  by default (including app_webview/, database/, file/, external/, and all other sharedpref files).
+  Only non-sensitive home-screen widget prayer preferences are backed up.
+  WebView storage mixes OAuth PKCE pending state, bearer/guest tokens, cookies, and caches with
+  local IndexedDB records; signed-in users restore synced data via Cloudflare Worker + D1.
 -->
 <full-backup-content>
     <include domain="sharedpref" path="qalb_prayer_widget_prefs.xml" />
-    <exclude domain="root" path="app_webview" />
-    <exclude domain="database" path="." />
-    <exclude domain="file" path="." />
-    <exclude domain="external" path="." />
 </full-backup-content>
