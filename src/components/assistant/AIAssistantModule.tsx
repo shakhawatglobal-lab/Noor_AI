@@ -1,18 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Bookmark,
   BookOpen,
   Check,
   Copy,
+  Globe,
   HeartHandshake,
-  MessageSquarePlus,
+  History,
   Mic,
   MicOff,
+  MoreHorizontal,
+  RefreshCw,
   RotateCcw,
-  Send,
+  Settings,
   Share2,
-  Sparkles,
+  SlidersHorizontal,
   Square,
+  SquarePen,
   Trash2,
   WifiOff,
   X,
@@ -20,49 +26,66 @@ import {
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
 import { verifyOnlineConnectivity } from '../../services/pwa';
-import type { AppLanguage, CitationVerificationStatus } from '../../types/noor';
+import type { AppLanguage } from '../../types/noor';
+import { resolveBrandMediaUrl } from '../../utils/appConfig';
+import { resolvePublicAsset } from '../../utils/assetUrl';
 import { copyToClipboard, shareIslamicText } from '../../utils/shareUtils';
-import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
+import { CollapsibleReferences } from './CollapsibleReferences';
+import { MarkdownMessage } from './MarkdownMessage';
 
 const SUGGESTED_QUESTIONS = [
-  'What is the significance of Ayat al-Kursi (2:255) in daily protection?',
+  'What is the significance of Ayat al-Kursi (2:255)?',
   'নামাজে খুশু বা মনোযোগ বাড়ানোর কুরআন ও সুন্নাহ ভিত্তিক উপায় কী?',
-  'How do the four Sunni Madhabs differ on raising hands (Raf al-Yadayn) in Salah?',
+  'How do the four Sunni Madhabs differ on Raf al-Yadayn?',
   'ما هي آداب الدعاء وأوقات الإجابة المأثورة؟',
 ];
 
-function formatVerificationLabel(status?: CitationVerificationStatus): {
+const LANGUAGE_OPTIONS: ReadonlyArray<{
+  id: AppLanguage | 'auto';
   label: string;
-  toneClass: string;
-} {
-  if (status === 'verified_retrieved') {
-    return {
-      label: 'Verified · Retrieved',
-      toneClass: 'text-emerald-700 dark:text-emerald-300',
-    };
-  }
-  if (status === 'valid_reference_unverified_text') {
-    return {
-      label: 'Reference Valid · Text Not Retrieved',
-      toneClass: 'text-amber-700 dark:text-amber-300',
-    };
-  }
-  return {
-    label: 'Unverified / Invalid Reference',
-    toneClass: 'text-rose-700 dark:text-rose-300',
-  };
+  shortLabel: string;
+}> = [
+  { id: 'auto', label: 'Auto Detect', shortLabel: 'Auto' },
+  { id: 'en', label: 'English', shortLabel: 'EN' },
+  { id: 'bn', label: 'বাংলা', shortLabel: 'বাং' },
+  { id: 'ar', label: 'العربية', shortLabel: 'ع' },
+];
+
+const AUTO_EXPAND_REFS_KEY = 'qalb_ai_auto_expand_refs';
+
+type OpenPopover = 'none' | 'mode' | 'language' | 'more';
+
+function isSyntheticWelcomeMessage(id: string): boolean {
+  return id === 'welcome-offline' || id.startsWith('welcome-noor-');
 }
 
-function formatSourceStatusLabel(status?: string): string {
-  if (status === 'verified_primary') return 'Verified Primary';
-  if (status === 'verified_translation') return 'Verified Translation';
-  if (status === 'reviewed_reference') return 'Reviewed Reference';
-  return 'Unverified';
+function readAutoExpandRefs(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(AUTO_EXPAND_REFS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveAutoExpandRefs(value: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(AUTO_EXPAND_REFS_KEY, value ? '1' : '0');
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function formatMadhabLabel(madhab?: string): string {
+  if (!madhab) return 'Standard';
+  return madhab.charAt(0).toUpperCase() + madhab.slice(1);
 }
 
 export function AIAssistantModule() {
   const {
     preferences,
+    appConfig,
     isOnline,
     setActiveTab,
     openTool,
@@ -89,20 +112,55 @@ export function AIAssistantModule() {
 
   const [input, setInput] = useState('');
   const [aiLanguage, setAiLanguage] = useState<AppLanguage | 'auto'>('auto');
+  const [autoExpandRefs, setAutoExpandRefs] = useState<boolean>(readAutoExpandRefs);
+  const [openPopover, setOpenPopover] = useState<OpenPopover>('none');
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [showScrollButton, setShowScrollButton] = useState(false);
 
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef<boolean>(true);
+  const forceScrollRef = useRef<boolean>(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const voiceBaseInputRef = useRef<string>('');
+
+  const brandName = appConfig.branding.appName || 'QALB';
+  const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
   const safeConversations = Array.isArray(conversations) ? conversations : [];
-  const safeMessages = Array.isArray(chatMessages) ? chatMessages : [];
+  const safeMessages = useMemo(
+    () => (Array.isArray(chatMessages) ? chatMessages : []),
+    [chatMessages]
+  );
+  const visibleMessages = useMemo(
+    () =>
+      safeMessages.filter(
+        (m) =>
+          m &&
+          typeof m === 'object' &&
+          !(typeof m.id === 'string' && isSyntheticWelcomeMessage(m.id))
+      ),
+    [safeMessages]
+  );
+
   const activeReq = aiActiveByConv[activeConversationId];
   const queuedJobs = aiQueuesByConv[activeConversationId] ?? [];
   const failedPrompts = aiFailedByConv[activeConversationId] ?? [];
+
+  const hasConversationStarted =
+    visibleMessages.some((m) => m.role === 'user' || m.role === 'assistant') ||
+    Boolean(activeReq) ||
+    queuedJobs.length > 0 ||
+    failedPrompts.length > 0;
+
+  const activeLanguageOption =
+    LANGUAGE_OPTIONS.find((opt) => opt.id === aiLanguage) ?? LANGUAGE_OPTIONS[0];
 
   const speechCtor =
     typeof window !== 'undefined'
@@ -115,7 +173,7 @@ export function AIAssistantModule() {
           }).webkitSpeechRecognition)
       : undefined;
 
-  const stopVoiceDictation = () => {
+  const stopVoiceDictation = useCallback(() => {
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onresult = null;
@@ -128,13 +186,97 @@ export function AIAssistantModule() {
       recognitionRef.current = null;
     }
     setIsListening(false);
-  };
+  }, []);
 
   useEffect(() => {
     return () => {
       stopVoiceDictation();
     };
+  }, [stopVoiceDictation]);
+
+  // Close popovers on outside click or Escape key
+  useEffect(() => {
+    if (openPopover === 'none' && !historyOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        openPopover !== 'none' &&
+        toolbarRef.current &&
+        !toolbarRef.current.contains(event.target as Node)
+      ) {
+        setOpenPopover('none');
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenPopover('none');
+        setHistoryOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openPopover, historyOpen]);
+
+  // Auto-resize multiline composer textarea
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const nextHeight = Math.min(Math.max(el.scrollHeight, 40), 144);
+    el.style.height = `${nextHeight}px`;
+  }, [input]);
+
+  // Smart scroll tracking — keeps reading position intact when user scrolls up
+  const updateScrollState = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distanceFromBottom < 120;
+    isNearBottomRef.current = nearBottom;
+    setShowScrollButton(!nearBottom && el.scrollHeight > el.clientHeight + 80);
   }, []);
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const el = scrollContainerRef.current;
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior });
+    } else {
+      bottomRef.current?.scrollIntoView({ behavior });
+    }
+    isNearBottomRef.current = true;
+    setShowScrollButton(false);
+  }, []);
+
+  useEffect(() => {
+    if (!hasConversationStarted) {
+      setShowScrollButton(false);
+      isNearBottomRef.current = true;
+      return;
+    }
+    if (forceScrollRef.current || isNearBottomRef.current) {
+      const behavior: ScrollBehavior =
+        activeReq?.streamContent && !forceScrollRef.current ? 'auto' : 'smooth';
+      forceScrollRef.current = false;
+      requestAnimationFrame(() => {
+        scrollToBottom(behavior);
+      });
+    }
+  }, [
+    hasConversationStarted,
+    visibleMessages.length,
+    activeReq?.requestId,
+    activeReq?.streamContent?.length,
+    queuedJobs.length,
+    failedPrompts.length,
+    activeConversationId,
+    scrollToBottom,
+  ]);
 
   const getVoiceLangTag = (): string => {
     const resolved = aiLanguage === 'auto' ? preferences.language : aiLanguage;
@@ -217,49 +359,60 @@ export function AIAssistantModule() {
     }
   };
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({
-      behavior: activeReq?.streamContent ? 'auto' : 'smooth',
-    });
-  }, [
-    safeMessages.length,
-    activeReq?.requestId,
-    activeReq?.streamContent?.length,
-    queuedJobs.length,
-    failedPrompts.length,
-  ]);
+  const sendQuestion = useCallback(
+    (questionText: string) => {
+      const trimmed = questionText.trim();
+      if (!trimmed) return;
 
-  const sendQuestion = (questionText: string) => {
-    const trimmed = questionText.trim();
-    if (!trimmed) return;
+      stopVoiceDictation();
+      setLocalError(null);
+      setVoiceNote(null);
+      setOpenPopover('none');
+      setInput('');
+      forceScrollRef.current = true;
+      isNearBottomRef.current = true;
 
-    stopVoiceDictation();
-    setLocalError(null);
-    setVoiceNote(null);
-    setInput('');
-
-    enqueueAiQuestion({
-      question: trimmed,
-      language: aiLanguage,
-      conversationId: activeConversationId,
-    });
-  };
+      enqueueAiQuestion({
+        question: trimmed,
+        language: aiLanguage,
+        conversationId: activeConversationId,
+      });
+    },
+    [activeConversationId, aiLanguage, enqueueAiQuestion, stopVoiceDictation]
+  );
 
   useEffect(() => {
     if (prefilledAiPrompt) {
       const q = prefilledAiPrompt;
       clearPrefilledAiPrompt();
+      forceScrollRef.current = true;
       enqueueAiQuestion({
         question: q,
         language: aiLanguage,
         conversationId: activeConversationId,
       });
     }
-  }, [prefilledAiPrompt, activeConversationId, aiLanguage, clearPrefilledAiPrompt, enqueueAiQuestion]);
+  }, [
+    prefilledAiPrompt,
+    activeConversationId,
+    aiLanguage,
+    clearPrefilledAiPrompt,
+    enqueueAiQuestion,
+  ]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!input.trim()) return;
     sendQuestion(input);
+  };
+
+  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (input.trim()) {
+        sendQuestion(input);
+      }
+    }
   };
 
   const handleCopy = async (id: string, text: string) => {
@@ -274,16 +427,26 @@ export function AIAssistantModule() {
 
   const handleShare = async (msgContent: string) => {
     const shareText = `${msgContent}\n\n— Shared from QALB (قلب)`;
-    const res = await shareIslamicText({ title: 'QALB AI Answer', text: shareText });
+    const res = await shareIslamicText({ title: 'QALB AI Scholar', text: shareText });
     if (res.ok && res.method === 'clipboard') {
-      setShareNote('Answer copied to clipboard for sharing.');
-      setTimeout(() => setShareNote(null), 2500);
+      setShareNote('Answer copied for sharing');
+      setTimeout(() => setShareNote(null), 2400);
     } else if (!res.ok && res.method === 'failed' && res.error) {
       setLocalError(res.error);
     }
   };
 
+  const handleToggleAutoExpandRefs = () => {
+    setAutoExpandRefs((prev) => {
+      const next = !prev;
+      saveAutoExpandRefs(next);
+      return next;
+    });
+  };
+
   const handleStartNewConversation = async () => {
+    setOpenPopover('none');
+    setHistoryOpen(false);
     if (!isOnline) {
       const reachable = await verifyOnlineConnectivity();
       if (!reachable) {
@@ -294,6 +457,9 @@ export function AIAssistantModule() {
     setLocalError(null);
     try {
       await startNewConversation();
+      isNearBottomRef.current = true;
+      setShowScrollButton(false);
+      textareaRef.current?.focus();
     } catch (err) {
       setLocalError(
         err instanceof Error ? err.message : 'Unable to start a new conversation right now.'
@@ -302,6 +468,7 @@ export function AIAssistantModule() {
   };
 
   const handleClearChat = async () => {
+    setOpenPopover('none');
     if (!isOnline) {
       const reachable = await verifyOnlineConnectivity();
       if (!reachable) {
@@ -312,13 +479,18 @@ export function AIAssistantModule() {
     setLocalError(null);
     try {
       await clearChat();
+      isNearBottomRef.current = true;
+      setShowScrollButton(false);
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Unable to clear conversation history.');
     }
   };
 
   const handleSelectConversation = async (id: string) => {
+    setHistoryOpen(false);
+    setOpenPopover('none');
     setLocalError(null);
+    forceScrollRef.current = true;
     try {
       await selectConversation(id);
     } catch (err) {
@@ -335,654 +507,918 @@ export function AIAssistantModule() {
     }
   };
 
+  const lastAssistantIdx = (() => {
+    for (let i = visibleMessages.length - 1; i >= 0; i--) {
+      if (visibleMessages[i]?.role === 'assistant') return i;
+    }
+    return -1;
+  })();
+
+  const togglePopover = (target: OpenPopover) => {
+    setOpenPopover((prev) => (prev === target ? 'none' : target));
+  };
+
   return (
-    <div className="space-y-5 max-w-4xl mx-auto">
-      <FeatureHeroBanner
-        accent="turquoise"
-        compact
-        arabicTitle="نُورُ العِلْم"
-        title={t.assistant.title}
-        subtitle={t.assistant.subtitle}
-        icon={<Sparkles className="h-5 w-5" />}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="relative flex flex-col flex-1 min-h-0 w-full bg-[#FDFBF7] dark:bg-[#071614] text-[#17302D] dark:text-[#EAF3F0]">
+      {/* Subtle top atmosphere */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(65%_100%_at_50%_0%,rgba(13,148,136,0.07),transparent_72%)] dark:bg-[radial-gradient(65%_100%_at_50%_0%,rgba(45,212,191,0.08),transparent_72%)]"
+      />
+
+      {/* Compact Top Toolbar */}
+      <div
+        ref={toolbarRef}
+        className="relative z-20 shrink-0 h-[52px] border-b border-[#EAE2CF] dark:border-[#183732] bg-[#FDFBF7]/92 dark:bg-[#071614]/92 backdrop-blur-md"
+      >
+        <div className="mx-auto max-w-4xl h-full px-3 sm:px-5 flex items-center justify-between gap-2">
+          {/* Left: QALB logo + AI Scholar title */}
+          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+            <span className="h-7 w-7 rounded-lg bg-[#FDFBF7] border border-[#D9B664]/45 p-0.5 flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src={brandLogoSrc}
+                alt={brandName}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  if (e.currentTarget.dataset.fallbackApplied) return;
+                  e.currentTarget.dataset.fallbackApplied = '1';
+                  e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+                }}
+                className="h-full w-full object-cover rounded-[5px]"
+              />
+            </span>
+            <h1 className="text-[15px] font-semibold tracking-tight text-[#0B4F4A] dark:text-[#E5F4F0] whitespace-nowrap truncate">
+              AI Scholar
+            </h1>
+          </div>
+
+          {/* Right: Compact aligned toolbar controls */}
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
             <button
               type="button"
               onClick={() => void handleStartNewConversation()}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 px-3 text-xs font-semibold text-white transition-colors cursor-pointer"
+              aria-label={t.assistant.newChat}
+              title={t.assistant.newChat}
+              data-testid="ai-new-chat-btn"
+              className="h-10 w-10 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center text-[#355A55] dark:text-[#9AC2BA] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
             >
-              <MessageSquarePlus className="h-3.5 w-3.5" />
-              <span>{t.assistant.newChat}</span>
+              <SquarePen className="h-[18px] w-[18px]" />
             </button>
-            <button
-              type="button"
-              onClick={() => void handleClearChat()}
-              aria-label="Clear chat"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-[#08151A] hover:border-rose-400/50 hover:text-rose-700 dark:hover:text-rose-300 px-3 text-xs font-semibold text-[#315452] dark:text-[#B5D0CC] transition-colors cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Clear chat</span>
-            </button>
-          </div>
-        }
-      />
 
-      {/* Offline Mode Protective Notice (keeps existing messages readable & offline tools 1 click away) */}
-      {!isOnline && (
-        <SurfaceCard
-          accent="amber"
-          className="p-4 bg-amber-50/75 dark:bg-amber-950/25 space-y-3"
-        >
-          <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white shadow-md shrink-0">
-              <WifiOff className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-[#0C1E38] dark:text-amber-100">
-                {t.assistant.offlineBannerTitle}
-              </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#496584] dark:text-amber-200/80">
-                {t.assistant.offlineBannerBody}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setActiveTab('quran')}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/12 px-3.5 text-xs font-semibold text-sky-800 dark:text-sky-200 cursor-pointer"
+              onClick={() => {
+                setOpenPopover('none');
+                setHistoryOpen(true);
+              }}
+              aria-label="Chat history"
+              title="Chat history"
+              data-testid="ai-history-btn"
+              className="relative h-10 w-10 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center text-[#355A55] dark:text-[#9AC2BA] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
             >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>{t.nav.quran}</span>
+              <History className="h-[18px] w-[18px]" />
+              {safeConversations.length > 1 && (
+                <span className="sr-only">{safeConversations.length} conversations</span>
+              )}
             </button>
-            <button
-              type="button"
-              onClick={() => openTool('dua')}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 cursor-pointer"
-            >
-              <HeartHandshake className="h-3.5 w-3.5" />
-              <span>{t.home.duaLabel} &amp; {t.home.hadithLabel}</span>
-            </button>
-          </div>
-        </SurfaceCard>
-      )}
 
-      {/* Conversation Switcher */}
-      {safeConversations.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {safeConversations.map((conv) => {
-            if (!conv?.id) return null;
-            const isActive = conv.id === activeConversationId;
-            const convActive = Boolean(aiActiveByConv[conv.id]);
-            const convQueuedCount = aiQueuesByConv[conv.id]?.length ?? 0;
-            return (
-              <div
-                key={conv.id}
-                className={`inline-flex items-center rounded-xl border transition-all shrink-0 ${
-                  isActive
-                    ? 'border-indigo-500/50 bg-indigo-500/12 dark:bg-[#16274F] shadow-sm'
-                    : 'border-sky-300/40 dark:border-sky-400/20 bg-white/90 dark:bg-[#0D1E3A]'
+            {/* AI Mode Popover Trigger */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => togglePopover('mode')}
+                aria-label="AI Scholar mode and display"
+                aria-expanded={openPopover === 'mode'}
+                title="AI Mode"
+                data-testid="ai-mode-btn"
+                className={`h-10 w-10 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                  openPopover === 'mode'
+                    ? 'bg-[#E9E2D0] dark:bg-[#153630] text-[#0B4F4A] dark:text-[#7CE0D1]'
+                    : 'text-[#355A55] dark:text-[#9AC2BA] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2]'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => void handleSelectConversation(conv.id)}
-                  className={`min-h-[44px] px-3.5 text-xs font-semibold max-w-[210px] inline-flex items-center gap-1.5 cursor-pointer ${
-                    isActive
-                      ? 'text-indigo-700 dark:text-sky-300'
-                      : 'text-[#496584] dark:text-[#98B4D4]'
-                  }`}
-                  title={conv.title || 'Conversation'}
+                <SlidersHorizontal className="h-[18px] w-[18px]" />
+              </button>
+
+              {openPopover === 'mode' && (
+                <div
+                  role="menu"
+                  aria-label="AI Scholar Mode"
+                  className="absolute end-0 mt-2 w-72 rounded-2xl border border-[#DFD7C2] dark:border-[#1E423B] bg-[#FDFBF7] dark:bg-[#0B1F1C] shadow-[0_18px_40px_-16px_rgba(11,79,74,0.32)] p-3 space-y-3 z-40"
                 >
-                  {convActive && (
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-2 rounded-full bg-sky-500 animate-pulse shrink-0"
-                    />
-                  )}
-                  <span className="truncate">{conv.title || 'Conversation'}</span>
-                  {convQueuedCount > 0 && (
-                    <span className="text-[10px] font-bold text-indigo-600 dark:text-sky-300 shrink-0">
-                      +{convQueuedCount}
-                    </span>
-                  )}
-                </button>
-                {safeConversations.length > 1 && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#0B4F4A] dark:text-[#E5F4F0]">
+                        QALB Scholar
+                      </span>
+                      <span className="text-[11px] font-medium text-[#0B6862] dark:text-[#66D8C7]">
+                        Active
+                      </span>
+                    </div>
+                    <p className="text-[12px] leading-relaxed text-[#526F6A] dark:text-[#93B5AE]">
+                      Answers are grounded in verified Quran and Hadith sources with automatic server-side model routing.
+                    </p>
+                  </div>
+
+                  <div className="border-t border-[#EAE2CF] dark:border-[#183732] pt-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-[#1A3935] dark:text-[#E5F4F0]">
+                        Auto-expand references
+                      </p>
+                      <p className="text-[11px] text-[#5C7A75] dark:text-[#86AFA8]">
+                        {autoExpandRefs ? 'Open by default' : 'Collapsed by default'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autoExpandRefs}
+                      onClick={handleToggleAutoExpandRefs}
+                      className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer shrink-0 ${
+                        autoExpandRefs
+                          ? 'bg-[#0B4F4A] dark:bg-[#1E8A7E]'
+                          : 'bg-[#DDD5C1] dark:bg-[#1D403A]'
+                      }`}
+                    >
+                      <span
+                        className={`block h-5 w-5 rounded-full bg-[#FDFBF7] shadow-sm transition-transform duration-200 ${
+                          autoExpandRefs ? 'translate-x-[22px] rtl:-translate-x-[22px]' : 'translate-x-[2px] rtl:-translate-x-[2px]'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Compact Language Dropdown Trigger */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => togglePopover('language')}
+                aria-label={`Response language: ${activeLanguageOption.label}`}
+                aria-expanded={openPopover === 'language'}
+                title={`Language: ${activeLanguageOption.label}`}
+                data-testid="ai-language-btn"
+                className={`h-10 sm:h-9 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  openPopover === 'language'
+                    ? 'bg-[#E9E2D0] dark:bg-[#153630] text-[#0B4F4A] dark:text-[#7CE0D1]'
+                    : 'text-[#355A55] dark:text-[#9AC2BA] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2]'
+                }`}
+              >
+                <Globe className="h-[17px] w-[17px] shrink-0" />
+                <span className="hidden sm:inline">{activeLanguageOption.shortLabel}</span>
+              </button>
+
+              {openPopover === 'language' && (
+                <div
+                  role="menu"
+                  aria-label="Response language"
+                  className="absolute end-0 mt-2 w-44 rounded-2xl border border-[#DFD7C2] dark:border-[#1E423B] bg-[#FDFBF7] dark:bg-[#0B1F1C] shadow-[0_18px_40px_-16px_rgba(11,79,74,0.32)] p-1.5 z-40"
+                >
+                  {LANGUAGE_OPTIONS.map((lang) => {
+                    const selected = aiLanguage === lang.id;
+                    return (
+                      <button
+                        key={lang.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => {
+                          setAiLanguage(lang.id);
+                          setOpenPopover('none');
+                        }}
+                        className={`w-full min-h-[38px] px-3 rounded-xl flex items-center justify-between text-xs font-medium transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-[#0B4F4A]/10 dark:bg-[#196D65]/25 text-[#0B4F4A] dark:text-[#7CE0D1]'
+                            : 'text-[#2D4D48] dark:text-[#C5DDD7] hover:bg-[#F2ECE0] dark:hover:bg-[#122D28]'
+                        }`}
+                      >
+                        <span>{lang.label}</span>
+                        {selected && <Check className="h-3.5 w-3.5" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* More Options Trigger */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => togglePopover('more')}
+                aria-label="More options"
+                aria-expanded={openPopover === 'more'}
+                title="More options"
+                data-testid="ai-more-btn"
+                className={`h-10 w-10 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                  openPopover === 'more'
+                    ? 'bg-[#E9E2D0] dark:bg-[#153630] text-[#0B4F4A] dark:text-[#7CE0D1]'
+                    : 'text-[#355A55] dark:text-[#9AC2BA] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2]'
+                }`}
+              >
+                <MoreHorizontal className="h-[18px] w-[18px]" />
+              </button>
+
+              {openPopover === 'more' && (
+                <div
+                  role="menu"
+                  aria-label="More options"
+                  className="absolute end-0 mt-2 w-56 rounded-2xl border border-[#DFD7C2] dark:border-[#1E423B] bg-[#FDFBF7] dark:bg-[#0B1F1C] shadow-[0_18px_40px_-16px_rgba(11,79,74,0.32)] p-1.5 z-40"
+                >
                   <button
                     type="button"
-                    onClick={() => void handleRemoveConversation(conv.id)}
-                    aria-label={`Delete conversation ${conv.title || ''}`}
-                    className="min-h-[44px] min-w-[36px] pr-2 flex items-center justify-center text-[#5C7896] dark:text-[#86A4C4] hover:text-rose-500 cursor-pointer"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenPopover('none');
+                      setHistoryOpen(true);
+                    }}
+                    className="w-full min-h-[38px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[#2D4D48] dark:text-[#C5DDD7] hover:bg-[#F2ECE0] dark:hover:bg-[#122D28] transition-colors cursor-pointer"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <History className="h-3.5 w-3.5 text-[#526F6A] dark:text-[#8FB0A9]" />
+                    <span>Conversations ({safeConversations.length})</span>
                   </button>
-                )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenPopover('none');
+                      setActiveTab('quran');
+                    }}
+                    className="w-full min-h-[38px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[#2D4D48] dark:text-[#C5DDD7] hover:bg-[#F2ECE0] dark:hover:bg-[#122D28] transition-colors cursor-pointer"
+                  >
+                    <BookOpen className="h-3.5 w-3.5 text-[#526F6A] dark:text-[#8FB0A9]" />
+                    <span>Open {t.nav.quran}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenPopover('none');
+                      setActiveTab('settings');
+                    }}
+                    className="w-full min-h-[38px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[#2D4D48] dark:text-[#C5DDD7] hover:bg-[#F2ECE0] dark:hover:bg-[#122D28] transition-colors cursor-pointer"
+                  >
+                    <Settings className="h-3.5 w-3.5 text-[#526F6A] dark:text-[#8FB0A9]" />
+                    <span>App settings</span>
+                  </button>
+
+                  <div className="my-1 border-t border-[#EAE2CF] dark:border-[#183732]" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleClearChat()}
+                    className="w-full min-h-[38px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/35 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Clear current chat</span>
+                  </button>
+
+                  <div className="mt-1 px-3 py-1.5 border-t border-[#EAE2CF] dark:border-[#183732] flex items-center justify-between text-[11px] text-[#5C7A75] dark:text-[#86AFA8]">
+                    <span>{isOnline ? 'Online' : 'Offline'}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatMadhabLabel(preferences.madhab)}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Scrollable Chat Viewport */}
+      <div
+        ref={scrollContainerRef}
+        onScroll={updateScrollState}
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain"
+      >
+        {/* Compact Offline Notice */}
+        {!isOnline && (
+          <div className="mx-auto max-w-3xl px-4 sm:px-6 pt-3">
+            <div className="rounded-2xl border border-amber-300/60 dark:border-amber-500/30 bg-amber-50/85 dark:bg-amber-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-900 dark:text-amber-100">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <WifiOff className="h-4 w-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-semibold">{t.assistant.offlineBannerTitle}</p>
+                  <p className="text-amber-800/85 dark:text-amber-200/80 leading-relaxed">
+                    Saved chats stay readable. Quran, Dua &amp; Hadith work offline.
+                  </p>
+                </div>
               </div>
-            );
-          })}
-        </div>
-      )}
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('quran')}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-amber-400/45 bg-white/80 dark:bg-[#0D2521] px-2.5 font-medium text-[#0B4F4A] dark:text-[#9FDAD0] cursor-pointer whitespace-nowrap"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>{t.nav.quran}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openTool('dua')}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-amber-400/45 bg-white/80 dark:bg-[#0D2521] px-2.5 font-medium text-[#0B4F4A] dark:text-[#9FDAD0] cursor-pointer whitespace-nowrap"
+                >
+                  <HeartHandshake className="h-3.5 w-3.5" />
+                  <span>{t.home.duaLabel}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
-      {/* Language Selector & Share Toast */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-sky-100/80 dark:bg-[#09152B] border border-sky-300/40 dark:border-sky-400/20 self-start max-w-full">
-          {(
-            [
-              { id: 'auto', label: 'Auto Detect' },
-              { id: 'en', label: 'English' },
-              { id: 'bn', label: 'বাংলা' },
-              { id: 'ar', label: 'العربية' },
-            ] as const
-          ).map((lang) => (
-            <button
-              key={lang.id}
-              type="button"
-              onClick={() => setAiLanguage(lang.id)}
-              className={`min-h-[36px] px-2.5 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                aiLanguage === lang.id
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
-                  : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF]'
-              }`}
-            >
-              {lang.label}
-            </button>
-          ))}
-        </div>
+        {!hasConversationStarted ? (
+          /* Serene ChatGPT-Style Empty / Welcome Screen */
+          <div className="min-h-full flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
+            <div className="w-full max-w-xl flex flex-col items-center text-center">
+              <div className="h-12 w-12 rounded-2xl border border-[#D9B664]/45 bg-[#FDFBF7] dark:bg-[#0D2521] p-1 shadow-[0_8px_24px_-12px_rgba(11,79,74,0.3)] mb-4 overflow-hidden">
+                <img
+                  src={brandLogoSrc}
+                  alt="QALB AI Scholar"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    if (e.currentTarget.dataset.fallbackApplied) return;
+                    e.currentTarget.dataset.fallbackApplied = '1';
+                    e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+                  }}
+                  className="h-full w-full object-cover rounded-[12px]"
+                />
+              </div>
 
-        {shareNote && (
-          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-            {shareNote}
-          </p>
+              <p className="text-xs font-medium text-[#0B6862] dark:text-[#66D8C7] mb-2">
+                {brandName} AI Scholar
+              </p>
+
+              <h2 className="font-display text-[1.75rem] sm:text-[2.2rem] font-semibold tracking-tight leading-tight text-[#0F2C29] dark:text-[#F2F8F6] text-balance">
+                Peace be upon you
+              </h2>
+
+              <p className="mt-2 text-[15px] sm:text-base text-[#4B6964] dark:text-[#9BBAB3] max-w-md">
+                How can I help you understand Islam today?
+              </p>
+
+              <div className="mt-7 w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-start">
+                {SUGGESTED_QUESTIONS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    dir="auto"
+                    onClick={() => sendQuestion(q)}
+                    className="min-h-[48px] rounded-2xl border border-[#E4DCC8] dark:border-[#1D403A] bg-[#FFFFFF]/85 dark:bg-[#0C211E]/80 hover:border-[#0D9488]/55 dark:hover:border-[#5CD0BF]/50 hover:bg-[#FAF6EC] dark:hover:bg-[#102B27] px-4 py-3 text-[13px] leading-snug font-medium text-[#1D3C38] dark:text-[#DCECE7] transition-colors cursor-pointer"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Active Conversation Thread */
+          <div className="mx-auto max-w-3xl px-4 sm:px-6 pt-5 pb-6 space-y-7">
+            {visibleMessages.map((msg, msgIndex) => {
+              const safeId =
+                typeof msg.id === 'string' && msg.id ? msg.id : `msg-${msgIndex}`;
+              const safeContent = typeof msg.content === 'string' ? msg.content : '';
+              const isUser = msg.role === 'user';
+              const bmId = `ai-${safeId}`;
+              const bookmarked = isBookmarked(bmId);
+
+              if (isUser) {
+                return (
+                  <div key={safeId} className="flex justify-end">
+                    <div className="max-w-[86%] sm:max-w-[76%] rounded-3xl rounded-br-md bg-[#0B4F4A] dark:bg-[#145E58] px-4 py-2.5 text-[15px] leading-relaxed text-[#FDFBF7] shadow-[0_2px_10px_-4px_rgba(11,79,74,0.3)] break-words">
+                      <p dir="auto" className="whitespace-pre-wrap">
+                        {safeContent}
+                      </p>
+                    </div>
+                  </div>
+                );
+              }
+
+              // Find the closest preceding user prompt to power Regenerate
+              let precedingUserPrompt: string | null = null;
+              for (let j = msgIndex - 1; j >= 0; j--) {
+                const candidate = visibleMessages[j];
+                if (candidate?.role === 'user' && candidate.content?.trim()) {
+                  precedingUserPrompt = candidate.content.trim();
+                  break;
+                }
+              }
+
+              const quranRefs = Array.isArray(msg.quranReferences)
+                ? msg.quranReferences
+                : [];
+              const hadithRefs = Array.isArray(msg.hadithReferences)
+                ? msg.hadithReferences
+                : [];
+              const sourcesUsed = Array.isArray(msg.sourcesUsed) ? msg.sourcesUsed : [];
+              const followUps = Array.isArray(msg.suggestedFollowUps)
+                ? msg.suggestedFollowUps
+                : [];
+              const hasExtraExplanation =
+                typeof msg.explanation === 'string' &&
+                msg.explanation.trim().length > 0 &&
+                msg.explanation.trim() !== safeContent.trim();
+              const combinedAnswer = hasExtraExplanation
+                ? `${safeContent.trim()}\n\n${msg.explanation!.trim()}`
+                : safeContent;
+              const isLatestAssistant = msgIndex === lastAssistantIdx && !activeReq;
+
+              return (
+                <article key={safeId} className="space-y-2.5">
+                  <div className="flex items-start gap-3">
+                    <span className="hidden sm:flex h-7 w-7 mt-0.5 rounded-lg border border-[#D9B664]/45 bg-[#FDFBF7] dark:bg-[#0D2521] p-0.5 items-center justify-center overflow-hidden shrink-0">
+                      <img
+                        src={brandLogoSrc}
+                        alt=""
+                        aria-hidden="true"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          if (e.currentTarget.dataset.fallbackApplied) return;
+                          e.currentTarget.dataset.fallbackApplied = '1';
+                          e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+                        }}
+                        className="h-full w-full object-cover rounded-[5px]"
+                      />
+                    </span>
+
+                    <div className="min-w-0 flex-1 space-y-2.5">
+                      <MarkdownMessage content={combinedAnswer} />
+
+                      {typeof msg.madhabNotes === 'string' &&
+                        msg.madhabNotes.trim().length > 0 && (
+                          <p
+                            dir="auto"
+                            className="text-[12.5px] leading-relaxed text-[#4C6864] dark:text-[#9BBAB3] pt-0.5"
+                          >
+                            <span className="font-semibold text-[#1E443F] dark:text-[#CFE5DF]">
+                              Scholarly views:{' '}
+                            </span>
+                            {msg.madhabNotes}
+                          </p>
+                        )}
+
+                      {/* Compact action row */}
+                      <div className="flex flex-wrap items-center gap-0.5 pt-0.5 text-[#5C7A75] dark:text-[#86AFA8]">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopy(safeId, combinedAnswer)}
+                          aria-label="Copy answer"
+                          title="Copy"
+                          className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
+                        >
+                          {copiedId === safeId ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+
+                        {precedingUserPrompt && (
+                          <button
+                            type="button"
+                            onClick={() => sendQuestion(precedingUserPrompt)}
+                            aria-label="Regenerate answer"
+                            title="Regenerate"
+                            className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void toggleBookmark({
+                              id: bmId,
+                              type: 'ai_answer',
+                              title:
+                                safeContent.slice(0, 72) +
+                                (safeContent.length > 72 ? '...' : ''),
+                              subtitle: 'QALB AI Scholar',
+                              translation: combinedAnswer,
+                              reference:
+                                quranRefs[0]?.surahAndAyah ||
+                                hadithRefs[0]?.collectionAndNumber ||
+                                'Educational Guidance',
+                              createdAt: new Date().toISOString(),
+                            })
+                          }
+                          aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark answer'}
+                          title={bookmarked ? 'Bookmarked' : 'Bookmark'}
+                          className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
+                        >
+                          <Bookmark
+                            className={`h-3.5 w-3.5 ${
+                              bookmarked
+                                ? 'fill-[#C9A24B] text-[#C9A24B] dark:fill-[#DFB860] dark:text-[#DFB860]'
+                                : ''
+                            }`}
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleShare(combinedAnswer)}
+                          aria-label="Share answer"
+                          title="Share"
+                          className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
+                        >
+                          <Share2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <CollapsibleReferences
+                        quranRefs={quranRefs}
+                        hadithRefs={hadithRefs}
+                        sourcesUsed={sourcesUsed}
+                        defaultExpanded={autoExpandRefs}
+                      />
+
+                      {msg.scholarlyDisclaimer && (
+                        <p className="text-[11.5px] leading-relaxed text-[#647F7A] dark:text-[#84A7A0]">
+                          {msg.scholarlyDisclaimer}
+                        </p>
+                      )}
+
+                      {isLatestAssistant && followUps.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-1.5">
+                          {followUps.map((f, idx) =>
+                            typeof f === 'string' && f.trim() ? (
+                              <button
+                                key={idx}
+                                type="button"
+                                dir="auto"
+                                onClick={() => sendQuestion(f)}
+                                className="text-start min-h-[38px] text-[12.5px] font-medium text-[#0B4F4A] dark:text-[#9FDAD0] border border-[#E2DAC4] dark:border-[#1E423B] bg-[#FFFFFF]/80 dark:bg-[#0C211E]/75 hover:border-[#0D9488]/55 dark:hover:border-[#5CD0BF]/45 px-3.5 py-1.5 rounded-xl transition-colors cursor-pointer"
+                              >
+                                {f}
+                              </button>
+                            ) : null
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+
+            {/* Active Streaming Request */}
+            {activeReq && (
+              <div className="space-y-6">
+                <div className="flex justify-end">
+                  <div className="max-w-[86%] sm:max-w-[76%] rounded-3xl rounded-br-md bg-[#0B4F4A] dark:bg-[#145E58] px-4 py-2.5 text-[15px] leading-relaxed text-[#FDFBF7] shadow-[0_2px_10px_-4px_rgba(11,79,74,0.3)] break-words">
+                    <p dir="auto" className="whitespace-pre-wrap">
+                      {activeReq.question}
+                    </p>
+                  </div>
+                </div>
+
+                <article className="flex items-start gap-3">
+                  <span className="hidden sm:flex h-7 w-7 mt-0.5 rounded-lg border border-[#D9B664]/45 bg-[#FDFBF7] dark:bg-[#0D2521] p-0.5 items-center justify-center overflow-hidden shrink-0">
+                    <img
+                      src={brandLogoSrc}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        if (e.currentTarget.dataset.fallbackApplied) return;
+                        e.currentTarget.dataset.fallbackApplied = '1';
+                        e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+                      }}
+                      className="h-full w-full object-cover rounded-[5px]"
+                    />
+                  </span>
+
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    {activeReq.streamContent ? (
+                      <MarkdownMessage
+                        content={
+                          activeReq.streamExplanation &&
+                          activeReq.streamExplanation.trim() !==
+                            activeReq.streamContent.trim()
+                            ? `${activeReq.streamContent.trim()}\n\n${activeReq.streamExplanation.trim()}`
+                            : activeReq.streamContent
+                        }
+                        isStreaming
+                      />
+                    ) : (
+                      <div className="flex items-center gap-2.5 py-1.5 text-sm text-[#4C6864] dark:text-[#9BBAB3]">
+                        <span className="h-4 w-4 rounded-full border-2 border-[#0D9488]/25 border-t-[#0D9488] dark:border-[#5CD0BF]/25 dark:border-t-[#5CD0BF] animate-spin shrink-0" />
+                        <span>{activeReq.statusText}</span>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              </div>
+            )}
+
+            {/* Queued Follow-Up Questions */}
+            {queuedJobs.map((job) => (
+              <div key={job.id} className="flex flex-col items-end gap-1">
+                <div className="max-w-[86%] sm:max-w-[76%] rounded-3xl rounded-br-md bg-[#0B4F4A]/85 dark:bg-[#145E58]/85 px-4 py-2.5 text-[15px] leading-relaxed text-[#FDFBF7] break-words">
+                  <p dir="auto" className="whitespace-pre-wrap">
+                    {job.question}
+                  </p>
+                </div>
+                <span className="text-[11px] font-medium text-[#5C7A75] dark:text-[#86AFA8] px-1">
+                  Queued · waiting turn
+                </span>
+              </div>
+            ))}
+
+            {/* Failed Prompts with Inline Retry */}
+            {failedPrompts.map((fail) => (
+              <div key={fail.id} className="space-y-3">
+                <div className="flex justify-end">
+                  <div className="max-w-[86%] sm:max-w-[76%] rounded-3xl rounded-br-md bg-[#0B4F4A]/75 dark:bg-[#145E58]/75 px-4 py-2.5 text-[15px] leading-relaxed text-[#FDFBF7] break-words">
+                    <p dir="auto" className="whitespace-pre-wrap">
+                      {fail.question}
+                    </p>
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-rose-300/70 dark:border-rose-500/35 bg-rose-50/90 dark:bg-rose-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-rose-800 dark:text-rose-200">
+                  <div className="space-y-0.5 min-w-0">
+                    <p>{fail.error}</p>
+                    {fail.retryAfterSec ? (
+                      <p className="text-xs text-rose-700/85 dark:text-rose-300/85 tabular-nums">
+                        Suggested wait: ~{fail.retryAfterSec}s before retrying.
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => retryFailedAiQuestion(activeConversationId, fail.id)}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3.5 text-xs font-semibold cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>{t.assistant.retryLast}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => dismissFailedAiQuestion(activeConversationId, fail.id)}
+                      aria-label="Dismiss failed prompt"
+                      className="h-[38px] w-[38px] rounded-xl border border-rose-300/70 dark:border-rose-500/35 flex items-center justify-center hover:bg-rose-500/15 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            <div ref={bottomRef} />
+          </div>
         )}
       </div>
 
-      {/* Suggested Starter Questions */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        {SUGGESTED_QUESTIONS.map((q) => (
-          <button
-            key={q}
-            type="button"
-            onClick={() => sendQuestion(q)}
-            className="text-left min-h-[44px] rounded-2xl border border-indigo-400/25 dark:border-sky-400/20 bg-white/95 dark:bg-[#0D1E3A] px-4 py-2.5 text-xs font-medium text-[#0C1E38] dark:text-[#E2EEFF] hover:border-indigo-500/55 dark:hover:border-sky-400/50 hover:shadow-sm transition-all cursor-pointer"
-          >
-            {q}
-          </button>
-        ))}
-      </div>
+      {/* Fixed Bottom Composer */}
+      <div className="relative z-20 shrink-0 bg-gradient-to-t from-[#FDFBF7] via-[#FDFBF7]/96 to-[#FDFBF7]/75 dark:from-[#071614] dark:via-[#071614]/96 dark:to-[#071614]/75 pt-2 pb-[calc(68px+env(safe-area-inset-bottom,0px)+10px)] lg:pb-4 px-3 sm:px-5">
+        {/* Floating Jump-to-Latest Button */}
+        {showScrollButton && (
+          <div className="absolute -top-11 inset-x-0 flex justify-center pointer-events-none">
+            <button
+              type="button"
+              onClick={() => scrollToBottom('smooth')}
+              aria-label="Scroll to latest message"
+              className="pointer-events-auto h-9 w-9 rounded-full border border-[#DFD7C2] dark:border-[#1E423B] bg-[#FDFBF7] dark:bg-[#0D2521] text-[#0B4F4A] dark:text-[#9FDAD0] shadow-md flex items-center justify-center hover:bg-[#F5EFE0] dark:hover:bg-[#14352F] transition-colors cursor-pointer"
+            >
+              <ArrowDown className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
-      {/* Chat Thread (defensive field guards prevent any runtime render crashes) */}
-      <div className="space-y-4">
-        {safeMessages.map((msg, msgIndex) => {
-          if (!msg || typeof msg !== 'object') return null;
-          const safeId = typeof msg.id === 'string' && msg.id ? msg.id : `msg-${msgIndex}`;
-          const safeContent = typeof msg.content === 'string' ? msg.content : '';
-          const isUser = msg.role === 'user';
-          const bmId = `ai-${safeId}`;
-          const bookmarked = isBookmarked(bmId);
-          const isArabicText =
-            /[\u0600-\u06FF]{8,}/.test(safeContent) && !/[a-zA-Z]{6,}/.test(safeContent);
-
-          if (isUser) {
-            return (
-              <div key={safeId} className="flex justify-end">
-                <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-600 px-4 py-3 text-sm text-white shadow-lg shadow-blue-900/20 break-words">
-                  <p className="whitespace-pre-wrap leading-relaxed">{safeContent}</p>
+        <div className="mx-auto max-w-3xl space-y-1.5">
+          {/* Inline subtle error / share / voice feedback */}
+          {(localError || shareNote || isListening || voiceNote) && (
+            <div className="px-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              {localError ? (
+                <div className="w-full rounded-xl border border-rose-300/70 dark:border-rose-500/35 bg-rose-50/90 dark:bg-rose-950/35 px-3 py-1.5 flex items-center justify-between gap-2 text-rose-800 dark:text-rose-200">
+                  <span className="min-w-0">{localError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setLocalError(null)}
+                    aria-label="Dismiss message"
+                    className="h-7 w-7 rounded-lg flex items-center justify-center hover:bg-rose-500/15 cursor-pointer shrink-0"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-              </div>
-            );
-          }
-
-          const quranRefs = Array.isArray(msg.quranReferences) ? msg.quranReferences : [];
-          const hadithRefs = Array.isArray(msg.hadithReferences) ? msg.hadithReferences : [];
-          const sourcesUsed = Array.isArray(msg.sourcesUsed) ? msg.sourcesUsed : [];
-          const followUps = Array.isArray(msg.suggestedFollowUps)
-            ? msg.suggestedFollowUps
-            : [];
-
-          return (
-            <SurfaceCard key={safeId} accent="royal" className="p-4 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
-                <span className="inline-flex items-center gap-2 font-semibold text-indigo-700 dark:text-sky-300">
-                  <span className="h-6 w-6 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white inline-flex items-center justify-center shadow-sm">
-                    <Sparkles className="h-3.5 w-3.5" />
-                  </span>
-                  <span>QALB AI · Educational Response</span>
+              ) : isListening ? (
+                <span className="inline-flex items-center gap-2 font-medium text-[#0B6862] dark:text-[#66D8C7]">
+                  <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+                  <span>Listening ({getVoiceLangTag()})… tap Send or mic when done</span>
                 </span>
-                <div className="flex items-center gap-1">
+              ) : voiceNote ? (
+                <div className="w-full flex items-center justify-between gap-2 text-amber-800 dark:text-amber-300">
+                  <span>{voiceNote}</span>
                   <button
                     type="button"
-                    onClick={() => void handleCopy(safeId, safeContent)}
-                    aria-label="Copy answer"
-                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
+                    onClick={() => setVoiceNote(null)}
+                    className="underline text-[11px] cursor-pointer shrink-0"
                   >
-                    {copiedId === safeId ? (
-                      <Check className="h-4 w-4 text-emerald-500" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void toggleBookmark({
-                        id: bmId,
-                        type: 'ai_answer',
-                        title:
-                          safeContent.slice(0, 72) + (safeContent.length > 72 ? '...' : ''),
-                        subtitle: 'QALB AI Answer',
-                        translation: safeContent,
-                        reference:
-                          quranRefs[0]?.surahAndAyah ||
-                          hadithRefs[0]?.collectionAndNumber ||
-                          'Educational Guidance',
-                        createdAt: new Date().toISOString(),
-                      })
-                    }
-                    aria-label="Bookmark answer"
-                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
-                  >
-                    <Bookmark
-                      className={`h-4 w-4 ${
-                        bookmarked
-                          ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
-                          : ''
-                      }`}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleShare(safeContent)}
-                    aria-label="Share answer"
-                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-sky-500/10 dark:hover:bg-sky-400/15 cursor-pointer"
-                  >
-                    <Share2 className="h-4 w-4" />
+                    Dismiss
                   </button>
                 </div>
-              </div>
+              ) : (
+                <span className="font-medium text-[#0B6862] dark:text-[#66D8C7]">
+                  {shareNote}
+                </span>
+              )}
+            </div>
+          )}
 
-              {/* Primary Direct Answer */}
-              <div
-                dir={isArabicText ? 'rtl' : 'auto'}
-                className={`text-[15px] leading-relaxed text-[#0C1E38] dark:text-[#F0F7FF] whitespace-pre-wrap ${
-                  isArabicText ? 'font-arabic text-xl' : ''
+          {/* Rounded ChatGPT-style Composer Container */}
+          <form
+            onSubmit={handleSubmit}
+            className="flex items-end gap-1.5 rounded-[26px] border border-[#DDD5C0] dark:border-[#1E423B] bg-[#FFFFFF] dark:bg-[#0C211E] px-2.5 py-2 shadow-[0_8px_28px_-16px_rgba(11,79,74,0.22)] focus-within:border-[#0D9488]/65 dark:focus-within:border-[#5CD0BF]/55 focus-within:ring-2 focus-within:ring-[#0D9488]/15 transition-colors"
+          >
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={input}
+              dir="auto"
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleTextareaKeyDown}
+              onFocus={() => {
+                if (hasConversationStarted && isNearBottomRef.current) {
+                  setTimeout(() => scrollToBottom('smooth'), 180);
+                }
+              }}
+              placeholder={
+                isListening
+                  ? 'Listening…'
+                  : activeReq
+                    ? 'Ask a follow-up…'
+                    : 'Message QALB AI Scholar…'
+              }
+              aria-label="Message QALB AI Scholar"
+              className="flex-1 min-w-0 max-h-36 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-[1.45] text-[#132E2A] dark:text-[#EEF7F4] placeholder:text-[#748F8A] dark:placeholder:text-[#7FA29B] focus:outline-none overflow-y-auto"
+            />
+
+            <div className="flex items-center gap-1 shrink-0 pb-0.5">
+              <button
+                type="button"
+                onClick={toggleVoiceDictation}
+                aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
+                title={
+                  isListening
+                    ? 'Stop listening'
+                    : `Voice input (${getVoiceLangTag()})`
+                }
+                data-testid="ai-voice-btn"
+                className={`h-10 w-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  isListening
+                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                    : 'text-[#4C6B66] dark:text-[#98BAB3] hover:bg-[#F2ECE0] dark:hover:bg-[#14332E] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2]'
                 }`}
               >
-                {safeContent}
-              </div>
-
-              {/* Contextual Explanation */}
-              {typeof msg.explanation === 'string' &&
-                msg.explanation.trim().length > 0 &&
-                msg.explanation.trim() !== safeContent.trim() && (
-                  <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 space-y-1">
-                    <p className="text-xs font-semibold text-indigo-700 dark:text-sky-300">
-                      Context &amp; Explanation
-                    </p>
-                    <p
-                      dir="auto"
-                      className="text-xs sm:text-[13px] leading-relaxed text-[#35506E] dark:text-[#B4CCE6] whitespace-pre-wrap"
-                    >
-                      {msg.explanation}
-                    </p>
-                  </div>
+                {isListening ? (
+                  <MicOff className="h-[18px] w-[18px]" />
+                ) : (
+                  <Mic className="h-[18px] w-[18px]" />
                 )}
+              </button>
 
-              {/* Verified Quran Citations */}
-              {quranRefs.length > 0 && (
-                <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 space-y-2.5">
-                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    Quran Evidence
-                  </p>
-                  <div className="space-y-2.5">
-                    {quranRefs.map((ref, idx) => {
-                      if (!ref || typeof ref !== 'object') return null;
-                      const vMeta = formatVerificationLabel(ref.verificationStatus);
-                      return (
-                        <div
-                          key={idx}
-                          className="rounded-xl bg-emerald-50/65 dark:bg-[#09182D] border border-emerald-400/25 dark:border-emerald-400/20 p-3.5 space-y-1.5"
-                        >
-                          <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                            <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                              {ref.surahAndAyah || 'Quran Reference'}
-                            </span>
-                            <span className={`font-semibold ${vMeta.toneClass}`}>
-                              {vMeta.label}
-                            </span>
-                          </div>
-                          {ref.arabicText && (
-                            <p
-                              dir="rtl"
-                              className="font-arabic text-lg leading-loose text-[#0C1E38] dark:text-[#F0F7FF] text-right pt-1"
-                            >
-                              {ref.arabicText}
-                            </p>
-                          )}
-                          {ref.translationText && (
-                            <p className="text-xs text-[#2B4664] dark:text-[#C5DBF2] leading-relaxed">
-                              “{ref.translationText}”
-                            </p>
-                          )}
-                          {ref.summary && (
-                            <p className="text-xs text-[#496584] dark:text-[#98B4D4] leading-relaxed">
-                              {ref.summary}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Hadith References with Explicit Verification Grading */}
-              {hadithRefs.length > 0 && (
-                <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 space-y-2.5">
-                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    Hadith Evidence &amp; Verification Status
-                  </p>
-                  <div className="space-y-2.5">
-                    {hadithRefs.map((ref, idx) => {
-                      if (!ref || typeof ref !== 'object') return null;
-                      const vMeta = formatVerificationLabel(ref.verificationStatus);
-                      return (
-                        <div
-                          key={idx}
-                          className="rounded-xl bg-amber-50/65 dark:bg-[#0B1730] border border-amber-400/30 dark:border-amber-400/20 p-3.5 space-y-1.5"
-                        >
-                          <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                            <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                              {ref.collectionAndNumber || 'Hadith Reference'}
-                            </span>
-                            <span className={`font-semibold ${vMeta.toneClass}`}>
-                              {ref.gradingOrStatus || vMeta.label}
-                            </span>
-                          </div>
-                          {ref.narrator && (
-                            <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-                              Narrated by {ref.narrator}
-                            </p>
-                          )}
-                          {ref.arabicText && (
-                            <p
-                              dir="rtl"
-                              className="font-arabic text-base leading-loose text-[#0C1E38] dark:text-[#F0F7FF] text-right pt-0.5"
-                            >
-                              {ref.arabicText}
-                            </p>
-                          )}
-                          {ref.summary && (
-                            <p className="text-xs text-[#35506E] dark:text-[#B4CCE6] leading-relaxed">
-                              {ref.summary}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Differences Across Schools of Thought */}
-              {typeof msg.madhabNotes === 'string' && msg.madhabNotes.trim().length > 0 && (
-                <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 text-xs text-[#496584] dark:text-[#98B4D4] leading-relaxed">
-                  <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                    Schools of Thought Perspective:{' '}
-                  </span>
-                  {msg.madhabNotes}
-                </div>
-              )}
-
-              {/* Consulted Knowledge Sources */}
-              {sourcesUsed.length > 0 && (
-                <div className="pt-2.5 border-t border-sky-200/60 dark:border-sky-400/15 text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-                  <span className="font-semibold text-[#35506E] dark:text-[#B4CCE6]">
-                    Sources Consulted:{' '}
-                  </span>
-                  {sourcesUsed
-                    .filter((s) => s && typeof s.title === 'string')
-                    .map((s) => `${s.title} (${formatSourceStatusLabel(s.verificationStatus)})`)
-                    .join(' · ')}
-                </div>
-              )}
-
-              {/* Scholarly Reminder */}
-              {msg.scholarlyDisclaimer && (
-                <p className="pt-2 border-t border-sky-200/60 dark:border-sky-400/15 text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-                  {msg.scholarlyDisclaimer}
-                </p>
-              )}
-
-              {/* Follow-up prompts */}
-              {followUps.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {followUps.map((f, idx) =>
-                    typeof f === 'string' && f.trim() ? (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => sendQuestion(f)}
-                        className="min-h-[40px] text-left text-xs font-semibold text-indigo-800 dark:text-sky-200 bg-indigo-500/10 dark:bg-sky-500/15 hover:bg-indigo-500/18 dark:hover:bg-sky-500/25 px-3.5 py-1.5 rounded-xl transition-colors cursor-pointer"
-                      >
-                        {f}
-                      </button>
-                    ) : null
-                  )}
-                </div>
-              )}
-            </SurfaceCard>
-          );
-        })}
-
-        {/* Active Streaming Request */}
-        {activeReq && (
-          <div className="space-y-4">
-            <div className="flex justify-end">
-              <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-600 px-4 py-3 text-sm text-white shadow-lg shadow-blue-900/20 break-words">
-                <p className="whitespace-pre-wrap leading-relaxed">{activeReq.question}</p>
-              </div>
-            </div>
-
-            <SurfaceCard accent="royal" className="p-4 sm:p-6 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#496584] dark:text-[#98B4D4]">
-                <span className="inline-flex items-center gap-2 font-semibold text-indigo-700 dark:text-sky-300">
-                  <span className="h-6 w-6 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white inline-flex items-center justify-center shadow-sm">
-                    <Sparkles className="h-3.5 w-3.5" />
-                  </span>
-                  <span>
-                    {activeReq.streamContent ? 'QALB AI · Streaming Response' : activeReq.statusText}
-                  </span>
-                </span>
+              {activeReq && !input.trim() ? (
                 <button
                   type="button"
                   onClick={() => cancelAiRequest(activeConversationId)}
                   aria-label="Stop generating response"
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 hover:bg-rose-500/20 px-3 text-xs font-semibold text-rose-700 dark:text-rose-300 transition-colors cursor-pointer"
+                  title="Stop generating"
+                  data-testid="ai-stop-btn"
+                  className="h-10 w-10 rounded-full bg-[#0B4F4A] hover:bg-[#0D625C] dark:bg-[#1C8277] dark:hover:bg-[#22988B] text-[#FDFBF7] flex items-center justify-center transition-colors cursor-pointer"
                 >
-                  <Square className="h-3 w-3 fill-current" />
-                  <span>Stop</span>
+                  <Square className="h-3.5 w-3.5 fill-current" />
                 </button>
-              </div>
-
-              {activeReq.streamContent ? (
-                <div
-                  dir="auto"
-                  className="text-[15px] leading-relaxed text-[#0C1E38] dark:text-[#F0F7FF] whitespace-pre-wrap"
-                >
-                  {activeReq.streamContent}
-                  <span
-                    aria-hidden="true"
-                    className="inline-block w-1.5 h-4 ml-1 align-middle rounded-sm bg-sky-500 animate-pulse"
-                  />
-                </div>
               ) : (
-                <div className="flex items-center gap-3 py-1">
-                  <div className="h-5 w-5 rounded-full border-2 border-sky-500/20 border-t-sky-500 animate-spin shrink-0" />
-                  <span className="text-sm font-medium text-[#496584] dark:text-[#98B4D4]">
-                    {activeReq.statusText}
-                  </span>
-                </div>
+                <button
+                  type="submit"
+                  disabled={!input.trim()}
+                  aria-label={t.assistant.sendButton}
+                  title={t.assistant.sendButton}
+                  data-testid="ai-send-btn"
+                  className="h-10 w-10 rounded-full bg-[#0B4F4A] hover:bg-[#0D625C] dark:bg-[#1C8277] dark:hover:bg-[#22988B] text-[#FDFBF7] flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                >
+                  <ArrowUp className="h-[18px] w-[18px] stroke-[2.25]" />
+                </button>
               )}
-
-              {activeReq.streamExplanation &&
-                activeReq.streamExplanation.trim() !== activeReq.streamContent.trim() && (
-                  <div className="pt-3 border-t border-sky-200/60 dark:border-sky-400/15 space-y-1">
-                    <p className="text-xs font-semibold text-indigo-700 dark:text-sky-300">
-                      Context &amp; Explanation
-                    </p>
-                    <p
-                      dir="auto"
-                      className="text-xs sm:text-[13px] leading-relaxed text-[#35506E] dark:text-[#B4CCE6] whitespace-pre-wrap"
-                    >
-                      {activeReq.streamExplanation}
-                    </p>
-                  </div>
-                )}
-            </SurfaceCard>
-          </div>
-        )}
-
-        {/* Queued Follow-Up Questions */}
-        {queuedJobs.map((job) => (
-          <div key={job.id} className="flex flex-col items-end gap-1">
-            <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-sky-500/85 via-blue-600/85 to-indigo-600/85 px-4 py-3 text-sm text-white shadow-md shadow-blue-900/15 break-words">
-              <p className="whitespace-pre-wrap leading-relaxed">{job.question}</p>
             </div>
-            <span className="text-[11px] font-medium text-[#496584] dark:text-[#98B4D4] px-1">
-              Queued · waiting turn
-            </span>
-          </div>
-        ))}
+          </form>
 
-        {/* Failed Prompts Preserved Inline with Retry */}
-        {failedPrompts.map((fail) => (
-          <div key={fail.id} className="space-y-2.5">
-            <div className="flex justify-end">
-              <div className="max-w-[90%] sm:max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-sky-500/75 via-blue-600/75 to-indigo-600/75 px-4 py-3 text-sm text-white shadow-sm break-words">
-                <p className="whitespace-pre-wrap leading-relaxed">{fail.question}</p>
-              </div>
-            </div>
-            <SurfaceCard className="p-4 border-rose-400/50 dark:border-rose-500/40 bg-rose-50/85 dark:bg-rose-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-rose-800 dark:text-rose-200">
-              <div className="space-y-0.5 min-w-0">
-                <p>{fail.error}</p>
-                {fail.retryAfterSec ? (
-                  <p className="text-xs text-rose-700/85 dark:text-rose-300/85">
-                    Suggested wait: ~{fail.retryAfterSec}s before retrying.
-                  </p>
-                ) : null}
-              </div>
-              <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+          <p className="hidden sm:block text-center text-[11px] text-[#6E8984] dark:text-[#7DA099]">
+            QALB AI cites verified sources · Consult a qualified scholar for personal rulings.
+          </p>
+        </div>
+      </div>
+
+      {/* Conversation History Drawer (Slide-over on Desktop, Full-height Sheet on Mobile) */}
+      {historyOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Conversation history"
+        >
+          <div
+            onClick={() => setHistoryOpen(false)}
+            className="fixed inset-0 bg-[#041412]/45 backdrop-blur-[2px] cursor-pointer"
+            aria-hidden="true"
+          />
+
+          <aside className="relative z-10 w-full max-w-xs sm:max-w-sm h-full bg-[#FDFBF7] dark:bg-[#081A17] border-s border-[#E2DAC4] dark:border-[#1A3B35] shadow-2xl flex flex-col pt-safe pb-safe">
+            <div className="h-[56px] px-4 border-b border-[#EAE2CF] dark:border-[#183732] flex items-center justify-between gap-2 shrink-0">
+              <h2 className="text-[15px] font-semibold text-[#0B4F4A] dark:text-[#E5F4F0]">
+                Conversations
+              </h2>
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => retryFailedAiQuestion(activeConversationId, fail.id)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+                  onClick={() => void handleStartNewConversation()}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#0B4F4A] hover:bg-[#0D625C] dark:bg-[#19746B] dark:hover:bg-[#1D867C] px-3 text-xs font-medium text-[#FDFBF7] transition-colors cursor-pointer"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>{t.assistant.retryLast}</span>
+                  <SquarePen className="h-3.5 w-3.5" />
+                  <span>{t.assistant.newChat}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => dismissFailedAiQuestion(activeConversationId, fail.id)}
-                  aria-label="Dismiss failed prompt"
-                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-rose-400/40 hover:bg-rose-500/15 text-rose-700 dark:text-rose-200 cursor-pointer"
+                  onClick={() => setHistoryOpen(false)}
+                  aria-label="Close history"
+                  className="h-9 w-9 rounded-lg flex items-center justify-center text-[#526F6A] dark:text-[#93B5AE] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
-            </SurfaceCard>
-          </div>
-        ))}
+            </div>
 
-        {localError && (
-          <SurfaceCard className="p-4 border-rose-400/50 dark:border-rose-500/40 bg-rose-50/85 dark:bg-rose-950/30 flex items-center justify-between gap-3 text-sm text-rose-800 dark:text-rose-200">
-            <span>{localError}</span>
-            <button
-              type="button"
-              onClick={() => setLocalError(null)}
-              aria-label="Dismiss message"
-              className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center hover:bg-rose-500/15 cursor-pointer shrink-0"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </SurfaceCard>
-        )}
+            <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1">
+              {safeConversations.length === 0 ? (
+                <p className="px-3 py-8 text-center text-xs text-[#647F7A] dark:text-[#86AFA8]">
+                  No conversations yet. Start a new chat to ask a question.
+                </p>
+              ) : (
+                safeConversations.map((conv) => {
+                  if (!conv?.id) return null;
+                  const isActive = conv.id === activeConversationId;
+                  const convRunning = Boolean(aiActiveByConv[conv.id]);
+                  const convQueued = aiQueuesByConv[conv.id]?.length ?? 0;
+                  return (
+                    <div
+                      key={conv.id}
+                      className={`group flex items-center rounded-xl transition-colors ${
+                        isActive
+                          ? 'bg-[#0B4F4A]/10 dark:bg-[#19746B]/22 text-[#0B4F4A] dark:text-[#E5F4F0]'
+                          : 'text-[#2C4C47] dark:text-[#BBD5CF] hover:bg-[#F2ECE0] dark:hover:bg-[#102925]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => void handleSelectConversation(conv.id)}
+                        className="flex-1 min-w-0 min-h-[48px] px-3 py-2 text-start flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p
+                            dir="auto"
+                            className={`text-[13.5px] truncate ${
+                              isActive ? 'font-semibold' : 'font-medium'
+                            }`}
+                          >
+                            {conv.title || 'New conversation'}
+                          </p>
+                          {(convRunning || convQueued > 0) && (
+                            <p className="text-[11px] text-[#0B6862] dark:text-[#66D8C7] mt-0.5 tabular-nums">
+                              {convRunning ? 'Responding…' : ''}
+                              {convRunning && convQueued > 0 ? ' · ' : ''}
+                              {convQueued > 0 ? `${convQueued} queued` : ''}
+                            </p>
+                          )}
+                        </div>
+                      </button>
 
-        <div ref={bottomRef} />
-      </div>
-
-      {/* Question Composer with Voice Dictation (Always Unlocked for Multi-Question Queueing) */}
-      <SurfaceCard
-        accent="royal"
-        className="p-3 sm:p-4 sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 shadow-xl shadow-sky-950/15 space-y-2"
-      >
-        {(isListening || voiceNote) && (
-          <div className="flex items-center justify-between gap-2 px-1 text-xs">
-            {isListening ? (
-              <span className="inline-flex items-center gap-2 font-semibold text-sky-700 dark:text-sky-300">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-500 animate-pulse" />
-                <span>
-                  Listening ({getVoiceLangTag()})… Speak clearly, then tap Send or Stop.
-                </span>
-              </span>
-            ) : (
-              <span className="text-amber-700 dark:text-amber-300">{voiceNote}</span>
-            )}
-            {voiceNote && !isListening && (
-              <button
-                type="button"
-                onClick={() => setVoiceNote(null)}
-                className="text-[11px] underline text-[#5C7896] dark:text-[#98B4D4] cursor-pointer shrink-0"
-              >
-                Dismiss
-              </button>
-            )}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleVoiceDictation}
-            aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
-            title={
-              isListening
-                ? 'Stop listening'
-                : `Voice to text (${getVoiceLangTag()})`
-            }
-            className={`min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
-              isListening
-                ? 'border-rose-500 bg-rose-500/15 text-rose-600 dark:text-rose-300 shadow-[0_0_16px_-2px_rgba(244,63,94,0.65)] animate-pulse'
-                : 'border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] text-indigo-700 dark:text-sky-300 hover:border-sky-400/70'
-            }`}
-          >
-            {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-          </button>
-
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={
-              isListening
-                ? 'Listening… spoken words appear here'
-                : activeReq
-                  ? 'Ask a follow-up question (queues automatically)...'
-                  : t.assistant.sendPlaceholder
-            }
-            aria-label="Ask QALB AI"
-            className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#09152B] px-3.5 sm:px-4 text-sm text-[#0C1E38] dark:text-[#F0F7FF] placeholder:text-[#6B87A6] focus:outline-none focus:ring-2 focus:ring-sky-500/50"
-          />
-
-          <button
-            type="submit"
-            disabled={!input.trim()}
-            className="noor-btn-3d min-h-[44px] px-3.5 sm:px-4 rounded-xl text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-45 cursor-pointer shrink-0"
-          >
-            <Send className="h-4 w-4 rtl:rotate-180" />
-            <span className="hidden sm:inline">{t.assistant.sendButton}</span>
-          </button>
-        </form>
-      </SurfaceCard>
+                      {safeConversations.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRemoveConversation(conv.id)}
+                          aria-label={`Delete conversation ${conv.title || ''}`}
+                          className="h-10 w-10 mr-1 rounded-lg flex items-center justify-center text-[#6A8681] dark:text-[#84A7A0] hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/35 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

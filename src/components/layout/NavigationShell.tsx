@@ -91,6 +91,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
   const { swNeedsRefresh, applySwUpdate } = usePWAInstall();
   const isPremium3D = preferences.appTheme === 'premium-3d';
   const isHomeTab = activeTab === 'home';
+  const isAssistantTab = activeTab === 'assistant';
   const canSwitchAppTheme = countEnabledThemes(appConfig) >= 2;
   const brandName = appConfig.branding.appName || t.appName;
   const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
@@ -164,7 +165,11 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="relative min-h-[100dvh] flex flex-col overflow-x-clip noor-canvas text-[#0C1E38] dark:text-[#F0F7FF] transition-colors duration-200">
+    <div
+      className={`relative flex flex-col overflow-x-clip noor-canvas text-[#0C1E38] dark:text-[#F0F7FF] transition-colors duration-200 ${
+        isAssistantTab ? 'h-[100dvh] overflow-y-hidden' : 'min-h-[100dvh]'
+      }`}
+    >
       <IslamicCalligraphyBackdrop />
 
       {/* Desktop Top Navigation */}
@@ -605,16 +610,20 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Canvas */}
       <main
         className={
-          isPremium3D && isHomeTab
-            ? 'relative z-10 flex-1 w-full px-safe'
-            : 'relative z-10 flex-1 w-full mx-auto max-w-7xl px-safe'
+          isAssistantTab
+            ? 'relative z-10 flex-1 min-h-0 w-full flex flex-col px-safe overflow-hidden'
+            : isPremium3D && isHomeTab
+              ? 'relative z-10 flex-1 w-full px-safe'
+              : 'relative z-10 flex-1 w-full mx-auto max-w-7xl px-safe'
         }
       >
         <div
           className={
-            isPremium3D && isHomeTab
-              ? 'pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:pb-10'
-              : 'px-4 sm:px-6 pt-5 pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:py-8'
+            isAssistantTab
+              ? 'flex-1 min-h-0 w-full flex flex-col'
+              : isPremium3D && isHomeTab
+                ? 'pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:pb-10'
+                : 'px-4 sm:px-6 pt-5 pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:py-8'
           }
         >
           {children}
