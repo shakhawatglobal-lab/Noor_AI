@@ -766,7 +766,10 @@ export const api = {
 
   config: {
     getPublic: () =>
-      requestJson<{ config: AppRuntimeConfig }>('/api/config', { timeoutMs: 6000 }),
+      requestJson<{ config: AppRuntimeConfig }>('/api/config', {
+        timeoutMs: 6000,
+        cache: 'no-store',
+      }),
   },
 
   admin: {
@@ -780,17 +783,22 @@ export const api = {
         admin: AuthUser;
         bootstrapStatus: AdminBootstrapStatus;
         config: AppRuntimeConfig;
-      }>('/api/admin/status', { timeoutMs: 8000 }),
+      }>('/api/admin/status', { timeoutMs: 8000, cache: 'no-store' }),
     getConfig: () =>
-      requestJson<{ config: AppRuntimeConfig }>('/api/admin/config', { timeoutMs: 8000 }),
+      requestJson<{ config: AppRuntimeConfig }>('/api/admin/config', {
+        timeoutMs: 8000,
+        cache: 'no-store',
+      }),
     saveConfig: (config: AppRuntimeConfig) =>
       requestJson<{ config: AppRuntimeConfig }>('/api/admin/config', {
         method: 'PUT',
         body: JSON.stringify({ config }),
+        cache: 'no-store',
       }),
     resetConfig: () =>
       requestJson<{ config: AppRuntimeConfig }>('/api/admin/config/reset', {
         method: 'POST',
+        cache: 'no-store',
       }),
     uploadLogo: (imageDataUrl: string) =>
       requestJson<{ logoUrl: string; config: AppRuntimeConfig }>('/api/admin/logo', {

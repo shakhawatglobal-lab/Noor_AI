@@ -392,3 +392,91 @@ export function countEnabledThemes(config: AppRuntimeConfig): number {
   return (config.themes.enabledThemes.classic ? 1 : 0) +
     (config.themes.enabledThemes['premium-3d'] ? 1 : 0);
 }
+
+export const CONFIG_REV_STORAGE_KEY = 'qalb_applied_config_rev';
+export const CONFIG_DEFAULT_THEME_STORAGE_KEY = 'qalb_applied_default_theme';
+export const USER_THEME_OVERRIDE_REV_STORAGE_KEY = 'qalb_user_theme_override_rev';
+
+export interface ConfigSyncState {
+  lastAppliedRev: number;
+  lastAppliedDefaultTheme: AppThemeId | null;
+  userThemeOverrideRev: number;
+}
+
+export interface ConfigPreferencesPatchResult {
+  patch: Partial<{
+    appTheme: AppThemeId;
+    theme: ThemeMode;
+    language: AppLanguage;
+  }>;
+  nextLastAppliedRev: number;
+  nextLastAppliedDefaultTheme: AppThemeId;
+  clearUserThemeOverride: boolean;
+  didAdvanceRevision: boolean;
+}
+
+/**
+ * Determines which preference updates should be applied from the saved server AppRuntimeConfig.
+ * Ensures a newly published Default Theme applies to both Guest Mode and signed-in users
+ * (even when forcedKeys does not explicitly include 'appTheme'), while still allowing a user
+ * to pick a personal theme inside Settings for the current config revision until the admin
+ * publishes a newer revision or changes the Default Theme.
+ */
+export function resolveConfigPreferencesPatch(
+  config: AppRuntimeConfig,
+  currentPrefs: {
+    appTheme?: AppThemeId;
+    theme?: ThemeMode;
+    language?: AppLanguage;
+  },
+  syncState: ConfigSyncState,
+  options?: { forceApplyDefaultTheme?: boolean }
+): ConfigPreferencesPatchResult {
+  const patch: ConfigPreferencesPatchResult['patch'] = {};
+  const didAdvanceRevision = config.overrideRevision > syncState.lastAppliedRev;
+  const serverDefaultTheme = resolveEffectiveAppTheme(config.themes.defaultTheme, config);
+  const forcedAppTheme =
+    didAdvanceRevision && config.themes.forcedKeys.includes('appTheme');
+  const defaultThemeChangedOrUnapplied =
+    syncState.lastAppliedDefaultTheme !== serverDefaultTheme;
+  const userOverrodeCurrentRev =
+    syncState.userThemeOverrideRev > 0 &&
+    syncState.userThemeOverrideRev >= config.overrideRevision;
+
+  let clearUserThemeOverride = false;
+
+  if (options?.forceApplyDefaultTheme || forcedAppTheme) {
+    patch.appTheme = serverDefaultTheme;
+    clearUserThemeOverride = true;
+  } else if (defaultThemeChangedOrUnapplied && !userOverrodeCurrentRev) {
+    patch.appTheme = serverDefaultTheme;
+    if (syncState.userThemeOverrideRev > 0 && config.overrideRevision > syncState.userThemeOverrideRev) {
+      clearUserThemeOverride = true;
+    }
+  }
+
+  if (didAdvanceRevision) {
+    if (config.themes.forcedKeys.includes('theme')) {
+      patch.theme = config.themes.defaultColorMode;
+    }
+    if (config.themes.forcedKeys.includes('language')) {
+      patch.language = config.themes.defaultLanguage;
+    }
+  }
+
+  // Always enforce that the active theme is enabled in server config
+  const effectiveCandidate = patch.appTheme ?? currentPrefs.appTheme;
+  const validAppTheme = resolveEffectiveAppTheme(effectiveCandidate, config);
+  if (validAppTheme !== currentPrefs.appTheme) {
+    patch.appTheme = validAppTheme;
+  }
+
+  return {
+    patch,
+    nextLastAppliedRev: Math.max(syncState.lastAppliedRev, config.overrideRevision),
+    nextLastAppliedDefaultTheme: serverDefaultTheme,
+    clearUserThemeOverride,
+    didAdvanceRevision,
+  };
+}
+

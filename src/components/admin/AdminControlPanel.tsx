@@ -254,18 +254,24 @@ export function AdminControlPanel() {
 
       const res = await api.admin.saveConfig(nextPayload);
       const published = normalizeAppRuntimeConfig(res.config);
+      const themeLabel =
+        published.themes.defaultTheme === 'premium-3d'
+          ? 'QALB Premium 3D'
+          : 'Classic QALB';
       setDraft(published);
       setServerBaseline(published);
       setPresetInput(published.tasbih.targetPresets.join(', '));
       await applyPublishedAppConfig(published);
       setFeedback({
         type: 'success',
-        message: `Published revision #${published.overrideRevision} across QALB.`,
+        message: `Save successful — Revision #${published.overrideRevision} saved to server. Active Default Theme: ${themeLabel}.`,
       });
     } catch (err) {
       setFeedback({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to publish configuration.',
+        message: `Save failed: ${
+          err instanceof Error ? err.message : 'Unable to save configuration to server.'
+        }`,
       });
     } finally {
       setSaving(false);
@@ -595,11 +601,21 @@ export function AdminControlPanel() {
 
                 <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-4">
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Default Theme
+                    Saved Default Theme
                   </p>
                   <p className="mt-1 text-lg font-bold text-[#092B67] dark:text-white truncate">
-                    {draft.themes.defaultTheme === 'premium-3d' ? 'Premium 3D' : 'Classic QALB'}
+                    {serverBaseline.themes.defaultTheme === 'premium-3d'
+                      ? 'Premium 3D'
+                      : 'Classic QALB'}
                   </p>
+                  {draft.themes.defaultTheme !== serverBaseline.themes.defaultTheme && (
+                    <p className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300 truncate">
+                      Unsaved draft:{' '}
+                      {draft.themes.defaultTheme === 'premium-3d'
+                        ? 'Premium 3D'
+                        : 'Classic QALB'}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -847,7 +863,21 @@ export function AdminControlPanel() {
                 <div>
                   <h2 className="text-base font-bold">Default Preferences & Rollout Overrides</h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Defaults apply automatically to new visitors. Checking an override pushes that setting once to existing users on this revision.
+                    Publishing a new Default App Theme updates Guest Mode and signed-in devices automatically (unless a user selects a personal theme on the same revision).
+                  </p>
+                  <p className="mt-2 inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/70 dark:bg-emerald-950/25 px-2.5 py-1 text-[11px] font-medium text-emerald-900 dark:text-emerald-200">
+                    <span>
+                      Active saved Default Theme:{' '}
+                      <strong>
+                        {serverBaseline.themes.defaultTheme === 'premium-3d'
+                          ? 'QALB Premium 3D'
+                          : 'Classic QALB'}
+                      </strong>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>Rev #{serverBaseline.overrideRevision}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{new Date(serverBaseline.updatedAt).toLocaleString()}</span>
                   </p>
                 </div>
 

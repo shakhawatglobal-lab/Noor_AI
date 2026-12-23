@@ -831,7 +831,7 @@ async function routeRequest(
   if (method === 'GET' && pathname === '/api/config') {
     const config = await getAppRuntimeConfig(env.DB);
     return jsonResponse({ config }, 200, {
-      'Cache-Control': 'no-cache, must-revalidate',
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
     });
   }
 
@@ -862,18 +862,24 @@ async function routeRequest(
       getAdminBootstrapStatus(env.DB, env),
       getAppRuntimeConfig(env.DB),
     ]);
-    return jsonResponse({
-      admin: check.user,
-      bootstrapStatus,
-      config,
-    });
+    return jsonResponse(
+      {
+        admin: check.user,
+        bootstrapStatus,
+        config,
+      },
+      200,
+      { 'Cache-Control': 'no-store, no-cache, must-revalidate' }
+    );
   }
 
   if (method === 'GET' && pathname === '/api/admin/config') {
     const check = await requireAdmin(request, env);
     if ('response' in check) return check.response;
     const config = await getAppRuntimeConfig(env.DB);
-    return jsonResponse({ config });
+    return jsonResponse({ config }, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
   }
 
   if (method === 'PUT' && pathname === '/api/admin/config') {
@@ -885,7 +891,9 @@ async function routeRequest(
         return jsonResponse({ error: 'Configuration payload is required.' }, 400);
       }
       const saved = await saveAppRuntimeConfig(env.DB, body.config, check.user.email);
-      return jsonResponse({ config: saved });
+      return jsonResponse({ config: saved }, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
     } catch (err) {
       if (err instanceof HttpRequestError) {
         return jsonResponse({ error: err.message }, err.status);
@@ -901,7 +909,9 @@ async function routeRequest(
     const check = await requireAdminMutation(request, env);
     if ('response' in check) return check.response;
     const config = await resetAppRuntimeConfig(env.DB, check.user.email);
-    return jsonResponse({ config });
+    return jsonResponse({ config }, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
   }
 
   if (method === 'POST' && pathname === '/api/admin/logo') {

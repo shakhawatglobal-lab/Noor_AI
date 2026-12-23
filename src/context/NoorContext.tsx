@@ -83,13 +83,75 @@ import type {
   UserPreferences,
 } from '../types/noor';
 import {
+  CONFIG_DEFAULT_THEME_STORAGE_KEY,
+  CONFIG_REV_STORAGE_KEY,
   DEFAULT_APP_RUNTIME_CONFIG,
+  USER_THEME_OVERRIDE_REV_STORAGE_KEY,
   isFeatureEnabledInConfig,
   isToolEnabledInConfig,
   normalizeAppRuntimeConfig,
+  resolveConfigPreferencesPatch,
   resolveEffectiveAppTheme,
+  type ConfigSyncState,
 } from '../utils/appConfig';
 import { normalizeAppTheme } from '../utils/appTheme';
+
+function readConfigSyncState(): ConfigSyncState {
+  const empty: ConfigSyncState = {
+    lastAppliedRev: 0,
+    lastAppliedDefaultTheme: null,
+    userThemeOverrideRev: 0,
+  };
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return empty;
+  }
+  try {
+    const revRaw = Number(window.localStorage.getItem(CONFIG_REV_STORAGE_KEY) || '0');
+    const overrideRaw = Number(
+      window.localStorage.getItem(USER_THEME_OVERRIDE_REV_STORAGE_KEY) || '0'
+    );
+    const themeRaw = window.localStorage.getItem(CONFIG_DEFAULT_THEME_STORAGE_KEY);
+    return {
+      lastAppliedRev: Number.isFinite(revRaw) && revRaw > 0 ? Math.floor(revRaw) : 0,
+      lastAppliedDefaultTheme:
+        themeRaw === 'classic' || themeRaw === 'premium-3d' ? themeRaw : null,
+      userThemeOverrideRev:
+        Number.isFinite(overrideRaw) && overrideRaw > 0 ? Math.floor(overrideRaw) : 0,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function writeConfigSyncState(next: {
+  lastAppliedRev?: number;
+  lastAppliedDefaultTheme?: AppThemeId;
+  clearUserThemeOverride?: boolean;
+  userThemeOverrideRev?: number;
+}): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (typeof next.lastAppliedRev === 'number' && next.lastAppliedRev > 0) {
+      window.localStorage.setItem(CONFIG_REV_STORAGE_KEY, String(Math.floor(next.lastAppliedRev)));
+    }
+    if (next.lastAppliedDefaultTheme) {
+      window.localStorage.setItem(
+        CONFIG_DEFAULT_THEME_STORAGE_KEY,
+        next.lastAppliedDefaultTheme
+      );
+    }
+    if (next.clearUserThemeOverride) {
+      window.localStorage.removeItem(USER_THEME_OVERRIDE_REV_STORAGE_KEY);
+    } else if (typeof next.userThemeOverrideRev === 'number' && next.userThemeOverrideRev > 0) {
+      window.localStorage.setItem(
+        USER_THEME_OVERRIDE_REV_STORAGE_KEY,
+        String(Math.floor(next.userThemeOverrideRev))
+      );
+    }
+  } catch {
+    // ignore storage quota/privacy mode errors
+  }
+}
 import {
   buildGuestBackupPayload,
   mergeAuxiliaryBackupData,
@@ -1070,21 +1132,34 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         lastGpsFallbackRef.current = storedLastGps;
       }
 
+      const configSyncStateA = readConfigSyncState();
+      const hasCachedServerConfig = Boolean(storedConfig);
+
       const withHydratedGpsFallback = (snap: UserAccountSnapshot): UserAccountSnapshot => {
         const sanitized = sanitizePreferences(snap.preferences);
-        const resolvedAppTheme = resolveEffectiveAppTheme(sanitized.appTheme, hydratedConfig);
+        const configPatchA = hasCachedServerConfig
+          ? resolveConfigPreferencesPatch(hydratedConfig, sanitized, configSyncStateA).patch
+          : {};
+        const resolvedAppTheme = resolveEffectiveAppTheme(
+          configPatchA.appTheme ?? sanitized.appTheme,
+          hydratedConfig
+        );
+        const basePrefs: UserPreferences = {
+          ...sanitized,
+          ...configPatchA,
+          appTheme: resolvedAppTheme,
+        };
         if (
-          sanitized.locationAutoMode !== false &&
-          sanitized.location.source === 'preset' &&
+          basePrefs.locationAutoMode !== false &&
+          basePrefs.location.source === 'preset' &&
           lastGpsFallbackRef.current
         ) {
           const gpsLoc = lastGpsFallbackRef.current;
-          const effective = resolveEffectivePrayerSettings(sanitized, gpsLoc);
+          const effective = resolveEffectivePrayerSettings(basePrefs, gpsLoc);
           return {
             ...snap,
             preferences: {
-              ...sanitized,
-              appTheme: resolvedAppTheme,
+              ...basePrefs,
               location: gpsLoc,
               calculationMethod: effective.calculationMethod,
               calculationMethodAutoMode: effective.calculationMethodAutoMode,
@@ -1095,10 +1170,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         }
         return {
           ...snap,
-          preferences: {
-            ...sanitized,
-            appTheme: resolvedAppTheme,
-          },
+          preferences: basePrefs,
         };
       };
 
@@ -1176,6 +1248,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      let pendingConfigPrefsPatch: Partial<UserPreferences> = {};
+      let freshServerConfig: AppRuntimeConfig | null = null;
       try {
         const [cfgRes, pubCfgRes] = await Promise.allSettled([
           api.auth.getConfig(),
@@ -1186,47 +1260,68 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         }
         if (mounted && pubCfgRes.status === 'fulfilled' && pubCfgRes.value?.config) {
           const freshConfig = normalizeAppRuntimeConfig(pubCfgRes.value.config);
+          freshServerConfig = freshConfig;
           appConfigRef.current = freshConfig;
           setAppConfig(freshConfig);
           void offlineDb.saveAppConfig(freshConfig);
 
-          let lastRev = 0;
-          try {
-            lastRev = Number(window.localStorage.getItem('qalb_applied_config_rev') || '0') || 0;
-          } catch {
-            lastRev = 0;
-          }
           const curPrefs = stateSnapshotRef.current.preferences;
-          const patch: Partial<UserPreferences> = {};
-          if (freshConfig.overrideRevision > lastRev) {
-            if (freshConfig.themes.forcedKeys.includes('appTheme')) {
-              patch.appTheme = resolveEffectiveAppTheme(freshConfig.themes.defaultTheme, freshConfig);
-            }
-            if (freshConfig.themes.forcedKeys.includes('theme')) {
-              patch.theme = freshConfig.themes.defaultColorMode;
-            }
-            if (freshConfig.themes.forcedKeys.includes('language')) {
-              patch.language = freshConfig.themes.defaultLanguage;
-            }
-            try {
-              window.localStorage.setItem('qalb_applied_config_rev', String(freshConfig.overrideRevision));
-            } catch {
-              // ignore
-            }
-          }
-          const validAppTheme = resolveEffectiveAppTheme(patch.appTheme ?? curPrefs.appTheme, freshConfig);
-          if (validAppTheme !== curPrefs.appTheme) {
-            patch.appTheme = validAppTheme;
-          }
-          if (Object.keys(patch).length > 0) {
-            const nextPrefs = sanitizePreferences({ ...curPrefs, ...patch });
+          const configSync = resolveConfigPreferencesPatch(
+            freshConfig,
+            curPrefs,
+            readConfigSyncState()
+          );
+          pendingConfigPrefsPatch = configSync.patch;
+
+          if (Object.keys(configSync.patch).length > 0) {
+            const nextPrefs = sanitizePreferences({ ...curPrefs, ...configSync.patch });
+            const nextSnap: UserAccountSnapshot = {
+              ...stateSnapshotRef.current,
+              preferences: nextPrefs,
+            };
             setPreferences(nextPrefs);
-            stateSnapshotRef.current = { ...stateSnapshotRef.current, preferences: nextPrefs };
+            stateSnapshotRef.current = nextSnap;
+            await persistSnapshotLocally(nextSnap, Boolean(authUserRef.current));
           }
+
+          writeConfigSyncState({
+            lastAppliedRev: configSync.nextLastAppliedRev,
+            lastAppliedDefaultTheme: configSync.nextLastAppliedDefaultTheme,
+            clearUserThemeOverride: configSync.clearUserThemeOverride,
+          });
         }
       } catch {
         // non-fatal
       }
+
+      const overlayConfigPrefsPatch = (
+        snap: UserAccountSnapshot
+      ): { snapshot: UserAccountSnapshot; changed: boolean } => {
+        if (!freshServerConfig) {
+          return { snapshot: snap, changed: false };
+        }
+        const incomingPrefs = sanitizePreferences(snap.preferences);
+        const mergedPatch: Partial<UserPreferences> = { ...pendingConfigPrefsPatch };
+        const clampedTheme = resolveEffectiveAppTheme(
+          mergedPatch.appTheme ?? incomingPrefs.appTheme,
+          freshServerConfig
+        );
+        if (clampedTheme !== incomingPrefs.appTheme) {
+          mergedPatch.appTheme = clampedTheme;
+        }
+        const keys = Object.keys(mergedPatch) as Array<keyof UserPreferences>;
+        const changed = keys.some((k) => mergedPatch[k] !== incomingPrefs[k]);
+        if (!changed) {
+          return { snapshot: snap, changed: false };
+        }
+        return {
+          snapshot: {
+            ...snap,
+            preferences: sanitizePreferences({ ...incomingPrefs, ...mergedPatch }),
+          },
+          changed: true,
+        };
+      };
 
       const preserveActiveGpsLocation = (serverSnap: UserAccountSnapshot): UserAccountSnapshot => {
         const currentPrefs = stateSnapshotRef.current.preferences;
@@ -1305,14 +1400,35 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             } else {
               const cloud = await api.account.getData();
               if (cloud.snapshot) {
-                const mergedSnap = preserveActiveGpsLocation(cloud.snapshot);
+                const gpsMerged = preserveActiveGpsLocation(cloud.snapshot);
+                const { snapshot: mergedSnap, changed: configChanged } =
+                  overlayConfigPrefsPatch(gpsMerged);
                 applySnapshotToState(mergedSnap);
-                await offlineDb.saveAccountSnapshot(me.user.id, {
-                  snapshot: mergedSnap,
-                  updatedAt: cloud.updatedAt ?? new Date().toISOString(),
-                  dirtySync: false,
-                });
-                setLastSyncedAt(cloud.updatedAt);
+                if (configChanged) {
+                  try {
+                    const synced = await api.account.saveData(mergedSnap);
+                    await offlineDb.saveAccountSnapshot(me.user.id, {
+                      snapshot: synced.snapshot,
+                      updatedAt: synced.updatedAt,
+                      dirtySync: false,
+                    });
+                    setLastSyncedAt(synced.updatedAt);
+                  } catch {
+                    await offlineDb.saveAccountSnapshot(me.user.id, {
+                      snapshot: mergedSnap,
+                      updatedAt: cloud.updatedAt ?? new Date().toISOString(),
+                      dirtySync: true,
+                    });
+                    setLastSyncedAt(cloud.updatedAt);
+                  }
+                } else {
+                  await offlineDb.saveAccountSnapshot(me.user.id, {
+                    snapshot: mergedSnap,
+                    updatedAt: cloud.updatedAt ?? new Date().toISOString(),
+                    dirtySync: false,
+                  });
+                  setLastSyncedAt(cloud.updatedAt);
+                }
               }
               setSyncStatus('synced');
             }
@@ -1347,7 +1463,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         }
         const data = await api.getState();
         if (!mounted) return;
-        const serverSnap = preserveActiveGpsLocation({
+        const rawServerSnap = preserveActiveGpsLocation({
           preferences: sanitizePreferences(data.preferences),
           bookmarks: data.bookmarks ?? [],
           favorites: data.favorites ?? [],
@@ -1363,7 +1479,12 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
               : stateSnapshotRef.current.announcementStates
           ),
         });
+        const { snapshot: serverSnap, changed: guestConfigChanged } =
+          overlayConfigPrefsPatch(rawServerSnap);
         applySnapshotToState(serverSnap);
+        if (guestConfigChanged) {
+          void api.savePreferences(serverSnap.preferences).catch(() => {});
+        }
         const hydratedConvId = data.activeConversationId ?? 'conv-default';
         const hydratedMessages =
           Array.isArray(data.chatMessages) && data.chatMessages.length > 0
@@ -1377,7 +1498,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         await offlineDb.saveGuestSnapshot({
           snapshot: serverSnap,
           updatedAt: new Date().toISOString(),
-          dirtySync: false,
+          dirtySync: guestConfigChanged,
         });
         setLastSyncedAt(new Date().toISOString());
         setSyncStatus('synced');
@@ -2277,6 +2398,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     async (themeId: AppThemeId) => {
       const normalized = normalizeAppTheme(themeId);
       const effective = resolveEffectiveAppTheme(normalized, appConfigRef.current);
+      writeConfigSyncState({
+        userThemeOverrideRev: appConfigRef.current.overrideRevision,
+      });
       await updatePreferences({
         appTheme: effective,
       });
@@ -2289,6 +2413,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     const currentAppTheme = normalizeAppTheme(stateSnapshotRef.current.preferences.appTheme);
     const candidate: AppThemeId = currentAppTheme === 'premium-3d' ? 'classic' : 'premium-3d';
     const next = resolveEffectiveAppTheme(candidate, cfg);
+    writeConfigSyncState({
+      userThemeOverrideRev: cfg.overrideRevision,
+    });
     void updatePreferences({
       appTheme: next,
     });
@@ -2949,12 +3076,31 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         setPendingMergeSummary(guestSummary);
         setSyncStatus('synced');
       } else if (cloud.snapshot) {
-        applySnapshotToState(cloud.snapshot);
+        const cfg = appConfigRef.current;
+        const syncPatch = resolveConfigPreferencesPatch(
+          cfg,
+          cloud.snapshot.preferences,
+          readConfigSyncState()
+        );
+        const mergedCloudSnap: UserAccountSnapshot =
+          Object.keys(syncPatch.patch).length > 0
+            ? {
+                ...cloud.snapshot,
+                preferences: sanitizePreferences({
+                  ...cloud.snapshot.preferences,
+                  ...syncPatch.patch,
+                }),
+              }
+            : cloud.snapshot;
+        applySnapshotToState(mergedCloudSnap);
         await offlineDb.saveAccountSnapshot(user.id, {
-          snapshot: cloud.snapshot,
+          snapshot: mergedCloudSnap,
           updatedAt: cloud.updatedAt ?? new Date().toISOString(),
-          dirtySync: false,
+          dirtySync: Object.keys(syncPatch.patch).length > 0,
         });
+        if (Object.keys(syncPatch.patch).length > 0) {
+          void api.account.saveData(mergedCloudSnap).catch(() => {});
+        }
         setLastSyncedAt(cloud.updatedAt);
         setSyncStatus('synced');
       }
@@ -3284,12 +3430,33 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       setProfileAvatarUrl(
         guestAvatar && isValidSafeAvatarSrc(guestAvatar) ? guestAvatar : null
       );
+      const activeCfg = appConfigRef.current;
       if (guestEnv?.snapshot) {
-        applySnapshotToState(guestEnv.snapshot);
+        const cfgPatch = resolveConfigPreferencesPatch(
+          activeCfg,
+          guestEnv.snapshot.preferences,
+          readConfigSyncState()
+        );
+        const nextGuestSnap =
+          Object.keys(cfgPatch.patch).length > 0
+            ? {
+                ...guestEnv.snapshot,
+                preferences: sanitizePreferences({
+                  ...guestEnv.snapshot.preferences,
+                  ...cfgPatch.patch,
+                }),
+              }
+            : guestEnv.snapshot;
+        applySnapshotToState(nextGuestSnap);
       } else {
         applySnapshotToState({
           ...stateSnapshotRef.current,
-          preferences: sanitizePreferences(FALLBACK_PREFS),
+          preferences: sanitizePreferences({
+            ...FALLBACK_PREFS,
+            appTheme: resolveEffectiveAppTheme(activeCfg.themes.defaultTheme, activeCfg),
+            theme: activeCfg.themes.defaultColorMode,
+            language: activeCfg.themes.defaultLanguage,
+          }),
           bookmarks: [],
           favorites: [],
           readingProgress: DEFAULT_READING_PROGRESS,
@@ -3848,33 +4015,33 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
   const applyPublishedAppConfig = useCallback(
     async (nextConfig: AppRuntimeConfig) => {
+      const prevConfig = appConfigRef.current;
       const normalized = normalizeAppRuntimeConfig(nextConfig);
       appConfigRef.current = normalized;
       setAppConfig(normalized);
       await offlineDb.saveAppConfig(normalized);
 
       const curPrefs = stateSnapshotRef.current.preferences;
-      const patch: Partial<UserPreferences> = {};
-      if (normalized.themes.forcedKeys.includes('appTheme')) {
-        patch.appTheme = resolveEffectiveAppTheme(normalized.themes.defaultTheme, normalized);
-      }
-      if (normalized.themes.forcedKeys.includes('theme')) {
-        patch.theme = normalized.themes.defaultColorMode;
-      }
-      if (normalized.themes.forcedKeys.includes('language')) {
-        patch.language = normalized.themes.defaultLanguage;
-      }
-      const effectiveTheme = resolveEffectiveAppTheme(patch.appTheme ?? curPrefs.appTheme, normalized);
-      if (effectiveTheme !== curPrefs.appTheme) {
-        patch.appTheme = effectiveTheme;
-      }
-      try {
-        window.localStorage.setItem('qalb_applied_config_rev', String(normalized.overrideRevision));
-      } catch {
-        // ignore
-      }
-      if (Object.keys(patch).length > 0) {
-        await updatePreferences(patch);
+      const defaultThemeChanged =
+        prevConfig.themes.defaultTheme !== normalized.themes.defaultTheme;
+      const configSync = resolveConfigPreferencesPatch(
+        normalized,
+        curPrefs,
+        readConfigSyncState(),
+        {
+          forceApplyDefaultTheme:
+            defaultThemeChanged || normalized.themes.forcedKeys.includes('appTheme'),
+        }
+      );
+
+      writeConfigSyncState({
+        lastAppliedRev: configSync.nextLastAppliedRev,
+        lastAppliedDefaultTheme: configSync.nextLastAppliedDefaultTheme,
+        clearUserThemeOverride: configSync.clearUserThemeOverride,
+      });
+
+      if (Object.keys(configSync.patch).length > 0) {
+        await updatePreferences(configSync.patch);
       }
     },
     [updatePreferences]
