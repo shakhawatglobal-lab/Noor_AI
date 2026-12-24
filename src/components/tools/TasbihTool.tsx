@@ -105,8 +105,58 @@ export function TasbihTool() {
 
   const [Tasbih3DView, setTasbih3DView] = useState(() => createTasbih3DView());
   const [tasbih3DRetryKey, setTasbih3DRetryKey] = useState(0);
+  const [hasOpened3D, setHasOpened3D] = useState(() => designMode === '3d');
   const [sessions, setSessions] = useState<TasbihSessionRecord[]>([]);
   const audioCtxRef = useRef<AudioContext | null>(null);
+
+  useEffect(() => {
+    if (designMode === '3d') {
+      setHasOpened3D(true);
+    }
+  }, [designMode]);
+
+  // Idle-prefetch the 3D Tasbih chunk in the background when Classic mode is shown
+  // so first-time switching to 3D mode doesn't wait on network download.
+  useEffect(() => {
+    if (!mode3dEnabled || hasOpened3D || typeof window === 'undefined') return;
+    const conn = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string } })
+      .connection;
+    if (conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') {
+      return;
+    }
+
+    let cancelled = false;
+    const prefetch = () => {
+      if (!cancelled) {
+        void import('./Tasbih3DView').catch(() => {});
+      }
+    };
+
+    const ric = (window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    });
+    if (typeof ric.requestIdleCallback === 'function') {
+      const id = ric.requestIdleCallback(prefetch, { timeout: 2500 });
+      return () => {
+        cancelled = true;
+        ric.cancelIdleCallback?.(id);
+      };
+    }
+    const timer = window.setTimeout(prefetch, 1200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [mode3dEnabled, hasOpened3D]);
+
+  const handleToggleSound = useCallback(() => {
+    setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }));
+  }, []);
+
+  const handleToggleVibration = useCallback(() => {
+    setFeedbackPrefs((p) => ({ ...p, vibrationEnabled: !p.vibrationEnabled }));
+  }, []);
 
   useEffect(() => {
     void offlineDb.getTasbihSessions().then(setSessions);
@@ -591,8 +641,8 @@ export function TasbihTool() {
       {/* MAIN TASBIH DEVICE STAGE (Classic or Lazy-Loaded Interactive 3D Tasbih) */}
       {activeItem && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {designMode === '3d' ? (
-            <div className="lg:col-span-7">
+          {hasOpened3D && mode3dEnabled && (
+            <div className={designMode === '3d' ? 'lg:col-span-7' : 'hidden'}>
               <ErrorBoundary
                 key={`tasbih-3d-eb-${tasbih3DRetryKey}`}
                 title="3D Tasbih Temporarily Unavailable"
@@ -641,16 +691,10 @@ export function TasbihTool() {
                     cycleJustCompleted={cycleJustCompleted}
                     saveConfirm={saveConfirm}
                     canUndo={activeItem.count > 0}
+                    isActive={designMode === '3d'}
                     targetPresets={targetPresets}
-                    onToggleSound={() =>
-                      setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
-                    }
-                    onToggleVibration={() =>
-                      setFeedbackPrefs((p) => ({
-                        ...p,
-                        vibrationEnabled: !p.vibrationEnabled,
-                      }))
-                    }
+                    onToggleSound={handleToggleSound}
+                    onToggleVibration={handleToggleVibration}
                     onCommitBeadCount={handleBead3DCommit}
                     onUndo={handleUndo}
                     onReset={handleReset}
@@ -660,7 +704,8 @@ export function TasbihTool() {
                 </Suspense>
               </ErrorBoundary>
             </div>
-          ) : (
+          )}
+          {designMode !== '3d' && (
             /* Sculpted Physical 3D Digital Tasbih Chassis (Existing Classic Design) */
             <div className="lg:col-span-7 flex justify-center">
               <div

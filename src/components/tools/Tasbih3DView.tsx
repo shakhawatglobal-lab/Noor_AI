@@ -24,6 +24,7 @@ export interface Tasbih3DViewProps {
   cycleJustCompleted: boolean;
   saveConfirm: boolean;
   canUndo: boolean;
+  isActive?: boolean;
   targetPresets?: number[];
   onToggleSound: () => void;
   onToggleVibration: () => void;
@@ -150,18 +151,14 @@ function computeRingLayout(
   };
 }
 
-function canAttemptWebGL(): boolean {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-  try {
-    const canvas = document.createElement('canvas');
-    const gl =
-      canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: false }) ||
-      canvas.getContext('webgl', { failIfMajorPerformanceCaveat: false });
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return Boolean(gl);
-  } catch {
-    return false;
+function isMobileOrWebView(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|wv\)/i.test(ua)) {
+    return true;
   }
+  const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
+  return Boolean(coarsePointer && (window.innerWidth || 0) <= 1024);
 }
 
 function mulberry32(seed: number): () => number {
@@ -175,7 +172,14 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+// Module-level caches for pure 2D procedural canvases so switching/retrying never regenerates mineral textures
+const gemCanvasCache: Partial<Record<GemType, HTMLCanvasElement>> = {};
+let radialShadowCanvasCache: HTMLCanvasElement | null = null;
+
 function createGemstoneCanvasTexture(gem: GemType): HTMLCanvasElement {
+  const cached = gemCanvasCache[gem];
+  if (cached) return cached;
+
   const w = 256;
   const h = 128;
   const canvas = document.createElement('canvas');
@@ -270,10 +274,13 @@ function createGemstoneCanvasTexture(gem: GemType): HTMLCanvasElement {
   }
   ctx.globalAlpha = 1;
 
+  gemCanvasCache[gem] = canvas;
   return canvas;
 }
 
 function createRadialShadowCanvas(): HTMLCanvasElement {
+  if (radialShadowCanvasCache) return radialShadowCanvasCache;
+
   const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -285,6 +292,7 @@ function createRadialShadowCanvas(): HTMLCanvasElement {
   g.addColorStop(1, 'rgba(12, 30, 56, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
+  radialShadowCanvasCache = canvas;
   return canvas;
 }
 
@@ -315,7 +323,7 @@ interface BeadSlot {
   assignedGem: GemType | null;
 }
 
-export function Tasbih3DView({
+function Tasbih3DViewInner({
   activeItem,
   lang,
   t,
@@ -324,6 +332,7 @@ export function Tasbih3DView({
   cycleJustCompleted,
   saveConfirm,
   canUndo,
+  isActive = true,
   targetPresets,
   onToggleSound,
   onToggleVibration,
@@ -334,9 +343,10 @@ export function Tasbih3DView({
   onTargetChange,
 }: Tasbih3DViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [fallbackMode, setFallbackMode] = useState<'none' | 'unavailable' | 'context_lost'>(() =>
-    canAttemptWebGL() ? 'none' : 'unavailable'
-  );
+  const [fallbackMode, setFallbackMode] = useState<'none' | 'unavailable' | 'context_lost'>('none');
+  const [initState, setInitState] = useState<'initializing' | 'ready' | 'error'>('initializing');
+  const [initErrorMsg, setInitErrorMsg] = useState<string>('');
+  const [initAttempt, setInitAttempt] = useState(0);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -354,6 +364,7 @@ export function Tasbih3DView({
   const itemIdRef = useRef(activeItem.id);
   const holdCompletedRef = useRef(holdCompletedRing);
   const reducedMotionRef = useRef(prefersReducedMotion);
+  const isActiveRef = useRef(isActive);
   const onCommitBeadRef = useRef(onCommitBeadCount);
 
   countRef.current = activeItem.count;
@@ -361,6 +372,7 @@ export function Tasbih3DView({
   itemIdRef.current = activeItem.id;
   holdCompletedRef.current = holdCompletedRing;
   reducedMotionRef.current = prefersReducedMotion;
+  isActiveRef.current = isActive;
   onCommitBeadRef.current = onCommitBeadCount;
 
   useEffect(() => {
@@ -390,8 +402,9 @@ export function Tasbih3DView({
     return undefined;
   }, [activeItem.count, activeItem.target, activeItem.id]);
 
-  // Ref hook so Three.js scene reconciles whenever count/target/item/hold state updates
+  // Ref hooks so Three.js scene reconciles & pauses/resumes without recreating the WebGL context
   const syncSceneTargetsRef = useRef<(snap?: boolean) => void>(() => {});
+  const setLoopActiveRef = useRef<(active: boolean) => void>(() => {});
   const lastLayoutKeyRef = useRef<string>('');
 
   useEffect(() => {
@@ -400,79 +413,133 @@ export function Tasbih3DView({
     syncSceneTargetsRef.current(itemChanged);
   }, [activeItem.count, activeItem.target, activeItem.id, holdCompletedRing]);
 
-  // WebGL 3D Scene Setup & Interactive Bead Physics Loop
+  useEffect(() => {
+    setLoopActiveRef.current(isActive);
+    if (isActive) {
+      syncSceneTargetsRef.current(true);
+    }
+  }, [isActive]);
+
+  // WebGL 3D Scene Setup & Interactive Bead Physics Loop (created once, paused when hidden)
   useEffect(() => {
     if (fallbackMode !== 'none') return;
     const container = containerRef.current;
     if (!container) return;
 
     let disposed = false;
+    let initRafId = 0;
     let renderer: THREE.WebGLRenderer | null = null;
     let resizeObserver: ResizeObserver | null = null;
     let frameId = 0;
+    let loopRunning = false;
+    let firstFrameReported = false;
     let isSoftwareGl = false;
+    const isMobile = isMobileOrWebView();
 
     const disposableGeometries: THREE.BufferGeometry[] = [];
     const disposableMaterials: THREE.Material[] = [];
     const disposableTextures: THREE.Texture[] = [];
     let envRenderTarget: THREE.WebGLRenderTarget | null = null;
 
+    setInitState('initializing');
+    setInitErrorMsg('');
+
     const handleContextLost = (e: Event) => {
       e.preventDefault();
+      loopRunning = false;
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(frameId);
       setFallbackMode('context_lost');
     };
     const handleContextRestored = () => {
       setFallbackMode('none');
+      setInitAttempt((a) => a + 1);
     };
 
-    try {
-      const width = Math.max(container.clientWidth, 280);
-      const height = Math.max(container.clientHeight, 300);
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        setLoopActiveRef.current(false);
+      } else if (isActiveRef.current) {
+        setLoopActiveRef.current(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
-      renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        alpha: true,
-        powerPreference: 'high-performance',
-      });
+    // Defer heavy WebGL creation by one animation frame so the Tasbih stage & counter paint immediately
+    initRafId = window.requestAnimationFrame(() => {
+      if (disposed) return;
 
-      const gl = renderer.getContext();
-      const debugExt = gl.getExtension('WEBGL_debug_renderer_info');
-      const gpuParam = debugExt ? debugExt.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-      const rendererStr = String(gl.getParameter(gpuParam) || '');
-      isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererStr);
+      try {
+        const width = Math.max(container.clientWidth, 280);
+        const height = Math.max(container.clientHeight, 300);
 
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(width, height);
-      renderer.setClearColor(0x000000, 0);
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.1;
-      renderer.shadowMap.enabled = !isSoftwareGl;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        const testCanvas = document.createElement('canvas');
+        const createdContext =
+          testCanvas.getContext('webgl2', {
+            alpha: true,
+            antialias: !isMobile,
+            powerPreference: 'high-performance',
+            failIfMajorPerformanceCaveat: false,
+          }) ||
+          testCanvas.getContext('webgl', {
+            alpha: true,
+            antialias: !isMobile,
+            powerPreference: 'high-performance',
+            failIfMajorPerformanceCaveat: false,
+          });
 
-      const canvas = renderer.domElement;
-      canvas.style.display = 'block';
-      canvas.style.width = '100%';
-      canvas.style.height = '100%';
-      canvas.style.touchAction = 'none';
-      canvas.style.userSelect = 'none';
-      canvas.setAttribute('aria-label', 'Interactive 3D Tasbih Beads');
+        if (!createdContext) {
+          setFallbackMode('unavailable');
+          setInitState('ready');
+          return;
+        }
 
-      canvas.addEventListener('webglcontextlost', handleContextLost);
-      canvas.addEventListener('webglcontextrestored', handleContextRestored);
+        const debugExt = createdContext.getExtension('WEBGL_debug_renderer_info');
+        const gpuParam = debugExt ? debugExt.UNMASKED_RENDERER_WEBGL : createdContext.RENDERER;
+        const rendererStr = String(createdContext.getParameter(gpuParam) || '');
+        isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererStr);
 
-      container.innerHTML = '';
-      container.appendChild(canvas);
+        renderer = new THREE.WebGLRenderer({
+          canvas: testCanvas,
+          context: createdContext as WebGLRenderingContext | WebGL2RenderingContext,
+          antialias: !isMobile && !isSoftwareGl,
+          alpha: true,
+          powerPreference: 'high-performance',
+        });
 
-      const scene = new THREE.Scene();
+        const maxDpr = isSoftwareGl ? 1 : isMobile ? 1.5 : 2;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+        renderer.setSize(width, height);
+        renderer.setClearColor(0x000000, 0);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.1;
+        renderer.shadowMap.enabled = !isSoftwareGl;
+        renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
-      // Studio Environment Reflections for Realistic Gemstone Clearcoat & Rose/Warm Gold Metals
-      const pmremGenerator = new THREE.PMREMGenerator(renderer);
-      const roomEnv = new RoomEnvironment();
-      envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
-      scene.environment = envRenderTarget.texture;
-      roomEnv.dispose();
-      pmremGenerator.dispose();
+        const canvas = renderer.domElement;
+        canvas.style.display = 'block';
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        canvas.style.touchAction = 'none';
+        canvas.style.userSelect = 'none';
+        canvas.setAttribute('aria-label', 'Interactive 3D Tasbih Beads');
+
+        canvas.addEventListener('webglcontextlost', handleContextLost);
+        canvas.addEventListener('webglcontextrestored', handleContextRestored);
+
+        container.innerHTML = '';
+        container.appendChild(canvas);
+
+        const scene = new THREE.Scene();
+
+        // Studio Environment Reflections for Realistic Gemstone Clearcoat & Rose/Warm Gold Metals
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+        scene.environment = envRenderTarget.texture;
+        roomEnv.dispose();
+        pmremGenerator.dispose();
 
       // Camera calibrated so entire ring + tassel fits cleanly on portrait mobile and desktop
       const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
@@ -494,8 +561,9 @@ export function Tasbih3DView({
       const keyLight = new THREE.DirectionalLight('#fff6e5', 2.15);
       keyLight.position.set(2.8, 4.2, 5.4);
       if (!isSoftwareGl) {
+        const shadowSize = isMobile ? 512 : 1024;
         keyLight.castShadow = true;
-        keyLight.shadow.mapSize.set(1024, 1024);
+        keyLight.shadow.mapSize.set(shadowSize, shadowSize);
         keyLight.shadow.camera.near = 1;
         keyLight.shadow.camera.far = 14;
         keyLight.shadow.camera.left = -3.1;
@@ -514,7 +582,8 @@ export function Tasbih3DView({
       roseRimLight.position.set(-3.4, -2.2, -2.8);
       scene.add(roseRimLight);
 
-      const turquoiseRim = new THREE.PointLight('#5eead4', 1.1, 14);
+      // Lightweight DirectionalLight rim (avoids per-fragment PointLight attenuation math on mobile GPUs)
+      const turquoiseRim = new THREE.DirectionalLight('#5eead4', 0.85);
       turquoiseRim.position.set(-2.6, 2.2, 2.6);
       scene.add(turquoiseRim);
 
@@ -533,7 +602,12 @@ export function Tasbih3DView({
       scene.add(tasbihRoot);
 
       // Connecting Thread (Luminous Brushed Warm-Gold Torus)
-      const threadGeo = new THREE.TorusGeometry(RING_RADIUS, 0.022, 16, 128);
+      const threadGeo = new THREE.TorusGeometry(
+        RING_RADIUS,
+        0.022,
+        isMobile ? 10 : 14,
+        isMobile ? 72 : 96
+      );
       const warmGoldMat = new THREE.MeshPhysicalMaterial({
         color: 0xe6b85c,
         metalness: 0.92,
@@ -561,7 +635,7 @@ export function Tasbih3DView({
       disposableMaterials.push(warmGoldMat, roseGoldMat, threadMat);
 
       const threadMesh = new THREE.Mesh(threadGeo, threadMat);
-      threadMesh.castShadow = !isSoftwareGl;
+      threadMesh.castShadow = false;
       tasbihRoot.add(threadMesh);
 
       // Decorative Composite Multi-Part Imam Bead & Tassel at Bottom (6 o'clock)
@@ -570,12 +644,17 @@ export function Tasbih3DView({
       tasbihRoot.add(imamPivot);
 
       // 1. Top Pearl-Rose Collar Ring
-      const imamCollarGeo = new THREE.TorusGeometry(0.11, 0.032, 14, 32);
+      const imamCollarGeo = new THREE.TorusGeometry(
+        0.11,
+        0.032,
+        isMobile ? 10 : 14,
+        isMobile ? 22 : 32
+      );
       disposableGeometries.push(imamCollarGeo);
       const imamTopCollar = new THREE.Mesh(imamCollarGeo, roseGoldMat);
       imamTopCollar.rotation.x = Math.PI * 0.5;
       imamTopCollar.position.y = 0.21;
-      imamTopCollar.castShadow = !isSoftwareGl;
+      imamTopCollar.castShadow = false;
       imamPivot.add(imamTopCollar);
 
       // 2. Sculpted Lathe Teardrop/Urn Imam Bead Body
@@ -590,14 +669,19 @@ export function Tasbih3DView({
         new THREE.Vector2(0.065, -0.27),
         new THREE.Vector2(0.001, -0.28),
       ];
-      const imamBodyGeo = new THREE.LatheGeometry(imamProfile, 36);
+      const imamBodyGeo = new THREE.LatheGeometry(imamProfile, isMobile ? 24 : 32);
       disposableGeometries.push(imamBodyGeo);
       const imamBodyMesh = new THREE.Mesh(imamBodyGeo, warmGoldMat);
       imamBodyMesh.castShadow = !isSoftwareGl;
       imamPivot.add(imamBodyMesh);
 
       // 3. Rose-Gold Waist Filigree Band
-      const imamBandGeo = new THREE.TorusGeometry(0.174, 0.024, 14, 36);
+      const imamBandGeo = new THREE.TorusGeometry(
+        0.174,
+        0.024,
+        isMobile ? 10 : 14,
+        isMobile ? 24 : 32
+      );
       disposableGeometries.push(imamBandGeo);
       const imamBand = new THREE.Mesh(imamBandGeo, roseGoldMat);
       imamBand.rotation.x = Math.PI * 0.5;
@@ -605,7 +689,7 @@ export function Tasbih3DView({
       imamPivot.add(imamBand);
 
       // 4. Turquoise Jewel Cabochon Accent on Imam Waist
-      const jewelCapGeo = new THREE.SphereGeometry(0.056, 20, 16);
+      const jewelCapGeo = new THREE.SphereGeometry(0.056, isMobile ? 14 : 20, isMobile ? 12 : 16);
       const jewelCapMat = new THREE.MeshPhysicalMaterial({
         color: 0x14b8a6,
         roughness: 0.1,
@@ -625,13 +709,18 @@ export function Tasbih3DView({
       tasselSwingGroup.position.set(0, -0.26, 0);
       imamPivot.add(tasselSwingGroup);
 
-      const tasselRingGeo = new THREE.TorusGeometry(0.078, 0.02, 12, 28);
+      const tasselRingGeo = new THREE.TorusGeometry(
+        0.078,
+        0.02,
+        isMobile ? 8 : 12,
+        isMobile ? 18 : 26
+      );
       disposableGeometries.push(tasselRingGeo);
       const tasselKnot = new THREE.Mesh(tasselRingGeo, roseGoldMat);
       tasselKnot.rotation.x = Math.PI * 0.5;
       tasselSwingGroup.add(tasselKnot);
 
-      const strandGeo = new THREE.CylinderGeometry(0.013, 0.024, 0.58, 10);
+      const strandGeo = new THREE.CylinderGeometry(0.013, 0.024, 0.58, isMobile ? 6 : 8);
       const silkGoldMat = new THREE.MeshStandardMaterial({
         color: 0xd8a84e,
         roughness: 0.52,
@@ -654,11 +743,12 @@ export function Tasbih3DView({
         );
         strand.position.set(offsetNorm * 0.085, -0.31, (i % 2 === 0 ? 1 : -1) * 0.018);
         strand.rotation.z = offsetNorm * 0.13;
-        strand.castShadow = !isSoftwareGl;
+        strand.castShadow = false;
         tasselSwingGroup.add(strand);
       }
 
-      // Procedural Gemstone Materials (5 Jewel Finishes)
+      // Procedural Gemstone Materials (5 Jewel Finishes, backed by cached 2D canvases)
+      const maxAniso = Math.min(isMobile ? 2 : 4, renderer!.capabilities.getMaxAnisotropy());
       const gemMaterials: Record<GemType, THREE.MeshPhysicalMaterial> = {} as Record<
         GemType,
         THREE.MeshPhysicalMaterial
@@ -670,7 +760,7 @@ export function Tasbih3DView({
           tex.colorSpace = THREE.SRGBColorSpace;
           tex.wrapS = THREE.RepeatWrapping;
           tex.wrapT = THREE.ClampToEdgeWrapping;
-          tex.anisotropy = Math.min(4, renderer!.capabilities.getMaxAnisotropy());
+          tex.anisotropy = maxAniso;
           disposableTextures.push(tex);
 
           const mat = new THREE.MeshPhysicalMaterial({
@@ -688,9 +778,22 @@ export function Tasbih3DView({
       );
 
       // Shared Bead Geometries (3-part composite per bead: Gemstone Sphere + 2 Rose-Gold Ferrules)
-      const beadSphereGeo = new THREE.SphereGeometry(BEAD_RADIUS, 34, 24);
-      const ferruleGeo = new THREE.TorusGeometry(0.082, 0.022, 10, 24);
-      const activeHaloGeo = new THREE.RingGeometry(BEAD_RADIUS * 1.12, BEAD_RADIUS * 1.28, 36);
+      const beadSphereGeo = new THREE.SphereGeometry(
+        BEAD_RADIUS,
+        isMobile ? 22 : 30,
+        isMobile ? 16 : 22
+      );
+      const ferruleGeo = new THREE.TorusGeometry(
+        0.082,
+        0.022,
+        isMobile ? 8 : 10,
+        isMobile ? 16 : 22
+      );
+      const activeHaloGeo = new THREE.RingGeometry(
+        BEAD_RADIUS * 1.12,
+        BEAD_RADIUS * 1.28,
+        isMobile ? 28 : 36
+      );
       const activeHaloMat = new THREE.MeshBasicMaterial({
         color: 0xfbbf24,
         transparent: true,
@@ -1136,7 +1239,7 @@ export function Tasbih3DView({
       };
 
       const tick = () => {
-        if (disposed || !renderer) return;
+        if (disposed || !renderer || !loopRunning) return;
         const now = performance.now();
         const dt = Math.min(0.05, Math.max(0.004, (now - prevTime) / 1000));
         prevTime = now;
@@ -1226,6 +1329,12 @@ export function Tasbih3DView({
         }
 
         renderer.render(scene, camera);
+
+        if (!firstFrameReported) {
+          firstFrameReported = true;
+          setInitState('ready');
+        }
+
         if (isSoftwareGl) {
           afterDraw(tick);
         } else {
@@ -1233,20 +1342,54 @@ export function Tasbih3DView({
         }
       };
 
-      if (!isSoftwareGl) {
-        renderer.compile(scene, camera);
+      const setLoopActive = (active: boolean) => {
+        if (disposed || !renderer) return;
+        const shouldRun = active && !document.hidden;
+        if (shouldRun === loopRunning) return;
+        loopRunning = shouldRun;
+        if (shouldRun) {
+          const w = Math.max(container.clientWidth, 0);
+          const h = Math.max(container.clientHeight, 0);
+          if (w >= 10 && h >= 10) {
+            fitCameraToViewport(w, h);
+            renderer.setSize(w, h);
+          }
+          prevTime = performance.now();
+          tick();
+        } else {
+          window.cancelAnimationFrame(frameId);
+          window.clearTimeout(frameId);
+        }
+      };
+
+      setLoopActiveRef.current = setLoopActive;
+      setLoopActive(isActiveRef.current);
+      if (!isActiveRef.current && !firstFrameReported) {
+        firstFrameReported = true;
+        setInitState('ready');
       }
-      tick();
-    } catch {
-      setFallbackMode('unavailable');
-    }
+      } catch (err) {
+        if (!disposed) {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Unable to initialize the 3D scene on this device.';
+          setInitErrorMsg(message);
+          setInitState('error');
+        }
+      }
+    });
 
     return () => {
       disposed = true;
+      loopRunning = false;
+      window.cancelAnimationFrame(initRafId);
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       resizeObserver?.disconnect();
       syncSceneTargetsRef.current = () => {};
+      setLoopActiveRef.current = () => {};
       disposableGeometries.forEach((g) => g.dispose());
       disposableMaterials.forEach((m) => m.dispose());
       disposableTextures.forEach((tx) => tx.dispose());
@@ -1260,7 +1403,7 @@ export function Tasbih3DView({
         container.innerHTML = '';
       }
     };
-  }, [fallbackMode]);
+  }, [fallbackMode, initAttempt]);
 
   // Interactive 2D SVG Fallback state (used ONLY if WebGL is unavailable or context is lost)
   const fallbackLayout = useMemo(
@@ -1427,11 +1570,58 @@ export function Tasbih3DView({
         {/* Interactive 3D Bead Canvas Stage */}
         <div className="relative mx-auto w-full max-w-[540px] h-[340px] sm:h-[400px]">
           {fallbackMode === 'none' ? (
-            <div
-              ref={containerRef}
-              className="h-full w-full touch-none select-none cursor-grab active:cursor-grabbing"
-              style={{ touchAction: 'none' }}
-            />
+            <>
+              <div
+                ref={containerRef}
+                className="h-full w-full touch-none select-none cursor-grab active:cursor-grabbing"
+                style={{ touchAction: 'none' }}
+              />
+              {initState === 'initializing' && (
+                <div
+                  aria-live="polite"
+                  className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"
+                >
+                  <div className="inline-flex items-center gap-2 rounded-full border border-teal-300/60 dark:border-cyan-300/25 bg-white/95 dark:bg-[#0D2847]/95 px-3.5 py-1.5 shadow-sm">
+                    <span className="h-3.5 w-3.5 rounded-full border-2 border-teal-500 border-t-transparent animate-spin" />
+                    <span className="text-xs font-semibold text-teal-800 dark:text-amber-200">
+                      Loading 3D Tasbih…
+                    </span>
+                  </div>
+                </div>
+              )}
+              {initState === 'error' && (
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 px-6 text-center bg-gradient-to-br from-[#F9FCFF]/95 via-[#E6F6F3]/95 to-[#EFE8FC]/95 dark:from-[#0E2F54]/95 dark:via-[#0E4F61]/95 dark:to-[#2D2260]/95">
+                  <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+                    Unable to start 3D Tasbih
+                  </p>
+                  {initErrorMsg && (
+                    <p className="max-w-xs text-xs text-[#496584] dark:text-[#B4CEE6]">
+                      {initErrorMsg}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setInitAttempt((a) => a + 1)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-sm cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Retry
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFallbackMode('unavailable');
+                        setInitState('ready');
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300/70 dark:border-white/20 bg-white dark:bg-[#13325A] px-3.5 py-2 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF] cursor-pointer"
+                    >
+                      Use 2D View
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             /* Resilient Interactive 2D Circular Fallback when WebGL is unavailable/lost */
             <svg
@@ -1794,5 +1984,7 @@ export function Tasbih3DView({
     </div>
   );
 }
+
+export const Tasbih3DView = React.memo(Tasbih3DViewInner);
 
 export default Tasbih3DView;
