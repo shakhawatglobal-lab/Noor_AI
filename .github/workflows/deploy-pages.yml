@@ -42,11 +42,12 @@ jobs:
 
       - name: Build production bundle for GitHub Pages
         env:
-          # Non-secret frontend repository variables only — NEVER place backend secrets here.
+          # Non-secret frontend repository variables only — store Google Maps browser key in GitHub Actions Secret (HTTP-referrer restricted).
           # Defaults to exact repository subpath /Noor_AI/ (can be overridden via vars.VITE_BASE_PATH, e.g. "/" for custom domain).
           VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || '/Noor_AI/' }}
           # Defaults to live Cloudflare Worker URL (can be overridden via Repository Variable VITE_API_BASE_URL).
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://noor-ai.shakhawat-global.workers.dev' }}
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
         run: npm run build
 
       - name: Upload GitHub Pages artifact

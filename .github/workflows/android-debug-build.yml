@@ -170,12 +170,15 @@ jobs:
 
       - name: Build production frontend bundle for Android
         env:
-          # Non-secret public build-time values only — NEVER store secrets here.
+          # Non-secret public build-time values only — store Google Maps browser key in GitHub Actions Secret (HTTP-referrer restricted).
           VITE_BASE_PATH: '/'
           VITE_API_BASE_URL: 'https://noor-ai.shakhawat-global.workers.dev'
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
         run: bun run build
 
       - name: Verify frontend bundle and required QALB assets
+        env:
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
         run: |
           set -euo pipefail
           test -s dist/index.html || { echo "ERROR: dist/index.html is missing or empty"; exit 1; }
@@ -183,6 +186,13 @@ jobs:
           grep -qE 'href="/assets/' dist/index.html || { echo "ERROR: Root-relative /assets/ stylesheet/preload path not found in dist/index.html"; exit 1; }
           ! grep -q '/Noor_AI/' dist/index.html || { echo "ERROR: Unexpected /Noor_AI/ subpath found in dist/index.html"; exit 1; }
           grep -rlq 'https://noor-ai.shakhawat-global.workers.dev' dist/assets/ || { echo "ERROR: Worker API URL not embedded in dist/assets/"; exit 1; }
+          if [ -z "${VITE_GOOGLE_MAPS_API_KEY:-}" ]; then
+            echo "::warning::VITE_GOOGLE_MAPS_API_KEY secret is not configured. Qibla map and Nearby Mosques will show a configuration fallback on device."
+          elif node -e 'const fs=require("fs"),p=require("path"),k=(process.env.VITE_GOOGLE_MAPS_API_KEY||"").trim(),d="dist/assets";const ok=fs.readdirSync(d).some(f=>fs.statSync(p.join(d,f)).isFile()&&f.endsWith(".js")&&fs.readFileSync(p.join(d,f),"utf8").includes(k));process.exit(ok?0:1)'; then
+            echo "Google Maps browser key embedded in dist/assets/ (value not logged)."
+          else
+            echo "::warning::VITE_GOOGLE_MAPS_API_KEY was set in CI env but not detected in dist/assets/*.js."
+          fi
           test -s dist/qalb-official-logo.png || { echo "ERROR: Official QALB logo missing in dist/"; exit 1; }
           test -s dist/assets/aistudio/Nurani_Quran_LQ_QA_9b9d23d4.pdf || { echo "ERROR: Offline Quran PDF missing in dist/"; exit 1; }
           adhan_count=$(find dist/audio/adhan -maxdepth 1 -type f -name '*.mp3' -size +0c | wc -l | tr -d ' ')
