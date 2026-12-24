@@ -157,23 +157,18 @@ export function WhatsNewCenterSection() {
     <div id="whats-new-center">
       <SurfaceCard accent="emerald" className="p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-600 text-white shadow-md shadow-teal-500/25 flex items-center justify-center shrink-0">
-            <Bell className="h-5 w-5" />
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-600 text-white shadow-sm flex items-center justify-center shrink-0">
+            <Bell className="h-4 w-4" />
           </div>
-          <div>
-            <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF] flex items-center gap-2">
-              <span>{titleText}</span>
-              {unreadAnnouncementsCount > 0 && (
-                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                  · {unreadAnnouncementsCount} unread
-                </span>
-              )}
-            </h3>
-            <p className="text-xs text-[#496584] dark:text-[#98B4D4] mt-0.5">
-              {subtitleText}
-            </p>
-          </div>
+          <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF] flex items-center gap-2">
+            <span>{titleText}</span>
+            {unreadAnnouncementsCount > 0 && (
+              <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                · {unreadAnnouncementsCount} unread
+              </span>
+            )}
+          </h3>
         </div>
 
         <button

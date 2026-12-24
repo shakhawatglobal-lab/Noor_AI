@@ -268,7 +268,6 @@ export function ZakatTool() {
         compact
         arabicTitle="الزكاة والصدقات"
         title={copy.title}
-        subtitle={copy.subtitle}
         icon={<Calculator className="h-5 w-5" />}
         action={
           <button

@@ -82,17 +82,12 @@ export function NotificationSettingsSection() {
       <SurfaceCard accent="amber" className="p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/25 flex items-center justify-center shrink-0">
-            <Bell className="h-5 w-5" />
+          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-sm flex items-center justify-center shrink-0">
+            <Bell className="h-4 w-4" />
           </div>
-          <div>
-            <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-              Prayer, Azan &amp; Daily Dua Push Notifications
-            </h3>
-            <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-              Background Web Push alerts for 5-minute prayer reminders, exact Salah times, and Daily Duas
-            </p>
-          </div>
+          <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+            Push Notifications
+          </h3>
         </div>
 
         <button

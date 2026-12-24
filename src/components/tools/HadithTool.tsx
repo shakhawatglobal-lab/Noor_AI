@@ -151,17 +151,10 @@ export function HadithTool() {
 
   const headerTitle =
     lang === 'bn'
-      ? 'প্রামাণ্য হাদিস লাইব্রেরি'
+      ? 'হাদিস লাইব্রেরি'
       : lang === 'ar'
-        ? 'مكتبة الحديث النبوي الموثقة'
-        : 'Authentic Hadith Library';
-
-  const headerSubtitle =
-    lang === 'bn'
-      ? `সিহাহ সিত্তাহ ও রিয়াদুস সালেহীন থেকে ${VERIFIED_HADITHS.length}টি যাচাইকৃত হাদিস — সনদ, নম্বর ও মানসহ`
-      : lang === 'ar'
-        ? `${VERIFIED_HADITHS.length} حديثاً موثقاً من الكتب الستة ورياض الصالحين مع بيان الدرجة والمصدر`
-        : `${VERIFIED_HADITHS.length} verified narrations across Kutub as-Sittah & Riyad as-Salihin with scholar grading`;
+        ? 'مكتبة الحديث'
+        : 'Hadith Library';
 
   return (
     <div className="space-y-6" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
@@ -172,7 +165,6 @@ export function HadithTool() {
         compact
         arabicTitle="الحديث النبوي الشريف"
         title={headerTitle}
-        subtitle={headerSubtitle}
         icon={<BookMarked className="h-5 w-5" />}
       />
 

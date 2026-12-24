@@ -172,26 +172,14 @@ export function PrintedQuranGallery() {
   return (
     <div className="space-y-6" data-walkthrough-id="printed-quran-gallery">
 
-      {/* Turquoise & Emerald Printed Quran Gallery Header Band */}
+      {/* Printed Quran Library Header Band */}
       <div className="rounded-[24px] overflow-hidden border border-sky-300/40 dark:border-sky-400/20 shadow-lg shadow-sky-900/10 bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-600 text-white">
-        <div className="px-4 py-4 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
-              {lang === 'bn'
-                ? 'প্রিন্টেড কুরআন লাইব্রেরি · অফলাইন পিডিএফ'
-                : 'Printed Quran Library · Offline Mushaf Editions'}
-            </p>
-            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight">
-              {lang === 'bn'
-                ? 'প্রিন্টেড কুরআন শরিফ সংগ্রহ'
-                : 'Authentic Printed Quran Gallery'}
-            </h2>
-            <p className="text-xs sm:text-sm text-white/90 max-w-2xl">
-              {lang === 'bn'
-                ? 'অনুমোদিত মুদ্রিত মুসহাফ ডাউনলোড করে সম্পূর্ণ অফলাইনে মূল পৃষ্ঠা ও হরকতসহ পাঠ করুন।'
-                : 'Download verified printed Mushaf PDFs for crisp, untouched offline page-by-page recitation inside QALB.'}
-            </p>
-          </div>
+        <div className="px-4 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight">
+            {lang === 'bn'
+              ? 'প্রিন্টেড কুরআন'
+              : 'Printed Quran'}
+          </h2>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <div className="rounded-2xl bg-white/18 backdrop-blur-md border border-white/25 px-3.5 py-2.5 text-xs">

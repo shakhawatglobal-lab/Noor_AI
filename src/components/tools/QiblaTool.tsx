@@ -317,7 +317,6 @@ export function QiblaTool() {
         compact
         arabicTitle="اتجاه القبلة"
         title={t.qibla.title}
-        subtitle={locationInfo.displayFull}
         icon={<Compass className="h-5 w-5" />}
         action={
           <button

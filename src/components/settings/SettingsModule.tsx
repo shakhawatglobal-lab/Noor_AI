@@ -157,7 +157,6 @@ export function SettingsModule() {
   const lang = preferences.language;
   const brandName = appConfig.branding.appName || 'QALB';
   const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
-  const brandTagline = appConfig.branding.tagline || 'Connect Your Heart to Faith';
   const adhanEnabled = isFeatureEnabled('adhan');
   const learningEnabled = isFeatureEnabled('learning') || isFeatureEnabled('quiz');
   const printedQuranEnabled = isFeatureEnabled('printed-quran');
@@ -846,7 +845,6 @@ export function SettingsModule() {
         <div className="rounded-[28px] bg-[#FDFBF7]/96 dark:bg-[#08152C]/92 border border-[#E5E9F0] dark:border-sky-400/18 p-4 sm:p-6 shadow-[0_14px_38px_-24px_rgba(9,43,103,0.16)] space-y-5">
           <DetailSubpageHeader
             title={meta.title}
-            subtitle={meta.subtitle}
             backLabel={backLabel}
             onBack={() => setSelectedScreen('index')}
             testId="settings-back-btn"
@@ -874,10 +872,7 @@ export function SettingsModule() {
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                      Color Mode (Light / Dark)
-                    </p>
-                    <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                      Switch independently between Midnight Sapphire Dark and Warm Milky Light
+                      Color Mode
                     </p>
                   </div>
                   <button
@@ -930,38 +925,21 @@ export function SettingsModule() {
           {selectedScreen === 'language' && (
             <SurfaceCard accent="turquoise" className="p-4 sm:p-6 space-y-4">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-cyan-400 to-teal-600 text-white flex items-center justify-center shrink-0">
-                  <Globe className="h-5 w-5" />
+                <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-cyan-400 to-teal-600 text-white flex items-center justify-center shrink-0">
+                  <Globe className="h-4 w-4" />
                 </div>
-                <div>
-                  <h3 className="font-display text-base font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                    App Language &amp; Document Direction
-                  </h3>
-                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                    Updates interface navigation, headings, and LTR / RTL layout direction immediately
-                  </p>
-                </div>
+                <h3 className="font-display text-base font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                  App Language
+                </h3>
               </div>
 
               <div className="space-y-2">
                 {(
                   [
-                    {
-                      id: 'en',
-                      label: 'English (LTR)',
-                      desc: 'Left-to-right English interface with verified translations',
-                    },
-                    {
-                      id: 'bn',
-                      label: 'বাংলা (LTR)',
-                      desc: 'বাংলা ইন্টারফেস ও সহজপাঠ্য কুরআন-হাদিস নির্দেশিকা',
-                    },
-                    {
-                      id: 'ar',
-                      label: 'العربية (RTL)',
-                      desc: 'واجهة عربية كاملة باتجاه من اليمين إلى اليسار',
-                    },
-                  ] as Array<{ id: AppLanguage; label: string; desc: string }>
+                    { id: 'en', label: 'English (LTR)' },
+                    { id: 'bn', label: 'বাংলা (LTR)' },
+                    { id: 'ar', label: 'العربية (RTL)' },
+                  ] as Array<{ id: AppLanguage; label: string }>
                 ).map((opt) => {
                   const selected = preferences.language === opt.id;
                   return (
@@ -970,18 +948,15 @@ export function SettingsModule() {
                       type="button"
                       data-testid={`settings-lang-${opt.id}`}
                       onClick={() => void updatePreferences({ language: opt.id })}
-                      className={`w-full min-h-[56px] rounded-2xl border px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer transition-all ${
+                      className={`w-full min-h-[52px] rounded-2xl border px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer transition-all ${
                         selected
                           ? 'border-[#0D9488] bg-teal-500/10 dark:border-cyan-400 dark:bg-cyan-500/12'
                           : 'border-[#E5E9F0] dark:border-sky-400/20 bg-[#F1F3F6] dark:bg-[#0D1E3A]'
                       }`}
                     >
-                      <div>
-                        <p className="text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                          {opt.label}
-                        </p>
-                        <p className="text-xs text-[#5C7896] dark:text-[#8FB0D4]">{opt.desc}</p>
-                      </div>
+                      <p className="text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+                        {opt.label}
+                      </p>
                       {selected && <Check className="h-5 w-5 text-[#0D9488] dark:text-cyan-300 shrink-0" />}
                     </button>
                   );
@@ -1144,7 +1119,7 @@ export function SettingsModule() {
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
-                          Asr Shadow Convention (Asr only)
+                          Asr Madhab
                         </span>
                         <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
                           {madhabAuto ? 'Auto' : 'Manual'}
@@ -1973,10 +1948,10 @@ export function SettingsModule() {
           </h1>
           <p className="text-xs font-medium text-[#526D6B] dark:text-[#8FB0AC] mt-0.5">
             {lang === 'bn'
-              ? 'অ্যাপ সেটিংস ও পছন্দসমূহ'
+              ? 'সেটিংস'
               : lang === 'ar'
-                ? 'إعدادات تطبيق قلب'
-                : `Settings · ${brandTagline}`}
+                ? 'الإعدادات'
+                : 'Settings'}
           </p>
 
           {/* 4 Quick Working Action Circles */}
@@ -2168,7 +2143,7 @@ function HeroAnimationPreferenceRow({
           Hero Scene Animation
         </p>
         <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-          Subtle water ripples, drifting clouds, gentle palm breeze, and warm mosque glow on Home
+          Animated sky, water &amp; glow on Home
         </p>
         {prefersReducedMotion && enabled && (
           <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">

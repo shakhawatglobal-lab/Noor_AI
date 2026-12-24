@@ -33,32 +33,31 @@ export function QuranReadingSettingsPanel({
     {
       key: 'quranShowArabic',
       label: 'Arabic · العربية',
-      subtitle: 'Authoritative Uthmani Arabic Quran text',
+      subtitle: 'Uthmani text',
       checked: preferences.quranShowArabic,
     },
     {
       key: 'quranShowBengali',
       label: 'বাংলা অনুবাদ',
-      subtitle: 'Bengali Quran translation (Muhiuddin Khan)',
+      subtitle: 'Muhiuddin Khan',
       checked: preferences.quranShowBengali,
     },
     {
       key: 'quranShowEnglish',
       label: 'English Translation',
-      subtitle: 'Saheeh International English meaning',
+      subtitle: 'Saheeh International',
       checked: preferences.quranShowEnglish,
     },
     {
       key: 'quranShowBengaliTranslit',
       label: t.quran.bengaliPronunciation,
-      subtitle:
-        'Enabled by default for new readers · verified corpus (toggle off anytime)',
+      subtitle: 'Bengali pronunciation',
       checked: preferences.quranShowBengaliTranslit,
     },
     {
       key: 'quranShowEnglishTranslit',
       label: t.quran.englishTranslit,
-      subtitle: 'Latin pronunciation guide (AlQuran.cloud en.transliteration)',
+      subtitle: 'Latin transliteration',
       checked: preferences.quranShowEnglishTranslit,
     },
   ];
@@ -96,17 +95,12 @@ export function QuranReadingSettingsPanel({
 
         {/* Header */}
         <div className="px-5 py-4 border-b border-emerald-900/10 dark:border-emerald-400/15 flex items-center justify-between gap-3">
-          <div>
-            <h2
-              id="quran-settings-title"
-              className="font-display text-lg font-bold text-[#0C2022] dark:text-[#F0F7F5]"
-            >
-              {t.quran.settingsBtn}
-            </h2>
-            <p className="text-xs text-[#4A6365] dark:text-[#98B7B4]">
-              Display layers, script style, font sizes, and reading theme
-            </p>
-          </div>
+          <h2
+            id="quran-settings-title"
+            className="font-display text-lg font-bold text-[#0C2022] dark:text-[#F0F7F5]"
+          >
+            {t.quran.settingsBtn}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -224,14 +218,9 @@ export function QuranReadingSettingsPanel({
             </h3>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-[#0C2022] dark:text-[#F0F7F5]">
-                  Reading Density
-                </p>
-                <p className="text-xs text-[#4A6365] dark:text-[#98B7B4]">
-                  Spacing between Ayahs and translation layers
-                </p>
-              </div>
+              <p className="text-sm font-medium text-[#0C2022] dark:text-[#F0F7F5]">
+                Reading Density
+              </p>
               <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-emerald-950/6 dark:bg-[#07111C] shrink-0">
                 {(['comfortable', 'compact'] as QuranLayoutMode[]).map((mode) => (
                   <button
@@ -251,14 +240,9 @@ export function QuranReadingSettingsPanel({
             </div>
 
             <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-[#0C2022] dark:text-[#F0F7F5]">
-                  Appearance Theme
-                </p>
-                <p className="text-xs text-[#4A6365] dark:text-[#98B7B4]">
-                  Settings persist across both light and midnight dark modes
-                </p>
-              </div>
+              <p className="text-sm font-medium text-[#0C2022] dark:text-[#F0F7F5]">
+                Color Mode
+              </p>
               <button
                 type="button"
                 onClick={toggleTheme}

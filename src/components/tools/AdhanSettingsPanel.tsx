@@ -67,88 +67,76 @@ type LibraryFilter = 'all' | 'haramain' | 'classic' | 'downloaded';
 
 const COPY = {
   en: {
-    heading: 'Adhan Audio Library & Alert Controls',
-    subheading:
-      'Authentic open-licensed Adhan styles, live preview player, offline downloads, and per-prayer audio schedules',
-    masterAdhan: 'Master Adhan at Prayer Time',
-    masterAdhanDesc:
-      'Play full Adhan audio or chime automatically when QALB is open at prayer time',
+    heading: 'Adhan Audio',
+    masterAdhan: 'Adhan at Prayer Time',
     browserAlerts: 'Browser Notifications',
     playbackMode: 'Sound Mode',
     fullAdhan: 'Full Adhan',
     softChime: 'Soft Chime',
     silentMode: 'Silent',
-    volumeLabel: 'In-App Adhan Volume',
+    volumeLabel: 'Adhan Volume',
     volumeNotice:
-      'Controls QALB’s in-app audio player volume (0–100%). Web browsers cannot adjust your device’s system/hardware volume.',
-    testAdhan: 'Test Adhan Now',
+      'Controls QALB’s in-app audio volume (0–100%). Browsers cannot change device system volume.',
+    testAdhan: 'Test Adhan',
     stopAdhan: 'Stop Adhan',
-    recordingsHeading: 'Premium Adhan Audio Library',
+    recordingsHeading: 'Adhan Recordings',
     play: 'Preview',
     pause: 'Pause',
     resume: 'Resume',
-    setDefault: 'Set as Default',
-    selectedDefault: 'Default Adhan',
+    setDefault: 'Set Default',
+    selectedDefault: 'Default',
     downloadOffline: 'Download',
-    downloadedLabel: 'Downloaded',
-    perPrayerHeading: 'Individual Prayer Audio & Notification Settings',
-    limitationsHeading: 'Real Web Platform, Background & Offline Capabilities',
+    downloadedLabel: 'Saved',
+    perPrayerHeading: 'Per-Prayer Alerts',
+    limitationsHeading: 'Platform & Offline Info',
   },
   bn: {
-    heading: 'আযান অডিও লাইব্রেরি ও সতর্কতা নিয়ন্ত্রণ',
-    subheading:
-      'যাচাইকৃত বিভিন্ন শৈলীর আযান রেকর্ডিং, প্রিভিউ প্লেয়ার, অফলাইন ডাউনলোড এবং প্রতি ওয়াক্তের আলাদা সেটিংস',
-    masterAdhan: 'নামাজের সময় আযান চালু রাখুন',
-    masterAdhanDesc:
-      'QALB খোলা থাকা অবস্থায় ওয়াক্ত হলে স্বয়ংক্রিয়ভাবে পূর্ণ আযান বা ধ্বনি বাজবে',
+    heading: 'আযান অডিও',
+    masterAdhan: 'নামাজের সময় আযান',
     browserAlerts: 'ব্রাউজার নোটিফিকেশন',
     playbackMode: 'শব্দের ধরন',
     fullAdhan: 'পূর্ণ আযান',
     softChime: 'মৃদু ধ্বনি',
     silentMode: 'নীরব',
-    volumeLabel: 'অ্যাপ আযান ভলিউম',
+    volumeLabel: 'আযান ভলিউম',
     volumeNotice:
-      'এটি শুধুমাত্র অ্যাপের ভেতরের অডিও ভলিউম (০–১০০%) নিয়ন্ত্রণ করে। ওয়েব ব্রাউজার ডিভাইসের সিস্টেম ভলিউম পরিবর্তন করতে পারে না।',
-    testAdhan: 'এখনই আযান পরীক্ষা করুন',
-    stopAdhan: 'আযান থামান',
-    recordingsHeading: 'প্রিমিয়াম আযান অডিও লাইব্রেরি',
+      'এটি শুধু অ্যাপের ভেতরের ভলিউম (০–১০০%) নিয়ন্ত্রণ করে। ব্রাউজার ডিভাইসের সিস্টেম ভলিউম বদলাতে পারে না।',
+    testAdhan: 'আযান পরীক্ষা',
+    stopAdhan: 'থামান',
+    recordingsHeading: 'আযান রেকর্ডিং',
     play: 'শুনুন',
     pause: 'বিরতি',
     resume: 'চালু করুন',
     setDefault: 'ডিফল্ট করুন',
-    selectedDefault: 'ডিফল্ট আযান',
+    selectedDefault: 'ডিফল্ট',
     downloadOffline: 'ডাউনলোড',
-    downloadedLabel: 'ডাউনলোডকৃত',
-    perPrayerHeading: 'প্রতিটি ওয়াক্তের আলাদা অডিও ও নোটিফিকেশন',
-    limitationsHeading: 'ওয়েব প্ল্যাটফর্ম, ব্যাকগ্রাউন্ড ও অফলাইন সীমাবদ্ধতা',
+    downloadedLabel: 'সংরক্ষিত',
+    perPrayerHeading: 'ওয়াক্তভিত্তিক সতর্কতা',
+    limitationsHeading: 'প্ল্যাটফর্ম ও অফলাইন তথ্য',
   },
   ar: {
-    heading: 'مكتبة الأذان الصوتية وضبط التنبيهات',
-    subheading:
-      'تسجيلات أذان موثوقة بأنماط متنوعة، مشغل معاينة، تحميل للاستماع دون اتصال، وإعدادات لكل صلاة',
-    masterAdhan: 'تفعيل الأذان عند دخول الوقت',
-    masterAdhanDesc:
-      'تشغيل الأذان الكامل أو التنبيه الصوتي تلقائياً أثناء فتح التطبيق',
+    heading: 'صوت الأذان',
+    masterAdhan: 'الأذان عند دخول الوقت',
     browserAlerts: 'تنبيهات المتصفح',
     playbackMode: 'وضع الصوت',
     fullAdhan: 'أذان كامل',
     softChime: 'نغمة هادئة',
     silentMode: 'صامت',
-    volumeLabel: 'مستوى صوت الأذان داخل التطبيق',
+    volumeLabel: 'مستوى الصوت',
     volumeNotice:
-      'يتحكم هذا الشريط في صوت المشغّل داخل التطبيق فقط (٠–١٠٠٪). لا تستطيع المتصفحات تعديل مستوى صوت النظام.',
-    testAdhan: 'تجربة الأذان الآن',
-    stopAdhan: 'إيقاف الأذان',
-    recordingsHeading: 'مكتبة تسجيلات الأذان المختارة',
+      'يتحكم في صوت المشغّل داخل التطبيق فقط (٠–١٠٠٪). لا يمكن للمتصفحات تعديل صوت النظام.',
+    testAdhan: 'تجربة الأذان',
+    stopAdhan: 'إيقاف',
+    recordingsHeading: 'تسجيلات الأذان',
     play: 'تشغيل',
     pause: 'إيقاف مؤقت',
     resume: 'استئناف',
     setDefault: 'تعيين كافتراضي',
-    selectedDefault: 'الأذان الافتراضي',
+    selectedDefault: 'افتراضي',
     downloadOffline: 'تحميل',
-    downloadedLabel: 'محمّل',
-    perPrayerHeading: 'إعدادات الصوت والتنبيه لكل صلاة',
-    limitationsHeading: 'إمكانيات الخلفية والشاشة المقفلة والوضع دون اتصال',
+    downloadedLabel: 'محفوظ',
+    perPrayerHeading: 'تنبيهات كل صلاة',
+    limitationsHeading: 'معلومات المنصة والعمل دون اتصال',
   },
 } as const;
 
@@ -325,18 +313,13 @@ export function AdhanSettingsPanel() {
       <SurfaceCard accent="sky" className="p-4 sm:p-6 space-y-6">
         {/* Header & Test Controls */}
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-600 text-white shadow-lg shadow-teal-500/25 flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-600 text-white shadow-md shadow-teal-500/20 flex items-center justify-center shrink-0">
               <Music className="h-5 w-5" />
             </div>
-            <div>
-              <h3 className="font-display text-xl font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
-                {copy.heading}
-              </h3>
-              <p className="mt-0.5 text-xs text-[#496584] dark:text-[#98B4D4]">
-                {copy.subheading}
-              </p>
-            </div>
+            <h3 className="font-display text-lg font-bold text-[#0C1E38] dark:text-[#F0F7FF]">
+              {copy.heading}
+            </h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -511,10 +494,6 @@ export function AdhanSettingsPanel() {
             }}
             className="w-full accent-sky-500 cursor-pointer"
           />
-
-          <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-            {copy.volumeNotice}
-          </p>
         </div>
 
         {/* Premium Adhan Audio Library */}
@@ -560,10 +539,7 @@ export function AdhanSettingsPanel() {
             <div className="rounded-2xl border border-dashed border-sky-300/60 dark:border-sky-400/25 p-6 text-center space-y-2 bg-sky-50/40 dark:bg-[#09152B]/60">
               <HardDrive className="h-6 w-6 mx-auto text-sky-500 opacity-75" />
               <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                No downloaded Adhan tracks yet
-              </p>
-              <p className="text-xs text-[#5C7896] dark:text-[#86A4C4]">
-                Switch back to “All” and tap Download on your favorite Adhan recording to save it for offline playback.
+                No offline recordings yet
               </p>
             </div>
           ) : (
@@ -652,14 +628,10 @@ export function AdhanSettingsPanel() {
                         </p>
                       </div>
 
-                      <p className="text-[11px] leading-relaxed text-[#5C7896] dark:text-[#86A4C4]">
-                        {track.description}
-                      </p>
-
                       {/* Metadata & License Row */}
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#496584] dark:text-[#98B4D4]">
                         <span className="font-mono-num">
-                          Duration {formatTrackDuration(track.durationSec)} · {track.fileSizeLabel}
+                          {formatTrackDuration(track.durationSec)} · {track.fileSizeLabel}
                         </span>
                         <a
                           href={track.licenseUrl}
@@ -848,10 +820,6 @@ export function AdhanSettingsPanel() {
               })}
             </div>
           )}
-
-          <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-            Offline downloads are stored persistently in browser Cache Storage on this device so downloaded Adhan recordings continue playing even without internet.
-          </p>
         </div>
 
         {/* Per-Prayer Independent Audio & Notification Matrix */}
@@ -871,17 +839,10 @@ export function AdhanSettingsPanel() {
                   key={p.key}
                   className="p-3.5 sm:p-4 bg-white dark:bg-[#09152B] flex flex-col lg:flex-row lg:items-center justify-between gap-3"
                 >
-                  <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                    <div>
-                      <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-                        {prayerLabel}
-                      </p>
-                      {p.key === 'fajr' && (
-                        <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-                          Independent dawn settings
-                        </p>
-                      )}
-                    </div>
+                  <div className="flex items-center justify-between gap-3 min-w-[120px]">
+                    <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+                      {prayerLabel}
+                    </p>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1">
@@ -999,30 +960,31 @@ export function AdhanSettingsPanel() {
           </div>
         </div>
 
-        {/* Honest Platform Capability & Background Limitation Matrix */}
-        <div className="p-4 rounded-2xl bg-sky-50/70 dark:bg-[#09152B] border border-sky-200/75 dark:border-sky-400/20 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-            <Info className="h-4 w-4 text-sky-600 dark:text-sky-300 shrink-0" />
+        {/* Collapsible Platform & Offline Capabilities */}
+        <details className="group rounded-xl bg-sky-50/55 dark:bg-[#09152B] border border-sky-200/70 dark:border-sky-400/15">
+          <summary className="flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-[#F0F7FF] cursor-pointer list-none">
+            <Info className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300 shrink-0" />
             <span>{copy.limitationsHeading}</span>
+          </summary>
+          <div className="px-3.5 pb-3.5 pt-1 space-y-2 text-[11px] leading-relaxed text-[#5C7896] dark:text-[#86A4C4] border-t border-sky-200/50 dark:border-sky-400/10">
+            <p>{copy.volumeNotice}</p>
+            <p>{NOTIFICATION_PLATFORM_LIMITATION}</p>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 pt-1">
+              <li>
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Open tab:</strong> Full Adhan + notification + media controls.
+              </li>
+              <li>
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Background tab:</strong> Desktop plays audio; mobile browsers may throttle.
+              </li>
+              <li>
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Locked / closed:</strong> Web Push delivers text alerts; full Adhan needs QALB open.
+              </li>
+              <li>
+                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Offline audio:</strong> Saved in browser Cache Storage for offline playback while open.
+              </li>
+            </ul>
           </div>
-          <p className="text-[11px] leading-relaxed text-[#496584] dark:text-[#98B4D4]">
-            {NOTIFICATION_PLATFORM_LIMITATION}
-          </p>
-          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-[11px] text-[#5C7896] dark:text-[#86A4C4]">
-            <li>
-              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Open &amp; active tab:</strong> Full Adhan + browser notification + MediaSession stop/pause controls.
-            </li>
-            <li>
-              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Background / minimized tab:</strong> Desktop browsers usually play audio; mobile Safari/Chrome may throttle suspended tabs.
-            </li>
-            <li>
-              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Screen locked / closed app:</strong> Web Push delivers notification banners &amp; text reminders; full spoken Adhan audio requires QALB to be open.
-            </li>
-            <li>
-              <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Offline audio:</strong> Works while open for any recording downloaded into browser Cache Storage.
-            </li>
-          </ul>
-        </div>
+        </details>
       </SurfaceCard>
     </div>
   );

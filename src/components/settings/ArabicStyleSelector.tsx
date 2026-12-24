@@ -115,10 +115,6 @@ export function ArabicStyleSelector({ compact = false }: ArabicStyleSelectorProp
                     <CheckCircle2 className="h-5 w-5 text-emerald-500 dark:text-sky-300 shrink-0" />
                   )}
                 </div>
-
-                <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
-                  {lang === 'bn' ? opt.descriptionBn : opt.description}
-                </p>
               </div>
 
               <div className="rounded-xl border border-sky-300/40 dark:border-sky-400/20 bg-sky-50/60 dark:bg-[#071022] px-3.5 py-2.5">

@@ -367,7 +367,6 @@ export function TasbihTool() {
         compact
         arabicTitle="التسبيح والذكر"
         title={t.tasbih.title}
-        subtitle="Calm dhikr counter with classic & 3D beads"
         icon={<RotateCw className="h-5 w-5" />}
         action={
           <div className="flex items-center gap-2 shrink-0">

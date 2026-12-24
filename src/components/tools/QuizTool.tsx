@@ -474,7 +474,6 @@ export function QuizTool() {
         compact
         arabicTitle="مركز التعلم والاختبارات"
         title={copy.hubTitle}
-        subtitle={copy.hubSubtitle}
         icon={<HelpCircle className="h-5 w-5" />}
       />
 

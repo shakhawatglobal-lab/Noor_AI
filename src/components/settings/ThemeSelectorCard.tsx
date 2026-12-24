@@ -16,27 +16,18 @@ export function ThemeSelectorCard() {
 
   const heading =
     lang === 'bn'
-      ? 'অ্যাপ থিম নির্বাচন (Appearance & Themes)'
+      ? 'অ্যাপ থিম'
       : lang === 'ar'
-        ? 'ثيمات التطبيق البصرية'
-        : 'App Visual Theme';
-  const subtitle =
-    lang === 'bn'
-      ? 'যেকোনো সময় ক্লাসিক কলব (QALB) বা নতুন কলব প্রিমিয়াম 3D থিমের মধ্যে পরিবর্তন করুন। লাইট ও ডার্ক মোড উভয় থিমেই আলাদাভাবে কাজ করে।'
-      : lang === 'ar'
-        ? 'بدّل في أي وقت بين قلب الكلاسيكي وثيم قلب بريميوم 3D مع بقاء الوضع الفاتح والداكن منفصلين.'
-        : 'Switch seamlessly between Classic QALB and QALB Premium 3D across all screens. Light and Dark color modes remain preserved independently.';
+        ? 'ثيم التطبيق'
+        : 'App Theme';
 
   return (
     <div className="space-y-3 pt-1" data-walkthrough-id="theme-selector">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] flex items-center gap-2">
-            <Layers className="h-4 w-4 text-sky-600 dark:text-cyan-300" />
-            <span>{heading}</span>
-          </p>
-          <p className="text-xs text-[#496584] dark:text-[#98B4D4] mt-0.5">{subtitle}</p>
-        </div>
+        <p className="text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] flex items-center gap-2">
+          <Layers className="h-4 w-4 text-sky-600 dark:text-cyan-300" />
+          <span>{heading}</span>
+        </p>
       </div>
 
       <div
@@ -176,21 +167,14 @@ export function ThemeSelectorCard() {
                   </span>
                 </div>
 
-                <p className="text-xs leading-relaxed text-[#496584] dark:text-[#98B4D4]">
-                  {themeDef.description[lang]}
-                </p>
-
                 <div className="flex items-center gap-1.5 pt-0.5">
                   {themeDef.accentSwatch.map((hex) => (
                     <span
                       key={hex}
-                      className="h-3 w-6 rounded-full border border-white/60 dark:border-white/15 shadow-sm"
+                      className="h-2.5 w-6 rounded-full border border-white/60 dark:border-white/15 shadow-sm"
                       style={{ backgroundColor: hex }}
                     />
                   ))}
-                  <span className="text-[11px] text-[#5C7896] dark:text-[#86A4C4] ml-1 truncate">
-                    {themeDef.tagline[lang]}
-                  </span>
                 </div>
               </div>
             </button>

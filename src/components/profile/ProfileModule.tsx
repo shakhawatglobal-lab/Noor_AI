@@ -686,7 +686,7 @@ export function ProfileModule() {
         <div className="rounded-[28px] bg-[#FDFBF7]/96 dark:bg-[#08152C]/92 border border-[#E5E9F0] dark:border-sky-400/18 p-4 sm:p-6 shadow-[0_14px_38px_-24px_rgba(9,43,103,0.16)] space-y-5">
           <DetailSubpageHeader
             title={meta.title}
-            subtitle={meta.subtitle}
+            subtitle={subView === 'account' && authUser ? meta.subtitle : undefined}
             backLabel={backToProfileLabel}
             onBack={() =>
               subView === 'edit-profile' ? handleCancelEditProfile() : setSubView('index')
@@ -1784,9 +1784,11 @@ export function ProfileModule() {
               >
                 {profileDisplayName}
               </h1>
-              <p className="text-xs text-[#526D6B] dark:text-[#8FB0AC] truncate mt-0.5">
-                {authUser ? authUser.email : 'Local Sanctuary · Offline Ready'}
-              </p>
+              {authUser && (
+                <p className="text-xs text-[#526D6B] dark:text-[#8FB0AC] truncate mt-0.5">
+                  {authUser.email}
+                </p>
+              )}
             </div>
           </div>
 
@@ -1943,7 +1945,7 @@ export function ProfileModule() {
           <MenuListRow
             testId="profile-row-personal-info"
             icon={<User className="h-[18px] w-[18px]" />}
-            label="Edit Profile & Personal Info"
+            label="Edit Profile"
             valueHint={profileDisplayName}
             onClick={openEditProfileScreen}
           />
@@ -1963,7 +1965,7 @@ export function ProfileModule() {
           <MenuListRow
             testId="profile-row-account-preferences"
             icon={<Settings className="h-[18px] w-[18px]" />}
-            label="Account Preferences"
+            label="App Settings"
             valueHint={`${preferences.appTheme === 'premium-3d' ? `${appConfig.branding.appName} Premium 3D` : `Classic ${appConfig.branding.appName}`} · ${preferences.language.toUpperCase()}`}
             onClick={() => setActiveTab('settings')}
           />
@@ -1988,10 +1990,10 @@ export function ProfileModule() {
         <MenuCategoryGroup
           title={
             lang === 'bn'
-              ? 'ব্যক্তিগত ইবাদত ও অগ্রগতি'
+              ? 'অগ্রগতি'
               : lang === 'ar'
-                ? 'رحلتي الإسلامية'
-                : 'Personal Islamic Journey'
+                ? 'التقدم'
+                : 'Progress'
           }
         >
           {isFeatureEnabled('quran') && (
@@ -2024,7 +2026,7 @@ export function ProfileModule() {
           <MenuListRow
             testId="profile-row-saved-items"
             icon={<Bookmark className="h-[18px] w-[18px]" />}
-            label="Saved Items & Bookmarks"
+            label="Saved Items"
             valueHint={`${bookmarks.length} Bookmarks · ${favorites.length} Favorites`}
             onClick={() => setSubView('saved')}
           />
@@ -2046,7 +2048,7 @@ export function ProfileModule() {
           <MenuListRow
             testId="profile-open-whats-new-btn"
             icon={<Bell className="h-[18px] w-[18px]" />}
-            label={`What's New in ${appConfig.branding.appName}`}
+            label="What's New"
             valueHint={`v${CURRENT_APP_VERSION}`}
             badgeCount={unreadAnnouncementsCount}
             onClick={openWhatsNewCenter}

@@ -115,7 +115,7 @@ export function FeatureHeroBanner({
   return (
     <header
       className={`relative overflow-hidden rounded-2xl border border-emerald-900/10 dark:border-emerald-300/14 bg-[#FCFBF7] dark:bg-[#0B1B20] shadow-[0_6px_22px_-16px_rgba(6,41,37,0.16)] ${
-        compact ? 'px-4 py-3.5 sm:px-5 sm:py-4' : 'px-4 py-4 sm:px-6 sm:py-5'
+        compact ? 'px-4 py-3 sm:px-5 sm:py-3.5' : 'px-4 py-3.5 sm:px-5 sm:py-4'
       }`}
     >
       {/* Delicate hairline gold top accent */}

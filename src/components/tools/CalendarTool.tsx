@@ -280,7 +280,6 @@ export function CalendarTool() {
         compact
         arabicTitle="التقويم الهجري"
         title={t.title}
-        subtitle={t.subtitle}
         icon={<CalendarIcon className="h-5 w-5" />}
         action={
           <button

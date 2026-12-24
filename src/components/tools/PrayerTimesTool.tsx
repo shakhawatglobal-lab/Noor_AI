@@ -272,8 +272,7 @@ export function PrayerTimesTool() {
         accent="emerald"
         compact
         arabicTitle="مواقيت الصلاة"
-        title="Prayer Times & Salah Tracker"
-        subtitle="Timezone-aware astronomical calculation via Adhan · Methods, alerts, and 7-day Salah log"
+        title="Prayer Times"
         icon={<Clock className="h-5 w-5" />}
         action={
           <button
@@ -406,7 +405,7 @@ export function PrayerTimesTool() {
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <span className="text-xs font-semibold text-[#496584] dark:text-[#98B4D4]">
-                Asr Shadow Convention (Asr only)
+                Asr Madhab
               </span>
               <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
                 {madhabAuto ? 'Auto' : 'Manual'}
@@ -502,7 +501,7 @@ export function PrayerTimesTool() {
         <p className="text-[11px] text-[#5C7896] dark:text-[#86A4C4] flex items-center gap-1.5">
           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span>
-            Privacy: Your coordinates are saved locally in the app’s SQLite database for prayer & Qibla math only and are never sent to external tracking services.
+            Coordinates stay local for prayer &amp; Qibla math only.
           </span>
         </p>
 
@@ -638,7 +637,7 @@ export function PrayerTimesTool() {
                       </span>
                     </div>
                     <p className="text-xs text-[#5C7896] dark:text-[#86A4C4]">
-                      Astronomical marker — marks the end of Fajr time (not an obligatory prayer)
+                      Ends Fajr time
                     </p>
                   </div>
                 </div>
@@ -728,11 +727,8 @@ export function PrayerTimesTool() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-lg font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
-              7-Day Salah History & Statistics
+              7-Day Salah Log
             </h3>
-            <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-              Tap any cell to mark or unmark · Saved locally in SQLite (no cloud sync)
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs">

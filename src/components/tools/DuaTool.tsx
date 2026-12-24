@@ -222,17 +222,10 @@ export function DuaTool() {
 
   const headerTitle =
     lang === 'bn'
-      ? 'যাচাইকৃত দোয়া ও যিকির লাইব্রেরি'
+      ? 'দোয়া ও যিকির'
       : lang === 'ar'
-        ? 'مكتبة الأدعية والأذكار الموثقة'
-        : 'Verified Supplications (Dua)';
-
-  const headerSubtitle =
-    lang === 'bn'
-      ? `${VERIFIED_DUAS.length}টি কুরআনিক ও সহীহ হাদিস ভিত্তিক দোয়া — আরবি, উচ্চারণ, অনুবাদ ও প্রামাণ্য রেফারেন্সসহ`
-      : lang === 'ar'
-        ? `${VERIFIED_DUAS.length} دعاءً موثقاً من القرآن والسنة الصحيحة مع التخريج وسياق الاستخدام`
-        : `${VERIFIED_DUAS.length} verified Quranic and Prophetic supplications with references, context & reading controls`;
+        ? 'الأدعية والأذكار'
+        : 'Daily Duas';
 
   return (
     <div className="space-y-6" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
@@ -243,7 +236,6 @@ export function DuaTool() {
         compact
         arabicTitle="الأدعية المأثورة"
         title={headerTitle}
-        subtitle={headerSubtitle}
         icon={<HeartHandshake className="h-5 w-5" />}
         action={
           <button
