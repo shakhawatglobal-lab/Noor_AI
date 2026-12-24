@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { isChunkLoadError, reloadWithCacheRecovery } from '../../utils/lazyWithRetry';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -7,17 +8,19 @@ interface ErrorBoundaryProps {
   description?: string;
   resetLabel?: string;
   onReset?: () => void;
+  secondaryAction?: React.ReactNode;
 }
 
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+  isChunkError: boolean;
 }
 
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false, errorMessage: '' };
+    this.state = { hasError: false, errorMessage: '', isChunkError: false };
   }
 
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
@@ -25,6 +28,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       hasError: true,
       errorMessage:
         error instanceof Error ? error.message : 'An unexpected view rendering error occurred.',
+      isChunkError: isChunkLoadError(error),
     };
   }
 
@@ -33,7 +37,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   handleReset = (): void => {
-    this.setState({ hasError: false, errorMessage: '' });
+    if (this.state.isChunkError) {
+      void reloadWithCacheRecovery(true);
+      return;
+    }
+    this.setState({ hasError: false, errorMessage: '', isChunkError: false });
     this.props.onReset?.();
   };
 
@@ -56,14 +64,17 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               {this.state.errorMessage}
             </p>
           )}
-          <button
-            type="button"
-            onClick={this.handleReset}
-            className="noor-btn-3d mt-4 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white cursor-pointer"
-          >
-            <RotateCcw className="h-4 w-4" />
-            {this.props.resetLabel ?? 'Reload View'}
-          </button>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={this.handleReset}
+              className="noor-btn-3d inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white cursor-pointer"
+            >
+              <RotateCcw className="h-4 w-4" />
+              {this.props.resetLabel ?? 'Reload View'}
+            </button>
+            {this.props.secondaryAction}
+          </div>
         </div>
       );
     }

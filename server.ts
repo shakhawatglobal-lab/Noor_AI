@@ -2531,6 +2531,12 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
+    const rawBasePath = (process.env.VITE_BASE_PATH || '/').trim();
+    const basePath = rawBasePath
+      ? `/${rawBasePath.replace(/^\/+|\/+$/g, '')}/`.replace(/\/{2,}/g, '/')
+      : '/';
+    const basePrefix = basePath === '/' ? '' : basePath.slice(0, -1);
+
     const revalidateAssets = new Set([
       '/sw.js',
       '/push-sw.js',
@@ -2545,17 +2551,45 @@ async function startServer() {
       '/favicon.ico',
       '/icon.svg',
     ]);
-    app.use(
-      express.static(distDir, {
-        setHeaders(res, filePath) {
-          const relPath = `/${path.relative(distDir, filePath).replace(/\\/g, '/')}`;
-          if (revalidateAssets.has(relPath)) {
-            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-          }
-        },
-      })
-    );
-    app.get('*', (_req, res) => {
+
+    const staticAssetPattern =
+      /\.(?:js|mjs|cjs|css|map|wasm|json|webmanifest|png|jpe?g|webp|gif|svg|ico|mp3|wav|ogg|m4a|pdf|woff2?|ttf|otf|eot)$/i;
+
+    const isStaticAssetRequest = (reqPath: string): boolean => {
+      const normalized =
+        basePrefix && reqPath.startsWith(`${basePrefix}/`)
+          ? reqPath.slice(basePrefix.length)
+          : reqPath;
+      return (
+        normalized.startsWith('/assets/') ||
+        normalized.startsWith('/pdfjs/') ||
+        normalized.startsWith('/audio/') ||
+        staticAssetPattern.test(normalized)
+      );
+    };
+
+    const staticMiddleware = express.static(distDir, {
+      setHeaders(res, filePath) {
+        const relPath = `/${path.relative(distDir, filePath).replace(/\\/g, '/')}`;
+        if (revalidateAssets.has(relPath)) {
+          res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        } else if (relPath.startsWith('/assets/') && !relPath.startsWith('/assets/aistudio/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      },
+    });
+
+    app.use(staticMiddleware);
+    if (basePrefix) {
+      app.use(basePrefix, staticMiddleware);
+    }
+
+    app.get('*', (req, res) => {
+      if (isStaticAssetRequest(req.path)) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(404).type('text/plain').send('Asset not found');
+        return;
+      }
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');

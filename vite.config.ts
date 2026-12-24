@@ -90,7 +90,7 @@ export default defineConfig(({ mode, command }) => {
           ],
         },
         workbox: {
-          cacheId: 'qalb-pwa-v4',
+          cacheId: 'qalb-pwa-v5',
           importScripts: ['push-sw.js'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
@@ -176,17 +176,29 @@ export default defineConfig(({ mode, command }) => {
               handler: 'NetworkOnly',
             },
             {
-              // Runtime cache lazy 3D chunks (Three.js, 3D Moon, 3D Tasbih) after first use to keep initial precache lightweight
+              // Runtime cache lazy 3D chunks (Three.js, 3D Moon, 3D Tasbih) after first use to keep initial precache lightweight.
+              // Only cache verified HTTP 200 JavaScript responses so HTML SPA fallbacks can never poison the cache.
               urlPattern:
-                /\/assets\/(?:vendor-three|three\.module|MoonDetailView|Tasbih3DView)-.*\.(?:js|mjs)$/i,
+                /\/assets\/(?:vendor-three|three\.module|MoonDetailView|Tasbih3DView|tasbih-audio)-.*\.(?:js|mjs)$/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'qalb-lazy-3d-v1',
+                cacheName: 'qalb-lazy-3d-v2',
                 expiration: {
-                  maxEntries: 20,
-                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                  maxEntries: 24,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
-                cacheableResponse: { statuses: [0, 200] },
+                plugins: [
+                  {
+                    cacheWillUpdate: async ({ response }: { response: Response }) => {
+                      if (!response || response.status !== 200) return null;
+                      const contentType = response.headers.get('content-type') || '';
+                      if (!/(?:javascript|ecmascript)/i.test(contentType)) {
+                        return null;
+                      }
+                      return response;
+                    },
+                  },
+                ],
               },
             },
           ],
@@ -378,6 +390,7 @@ export default defineConfig(({ mode, command }) => {
               { name: 'vendor-pdfjs', test: /node_modules[\\/]pdfjs-dist[\\/]/ },
               { name: 'vendor-adhan', test: /node_modules[\\/]adhan[\\/]/ },
               { name: 'vendor-qr', test: /node_modules[\\/]qrcode[\\/]/ },
+              { name: 'tasbih-audio', test: /src[\\/]utils[\\/]tasbihAudio\.ts$/ },
             ],
           },
         },

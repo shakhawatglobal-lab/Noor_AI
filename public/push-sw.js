@@ -11,7 +11,9 @@ const LEGACY_STATIC_CACHE_NAMES = new Set([
   'noor-pdfjs-runtime-v1',
   'noor-google-fonts-v1',
   'qalb-google-fonts-v2',
+  'qalb-lazy-3d-v1',
 ]);
+const CURRENT_LAZY_3D_CACHE_NAME = 'qalb-lazy-3d-v2';
 
 if (IS_STANDALONE_DEV_SW) {
   self.addEventListener('install', (event) => {
@@ -41,6 +43,8 @@ self.addEventListener('activate', (event) => {
           keys.map((key) => {
             if (
               LEGACY_STATIC_CACHE_NAMES.has(key) ||
+              (key.startsWith('qalb-lazy-3d-') && key !== CURRENT_LAZY_3D_CACHE_NAME) ||
+              key.includes('qalb-pwa-v4') ||
               (!IS_STANDALONE_DEV_SW && key === DEV_RUNTIME_CACHE_NAME)
             ) {
               return caches.delete(key);
@@ -70,6 +74,11 @@ if (IS_STANDALONE_DEV_SW) {
     if (
       url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/auth/') ||
+      url.pathname.includes('/@vite/') ||
+      url.pathname.includes('/@fs/') ||
+      url.pathname.includes('/@id/') ||
+      url.pathname.includes('/node_modules/') ||
+      url.pathname.includes('/src/') ||
       url.pathname.includes('hot-update') ||
       url.pathname.endsWith('/push-sw.js') ||
       url.pathname.endsWith('/sw.js')

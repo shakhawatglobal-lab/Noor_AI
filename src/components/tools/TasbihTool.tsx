@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   CircleDot,
@@ -18,10 +18,17 @@ import { TASBIH_PRESET_MAP } from '../../data/tasbihPresets';
 import { getTranslations } from '../../i18n/translations';
 import { offlineDb } from '../../services/offlineDb';
 import type { TasbihItem, TasbihSessionRecord } from '../../types/noor';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { playBeadCollisionSound } from '../../utils/tasbihAudio';
 import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
+import { ErrorBoundary } from '../ui/ErrorBoundary';
 
-const Tasbih3DView = lazy(() => import('./Tasbih3DView'));
+function createTasbih3DView() {
+  return lazyWithRetry(() => import('./Tasbih3DView'), {
+    retries: 2,
+    autoReloadOnChunkError: false,
+  });
+}
 
 const TASBIH_PREFS_KEY = 'noor_tasbih_feedback_prefs_v1';
 const TASBIH_DESIGN_KEY = 'noor_tasbih_design_mode_v1';
@@ -96,6 +103,8 @@ export function TasbihTool() {
     return effectiveDefaultMode;
   });
 
+  const [Tasbih3DView, setTasbih3DView] = useState(() => createTasbih3DView());
+  const [tasbih3DRetryKey, setTasbih3DRetryKey] = useState(0);
   const [sessions, setSessions] = useState<TasbihSessionRecord[]>([]);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
@@ -584,42 +593,72 @@ export function TasbihTool() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {designMode === '3d' ? (
             <div className="lg:col-span-7">
-              <Suspense
-                fallback={
-                  <div className="h-[520px] w-full rounded-[32px] border border-teal-300/45 dark:border-cyan-300/20 bg-gradient-to-br from-[#F9FCFF] via-[#E6F6F3] to-[#EFE8FC] dark:from-[#0E2F54] dark:via-[#0E4F61] dark:to-[#2D2260] flex flex-col items-center justify-center gap-3 p-6 text-center">
-                    <div className="h-10 w-10 rounded-full border-2 border-teal-500 border-t-transparent animate-spin" />
-                    <p className="text-sm font-semibold text-teal-800 dark:text-amber-200">
-                      Loading 3D Tasbih…
-                    </p>
-                  </div>
+              <ErrorBoundary
+                key={`tasbih-3d-eb-${tasbih3DRetryKey}`}
+                title="3D Tasbih Temporarily Unavailable"
+                description="Your Dhikr counts and history are safe. Retry loading 3D mode or switch to Classic Tasbih."
+                resetLabel="Retry 3D Tasbih"
+                onReset={() => {
+                  setTasbih3DView(() => createTasbih3DView());
+                  setTasbih3DRetryKey((k) => k + 1);
+                }}
+                secondaryAction={
+                  classicEnabled ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDesignMode('classic');
+                        try {
+                          window.localStorage.setItem(TASBIH_DESIGN_KEY, 'classic');
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl border border-sky-300/70 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] px-4 py-2.5 text-sm font-semibold text-[#0C1E38] dark:text-[#F0F7FF] hover:border-teal-400 cursor-pointer transition-colors"
+                    >
+                      <CircleDot className="h-4 w-4 text-teal-600 dark:text-cyan-300" />
+                      Use Classic Tasbih
+                    </button>
+                  ) : undefined
                 }
               >
-                <Tasbih3DView
-                  activeItem={activeItem}
-                  lang={lang}
-                  t={t}
-                  soundEnabled={feedbackPrefs.soundEnabled}
-                  vibrationEnabled={feedbackPrefs.vibrationEnabled}
-                  cycleJustCompleted={cycleJustCompleted}
-                  saveConfirm={saveConfirm}
-                  canUndo={activeItem.count > 0}
-                  targetPresets={targetPresets}
-                  onToggleSound={() =>
-                    setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
+                <Suspense
+                  fallback={
+                    <div className="h-[520px] w-full rounded-[32px] border border-teal-300/45 dark:border-cyan-300/20 bg-gradient-to-br from-[#F9FCFF] via-[#E6F6F3] to-[#EFE8FC] dark:from-[#0E2F54] dark:via-[#0E4F61] dark:to-[#2D2260] flex flex-col items-center justify-center gap-3 p-6 text-center">
+                      <div className="h-10 w-10 rounded-full border-2 border-teal-500 border-t-transparent animate-spin" />
+                      <p className="text-sm font-semibold text-teal-800 dark:text-amber-200">
+                        Loading 3D Tasbih…
+                      </p>
+                    </div>
                   }
-                  onToggleVibration={() =>
-                    setFeedbackPrefs((p) => ({
-                      ...p,
-                      vibrationEnabled: !p.vibrationEnabled,
-                    }))
-                  }
-                  onCommitBeadCount={handleBead3DCommit}
-                  onUndo={handleUndo}
-                  onReset={handleReset}
-                  onSaveSession={handleLogAndNewSession}
-                  onTargetChange={handleTargetChange}
-                />
-              </Suspense>
+                >
+                  <Tasbih3DView
+                    activeItem={activeItem}
+                    lang={lang}
+                    t={t}
+                    soundEnabled={feedbackPrefs.soundEnabled}
+                    vibrationEnabled={feedbackPrefs.vibrationEnabled}
+                    cycleJustCompleted={cycleJustCompleted}
+                    saveConfirm={saveConfirm}
+                    canUndo={activeItem.count > 0}
+                    targetPresets={targetPresets}
+                    onToggleSound={() =>
+                      setFeedbackPrefs((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
+                    }
+                    onToggleVibration={() =>
+                      setFeedbackPrefs((p) => ({
+                        ...p,
+                        vibrationEnabled: !p.vibrationEnabled,
+                      }))
+                    }
+                    onCommitBeadCount={handleBead3DCommit}
+                    onUndo={handleUndo}
+                    onReset={handleReset}
+                    onSaveSession={handleLogAndNewSession}
+                    onTargetChange={handleTargetChange}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           ) : (
             /* Sculpted Physical 3D Digital Tasbih Chassis (Existing Classic Design) */

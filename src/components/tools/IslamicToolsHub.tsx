@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import React, { Suspense } from 'react';
 import {
   ArrowLeft,
   BookMarked,
@@ -12,34 +12,35 @@ import {
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import type { ToolId } from '../../types/noor';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
   LoadingState,
   SurfaceCard,
   type FeatureAccent,
 } from '../ui/CommonUI';
 
-const CalendarTool = lazy(() =>
+const CalendarTool = lazyWithRetry(() =>
   import('./CalendarTool').then((m) => ({ default: m.CalendarTool }))
 );
-const DuaTool = lazy(() =>
+const DuaTool = lazyWithRetry(() =>
   import('./DuaTool').then((m) => ({ default: m.DuaTool }))
 );
-const HadithTool = lazy(() =>
+const HadithTool = lazyWithRetry(() =>
   import('./HadithTool').then((m) => ({ default: m.HadithTool }))
 );
-const PrayerTimesTool = lazy(() =>
+const PrayerTimesTool = lazyWithRetry(() =>
   import('./PrayerTimesTool').then((m) => ({ default: m.PrayerTimesTool }))
 );
-const QiblaTool = lazy(() =>
+const QiblaTool = lazyWithRetry(() =>
   import('./QiblaTool').then((m) => ({ default: m.QiblaTool }))
 );
-const QuizTool = lazy(() =>
+const QuizTool = lazyWithRetry(() =>
   import('./QuizTool').then((m) => ({ default: m.QuizTool }))
 );
-const TasbihTool = lazy(() =>
+const TasbihTool = lazyWithRetry(() =>
   import('./TasbihTool').then((m) => ({ default: m.TasbihTool }))
 );
-const ZakatTool = lazy(() =>
+const ZakatTool = lazyWithRetry(() =>
   import('./ZakatTool').then((m) => ({ default: m.ZakatTool }))
 );
 
