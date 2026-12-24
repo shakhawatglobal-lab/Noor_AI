@@ -213,6 +213,7 @@ const VALID_TOOLS = new Set<ToolId>([
   'overview',
   'prayer-times',
   'qibla',
+  'nearby-mosques',
   'dua',
   'hadith',
   'tasbih',

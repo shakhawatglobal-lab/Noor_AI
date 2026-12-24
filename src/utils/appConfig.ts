@@ -31,6 +31,7 @@ export const APP_FEATURE_KEYS: AppFeatureKey[] = [
 export const APP_TOOL_KEYS: AppConfigToolKey[] = [
   'prayer-times',
   'qibla',
+  'nearby-mosques',
   'dua',
   'hadith',
   'tasbih',
@@ -52,6 +53,7 @@ const ALLOWED_TOOLS = new Set<ToolId>([
   'overview',
   'prayer-times',
   'qibla',
+  'nearby-mosques',
   'dua',
   'hadith',
   'tasbih',
@@ -116,6 +118,7 @@ export function createDefaultAppRuntimeConfig(): AppRuntimeConfig {
     tools: {
       'prayer-times': true,
       qibla: true,
+      'nearby-mosques': true,
       dua: true,
       hadith: true,
       tasbih: true,

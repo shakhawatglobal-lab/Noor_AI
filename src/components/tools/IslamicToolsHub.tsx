@@ -8,6 +8,7 @@ import {
   Compass,
   HeartHandshake,
   HelpCircle,
+  MapPin,
   RotateCw,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
@@ -30,6 +31,9 @@ const HadithTool = lazyWithRetry(() =>
 );
 const PrayerTimesTool = lazyWithRetry(() =>
   import('./PrayerTimesTool').then((m) => ({ default: m.PrayerTimesTool }))
+);
+const NearbyMosquesTool = lazyWithRetry(() =>
+  import('./NearbyMosquesTool').then((m) => ({ default: m.NearbyMosquesTool }))
 );
 const QiblaTool = lazyWithRetry(() =>
   import('./QiblaTool').then((m) => ({ default: m.QiblaTool }))
@@ -64,6 +68,13 @@ const TOOLS_LIST: Array<{
     icon: Compass,
     accent: 'turquoise',
     medallion: 'from-cyan-400 to-teal-600 shadow-teal-500/35',
+  },
+  {
+    id: 'nearby-mosques',
+    title: 'Nearby Mosques',
+    icon: MapPin,
+    accent: 'emerald',
+    medallion: 'from-emerald-500 to-teal-700 shadow-emerald-500/35',
   },
   {
     id: 'dua',
@@ -130,6 +141,7 @@ export function IslamicToolsHub() {
         <Suspense fallback={<LoadingState message="Loading module..." />}>
           {resolvedTool === 'prayer-times' && <PrayerTimesTool />}
           {resolvedTool === 'qibla' && <QiblaTool />}
+          {resolvedTool === 'nearby-mosques' && <NearbyMosquesTool />}
           {resolvedTool === 'dua' && <DuaTool />}
           {resolvedTool === 'hadith' && <HadithTool />}
           {resolvedTool === 'tasbih' && <TasbihTool />}

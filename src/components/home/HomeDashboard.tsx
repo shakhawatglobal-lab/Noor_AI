@@ -45,9 +45,9 @@ import {
   AiScholarIconSvg,
   DuasIconSvg,
   HadithIconSvg,
-  HijriMoonIconSvg,
   LearningIconSvg,
   MushafPdfIconSvg,
+  NearbyMosquesIconSvg,
   QiblaIconSvg,
   QuranIconSvg,
   SalahIconSvg,
@@ -655,11 +655,11 @@ export function HomeDashboard() {
       onClick: () => openTool('hadith'),
     },
     {
-      id: 'calendar',
-      label: t.home.calendarLabel,
-      gradient: 'from-violet-500 to-purple-700',
-      icon: HijriMoonIconSvg,
-      onClick: () => openTool('calendar'),
+      id: 'nearby-mosques',
+      label: t.home.nearbyMosquesLabel,
+      gradient: 'from-[#0B4F4A] via-teal-700 to-emerald-600',
+      icon: NearbyMosquesIconSvg,
+      onClick: () => openTool('nearby-mosques'),
     },
     {
       id: 'ai',
@@ -714,8 +714,8 @@ export function HomeDashboard() {
         return toolsHubEnabled && isToolEnabled('dua');
       case 'hadith':
         return toolsHubEnabled && isToolEnabled('hadith');
-      case 'calendar':
-        return toolsHubEnabled && isToolEnabled('calendar');
+      case 'nearby-mosques':
+        return toolsHubEnabled && isToolEnabled('nearby-mosques');
       default:
         return true;
     }

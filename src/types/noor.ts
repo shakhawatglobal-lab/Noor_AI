@@ -6,6 +6,7 @@ export type ToolId =
   | 'overview'
   | 'prayer-times'
   | 'qibla'
+  | 'nearby-mosques'
   | 'dua'
   | 'hadith'
   | 'tasbih'

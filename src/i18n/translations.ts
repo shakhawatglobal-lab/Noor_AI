@@ -44,6 +44,7 @@ export interface TranslationBundle {
     hadithLabel: string;
     zakatLabel: string;
     calendarLabel: string;
+    nearbyMosquesLabel: string;
     quranReflection: string;
     hadithReflection: string;
     hoursShort: string;
@@ -212,6 +213,7 @@ const EN: TranslationBundle = {
     hadithLabel: 'Hadith',
     zakatLabel: 'Zakat',
     calendarLabel: 'Hijri & Moon',
+    nearbyMosquesLabel: 'Nearby Mosques',
     quranReflection: 'Verified Ayah Reflection',
     hadithReflection: 'Authentic Hadith Reflection',
     hoursShort: 'h',
@@ -387,6 +389,7 @@ const BN: TranslationBundle = {
     hadithLabel: 'হাদিস',
     zakatLabel: 'যাকাত',
     calendarLabel: 'হিজরি ও চাঁদ',
+    nearbyMosquesLabel: 'নিকটস্থ মসজিদ',
     quranReflection: 'আজকের কুরআন বাণী',
     hadithReflection: 'সহীহ হাদিস থেকে শিক্ষা',
     hoursShort: 'ঘ',
@@ -562,6 +565,7 @@ const AR: TranslationBundle = {
     hadithLabel: 'الحديث',
     zakatLabel: 'الزكاة',
     calendarLabel: 'التقويم والقمر',
+    nearbyMosquesLabel: 'المساجد القريبة',
     quranReflection: 'تدبر آية موثقة',
     hadithReflection: 'حديث نبوي صحيح',
     hoursShort: 'س',

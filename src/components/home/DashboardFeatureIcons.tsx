@@ -306,6 +306,63 @@ export function HijriMoonIconSvg({ className = 'h-8 w-8' }: DashboardIconProps) 
   );
 }
 
+/** 8b. Nearby Mosques — Ivory Masjid silhouette with dome, minarets, arched doorway & gold crescent */
+export function NearbyMosquesIconSvg({ className = 'h-8 w-8' }: DashboardIconProps) {
+  return (
+    <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+      {/* Subtle golden crescent finial above main dome */}
+      <path
+        d="M18 5.2V8.2"
+        stroke="#FCD34D"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M19.2 4.4A2.1 2.1 0 1 0 19.2 7.5A1.7 1.7 0 1 1 19.2 4.4Z"
+        fill="#FDE047"
+      />
+      {/* Main ivory dome */}
+      <path
+        d="M10.8 18C10.8 13 14.2 10.2 18 8.2C21.8 10.2 25.2 13 25.2 18H10.8Z"
+        fill="#FCFBF7"
+      />
+      {/* Subtle gold trim band beneath dome */}
+      <rect x="10.2" y="17.6" width="15.6" height="1.6" rx="0.8" fill="#F59E0B" />
+      {/* Left & right minarets */}
+      <path
+        d="M6.2 15.2L7.5 11.4L8.8 15.2V28.4H6.2V15.2Z"
+        fill="#E6F4F1"
+      />
+      <path
+        d="M27.2 15.2L28.5 11.4L29.8 15.2V28.4H27.2V15.2Z"
+        fill="#E6F4F1"
+      />
+      <rect x="5.8" y="16" width="3.4" height="1.2" rx="0.6" fill="#FBBF24" />
+      <rect x="26.8" y="16" width="3.4" height="1.2" rx="0.6" fill="#FBBF24" />
+      {/* Main mosque facade */}
+      <rect x="9.6" y="19.2" width="16.8" height="9.2" rx="1" fill="#FFFFFF" />
+      {/* Central arched doorway */}
+      <path
+        d="M15.1 28.4V23.8C15.1 21.8 16.5 20.6 18 19.8C19.5 20.6 20.9 21.8 20.9 23.8V28.4H15.1Z"
+        fill="#0B4F4A"
+      />
+      {/* Side arched windows */}
+      <path
+        d="M11.6 25.2V23.2C11.6 22.3 12.1 21.8 12.7 21.4C13.3 21.8 13.8 22.3 13.8 23.2V25.2H11.6Z"
+        fill="#0D9488"
+        fillOpacity="0.8"
+      />
+      <path
+        d="M22.2 25.2V23.2C22.2 22.3 22.7 21.8 23.3 21.4C23.9 21.8 24.4 22.3 24.4 23.2V25.2H22.2Z"
+        fill="#0D9488"
+        fillOpacity="0.8"
+      />
+      {/* Ground gold base line */}
+      <rect x="4.8" y="28.2" width="26.4" height="2" rx="1" fill="#D97706" fillOpacity="0.85" />
+    </svg>
+  );
+}
+
 /** 9. AI Scholar — Glowing AI intelligence star/nodes combined with open Islamic book */
 export function AiScholarIconSvg({ className = 'h-8 w-8' }: DashboardIconProps) {
   return (
