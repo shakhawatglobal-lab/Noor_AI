@@ -151,16 +151,10 @@ jobs:
 
       - name: Build production frontend bundle for Android
         env:
-          # Public browser key restricted by HTTP referrers — stored in GitHub Actions Secret so it is masked in logs.
+          # Non-secret public build-time values only.
           VITE_BASE_PATH: '/'
           VITE_API_BASE_URL: 'https://noor-ai.shakhawat-global.workers.dev'
-          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -z "${VITE_GOOGLE_MAPS_API_KEY:-}" ]; then
-            echo "::warning::VITE_GOOGLE_MAPS_API_KEY secret is not configured. Qibla map and Nearby Mosques will show a configuration fallback in this AAB."
-          fi
-          bun run build
+        run: bun run build
 
       - name: Sync Capacitor Android project
         run: bunx cap sync android

@@ -158,16 +158,13 @@ jobs:
 
       - name: Build production frontend bundle for Android Release
         env:
-          # Public browser key restricted by HTTP referrers — stored in GitHub Actions Secret so it is masked in logs.
+          # Non-secret public build-time values only.
           VITE_BASE_PATH: '/'
           VITE_API_BASE_URL: 'https://noor-ai.shakhawat-global.workers.dev'
-          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
         run: bun run build
 
       - name: Run Release configuration and bundle security validation
         id: release_checks
-        env:
-          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
         run: |
           set -euo pipefail
           # Identity & versioning
@@ -187,13 +184,6 @@ jobs:
           grep -qE 'href="/assets/' dist/index.html || { echo "ERROR: Root-relative /assets/ stylesheet/preload path missing"; exit 1; }
           ! grep -q '/Noor_AI/' dist/index.html || { echo "ERROR: Unexpected /Noor_AI/ subpath in dist/index.html"; exit 1; }
           grep -rlq 'https://noor-ai.shakhawat-global.workers.dev' dist/assets/ || { echo "ERROR: Production Worker API URL not embedded"; exit 1; }
-          if [ -z "${VITE_GOOGLE_MAPS_API_KEY:-}" ]; then
-            echo "::warning::VITE_GOOGLE_MAPS_API_KEY secret is not configured. Qibla map and Nearby Mosques will show a configuration fallback in this release."
-          elif node -e 'const fs=require("fs"),p=require("path"),k=(process.env.VITE_GOOGLE_MAPS_API_KEY||"").trim(),d="dist/assets";const ok=fs.readdirSync(d).some(f=>fs.statSync(p.join(d,f)).isFile()&&f.endsWith(".js")&&fs.readFileSync(p.join(d,f),"utf8").includes(k));process.exit(ok?0:1)'; then
-            echo "Google Maps browser key embedded in dist/assets/ (value not logged)."
-          else
-            echo "::warning::VITE_GOOGLE_MAPS_API_KEY was set in CI env but not detected in dist/assets/*.js."
-          fi
           test -s dist/privacy.html || { echo "ERROR: privacy.html missing"; exit 1; }
           test -s dist/delete-account.html || { echo "ERROR: delete-account.html missing"; exit 1; }
           test -s dist/qalb-official-logo.png || { echo "ERROR: Official QALB logo missing"; exit 1; }
@@ -205,31 +195,8 @@ jobs:
             echo "ERROR: Hardcoded localhost API URL found in dist/assets/"
             exit 1
           fi
-          if grep -rlE 'GOCSPX-[0-9A-Za-z_-]{20,}|BEGIN (RSA |EC )?PRIVATE KEY|sk-[0-9A-Za-z]{20,}' dist/assets/ 2>/dev/null; then
+          if grep -rlE 'AIza[0-9A-Za-z_-]{35}|GOCSPX-[0-9A-Za-z_-]{20,}|BEGIN (RSA |EC )?PRIVATE KEY|sk-[0-9A-Za-z]{20,}' dist/assets/ 2>/dev/null; then
             echo "ERROR: Potential secret pattern detected in dist/assets/"
-            exit 1
-          fi
-          # Allow only the intentionally injected VITE_GOOGLE_MAPS_API_KEY browser key (if set); block any other AIza* token.
-          if ! node -e '
-            const fs = require("fs");
-            const path = require("path");
-            const allowed = (process.env.VITE_GOOGLE_MAPS_API_KEY || "").trim();
-            const dir = "dist/assets";
-            const re = /AIza[0-9A-Za-z_-]{35}/g;
-            const bad = [];
-            for (const entry of fs.readdirSync(dir)) {
-              const full = path.join(dir, entry);
-              if (!fs.statSync(full).isFile()) continue;
-              const content = fs.readFileSync(full, "utf8");
-              const matches = content.match(re) || [];
-              if (matches.some((m) => !allowed || m !== allowed)) bad.push(full);
-            }
-            if (bad.length) {
-              console.error("Unexpected Google API key pattern found in:", bad.join(", "));
-              process.exit(1);
-            }
-          '; then
-            echo "ERROR: Unexpected Google API key pattern detected in dist/assets/"
             exit 1
           fi
 

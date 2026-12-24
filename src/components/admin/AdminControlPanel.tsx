@@ -58,7 +58,7 @@ const FEATURE_LABELS: Record<AppFeatureKey, { title: string; subtitle: string }>
 const TOOL_LABELS: Record<AppConfigToolKey, { title: string; subtitle: string }> = {
   'prayer-times': { title: 'Prayer Times', subtitle: 'Daily Salah & astronomical schedule' },
   qibla: { title: 'Qibla Compass', subtitle: 'Live Kaaba bearing & sensor compass' },
-  'nearby-mosques': { title: 'Nearby Mosques', subtitle: 'Google Maps mosque finder within 10 km' },
+  'nearby-mosques': { title: 'Nearby Mosques', subtitle: 'OpenStreetMap mosque finder within 10 km' },
   dua: { title: 'Duas & Adhkar', subtitle: 'Verified daily supplications library' },
   hadith: { title: 'Authentic Hadith', subtitle: 'Curated Hadith collections' },
   tasbih: { title: 'Digital & 3D Tasbih', subtitle: 'Classic chassis and interactive 3D beads' },

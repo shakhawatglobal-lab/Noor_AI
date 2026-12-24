@@ -1,10 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AdvancedMarker,
-  APIProvider,
-  Map as GoogleMap,
-  useMap,
-} from '@vis.gl/react-google-maps';
+import L from 'leaflet';
 import { Coordinates, Qibla } from 'adhan';
 import {
   AlertTriangle,
@@ -18,19 +13,23 @@ import {
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
 import { formatLocationLabel } from '../../services/locationService';
-import { mapAppLanguageToMapsLocale } from '../../services/nearbyMosques';
 import {
   getCachedCompassPermissionState,
   getCompassPermissionNeedsGesture,
   getInFlightCompassPermission,
   primeQiblaCompassPermissionFromGesture,
 } from '../../services/qiblaCompass';
+import {
+  addOsmTileLayer,
+  attachMapResizeSync,
+  buildGreatCirclePoints,
+  createKaabaIcon,
+  createUserLocationIcon,
+} from '../../utils/leafletMap';
 import { FeatureHeroBanner, SurfaceCard } from '../ui/CommonUI';
 
 const KAABA_LAT = 21.4225241;
 const KAABA_LNG = 39.8261818;
-const GMP_ATTRIBUTION_IDS = ['gmp_mcp_codeassist_v1_aistudio'];
-const QIBLA_MAP_LIBRARIES: ('marker' | 'core')[] = ['marker', 'core'];
 
 function normalizeDegrees(deg: number): number {
   return ((deg % 360) + 360) % 360;
@@ -78,73 +77,10 @@ function bearingToCardinal(deg: number): string {
   return dirs[idx];
 }
 
-function QiblaGeodesicLayer({
-  userLat,
-  userLng,
-  isFacingQibla,
-  viewMode,
-  recenterNonce,
-}: {
-  userLat: number;
-  userLng: number;
-  isFacingQibla: boolean;
-  viewMode: 'local' | 'path';
-  recenterNonce: number;
-}) {
-  const map = useMap();
-  const polylineRef = useRef<google.maps.Polyline | null>(null);
-
-  useEffect(() => {
-    if (!map || typeof google === 'undefined' || !google.maps?.Polyline) return;
-    const path = [
-      { lat: userLat, lng: userLng },
-      { lat: KAABA_LAT, lng: KAABA_LNG },
-    ];
-    const strokeColor = isFacingQibla ? '#10B981' : '#0D9488';
-
-    if (!polylineRef.current) {
-      polylineRef.current = new google.maps.Polyline({
-        map,
-        path,
-        geodesic: true,
-        strokeColor,
-        strokeOpacity: 0.9,
-        strokeWeight: 3.5,
-      });
-    } else {
-      polylineRef.current.setMap(map);
-      polylineRef.current.setPath(path);
-      polylineRef.current.setOptions({ strokeColor });
-    }
-
-    return () => {
-      if (polylineRef.current) {
-        polylineRef.current.setMap(null);
-      }
-    };
-  }, [map, userLat, userLng, isFacingQibla]);
-
-  useEffect(() => {
-    if (!map || typeof google === 'undefined' || !google.maps?.LatLngBounds) return;
-    if (viewMode === 'path') {
-      const bounds = new google.maps.LatLngBounds();
-      bounds.extend({ lat: userLat, lng: userLng });
-      bounds.extend({ lat: KAABA_LAT, lng: KAABA_LNG });
-      map.fitBounds(bounds, 42);
-    } else {
-      map.setZoom(15);
-      map.panTo({ lat: userLat, lng: userLng });
-    }
-  }, [map, userLat, userLng, viewMode, recenterNonce]);
-
-  return null;
-}
-
 function QiblaMapSection({
   latitude,
   longitude,
   locationLabel,
-  language,
   qiblaBearing,
   distanceKm,
   isFacingQibla,
@@ -152,22 +88,111 @@ function QiblaMapSection({
   latitude: number;
   longitude: number;
   locationLabel: string;
-  language: 'en' | 'bn' | 'ar';
   qiblaBearing: number;
   distanceKm: number;
   isFacingQibla: boolean;
 }) {
-  const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? '').trim();
   const [mapView, setMapView] = useState<'local' | 'path'>('local');
   const [recenterNonce, setRecenterNonce] = useState(0);
 
-  if (!apiKey) {
-    return (
-      <SurfaceCard accent="turquoise" className="p-4 text-center text-xs text-[#496584] dark:text-[#98B4D4]">
-        Set <code className="font-mono">VITE_GOOGLE_MAPS_API_KEY</code> to display the live Qibla direction map.
-      </SurfaceCard>
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const userMarkerRef = useRef<L.Marker | null>(null);
+  const kaabaMarkerRef = useRef<L.Marker | null>(null);
+  const polylineRef = useRef<L.Polyline | null>(null);
+
+  // Initialize Leaflet map once
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || mapRef.current) return;
+
+    const map = L.map(el, {
+      center: [latitude, longitude],
+      zoom: 15,
+      zoomControl: true,
+      attributionControl: true,
+      worldCopyJump: true,
+    });
+    map.zoomControl.setPosition('bottomright');
+    addOsmTileLayer(map);
+
+    const userMarker = L.marker([latitude, longitude], {
+      icon: createUserLocationIcon(locationLabel),
+      zIndexOffset: 200,
+    }).addTo(map);
+    userMarker.bindTooltip(locationLabel || 'Current Location', {
+      direction: 'top',
+      offset: [0, -14],
+    });
+
+    const kaabaMarker = L.marker([KAABA_LAT, KAABA_LNG], {
+      icon: createKaabaIcon(),
+      zIndexOffset: 150,
+    }).addTo(map);
+    kaabaMarker.bindTooltip('Holy Kaaba, Makkah', {
+      direction: 'top',
+      offset: [0, -14],
+    });
+
+    const line = L.polyline(
+      buildGreatCirclePoints(latitude, longitude, KAABA_LAT, KAABA_LNG),
+      {
+        color: isFacingQibla ? '#10B981' : '#0D9488',
+        weight: 3.5,
+        opacity: 0.9,
+      }
+    ).addTo(map);
+
+    mapRef.current = map;
+    userMarkerRef.current = userMarker;
+    kaabaMarkerRef.current = kaabaMarker;
+    polylineRef.current = line;
+
+    const detachResize = attachMapResizeSync(map, el);
+
+    return () => {
+      detachResize();
+      map.remove();
+      mapRef.current = null;
+      userMarkerRef.current = null;
+      kaabaMarkerRef.current = null;
+      polylineRef.current = null;
+    };
+    // Initial mount only — dynamic updates handled by dedicated effects below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Update markers & great-circle Qibla line when location or alignment changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    userMarkerRef.current?.setLatLng([latitude, longitude]);
+    userMarkerRef.current?.setIcon(createUserLocationIcon(locationLabel));
+    userMarkerRef.current?.setTooltipContent(locationLabel || 'Current Location');
+
+    polylineRef.current?.setLatLngs(
+      buildGreatCirclePoints(latitude, longitude, KAABA_LAT, KAABA_LNG)
     );
-  }
+    polylineRef.current?.setStyle({
+      color: isFacingQibla ? '#10B981' : '#0D9488',
+    });
+  }, [latitude, longitude, locationLabel, isFacingQibla]);
+
+  // Adjust viewport for "Here" vs "Kaaba" view toggle
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (mapView === 'path') {
+      const pathBounds = L.latLngBounds(
+        buildGreatCirclePoints(latitude, longitude, KAABA_LAT, KAABA_LNG)
+      );
+      map.fitBounds(pathBounds, { padding: [42, 42], animate: true });
+    } else {
+      map.setView([latitude, longitude], 15, { animate: true });
+    }
+  }, [latitude, longitude, mapView, recenterNonce]);
 
   return (
     <SurfaceCard accent="turquoise" className="overflow-hidden p-0">
@@ -212,55 +237,12 @@ function QiblaMapSection({
         </div>
       </div>
 
-      <div className="relative h-[280px] sm:h-[320px] w-full bg-[#E8EFEA] dark:bg-[#0B1D22]">
-        <APIProvider
-          apiKey={apiKey}
-          language={mapAppLanguageToMapsLocale(language)}
-          libraries={QIBLA_MAP_LIBRARIES}
-        >
-          <GoogleMap
-            defaultCenter={{ lat: latitude, lng: longitude }}
-            defaultZoom={15}
-            mapId="DEMO_MAP_ID"
-            internalUsageAttributionIds={GMP_ATTRIBUTION_IDS}
-            gestureHandling="greedy"
-            mapTypeControl={false}
-            streetViewControl={false}
-            fullscreenControl={false}
-            className="h-full w-full"
-          >
-            <QiblaGeodesicLayer
-              userLat={latitude}
-              userLng={longitude}
-              isFacingQibla={isFacingQibla}
-              viewMode={mapView}
-              recenterNonce={recenterNonce}
-            />
-
-            {/* User current location marker */}
-            <AdvancedMarker
-              position={{ lat: latitude, lng: longitude }}
-              title={locationLabel}
-              zIndex={100}
-            >
-              <div className="relative flex h-7 w-7 items-center justify-center">
-                <span className="h-7 w-7 rounded-full bg-blue-500/25 ring-1 ring-blue-400/40" />
-                <span className="absolute h-3.5 w-3.5 rounded-full border-2 border-white bg-blue-600 shadow-md" />
-              </div>
-            </AdvancedMarker>
-
-            {/* Holy Kaaba marker */}
-            <AdvancedMarker
-              position={{ lat: KAABA_LAT, lng: KAABA_LNG }}
-              title="Holy Kaaba, Makkah"
-              zIndex={90}
-            >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg border-2 border-amber-300 bg-[#0A101E] shadow-lg">
-                <span className="block h-1 w-full bg-amber-400 -mt-2.5" />
-              </div>
-            </AdvancedMarker>
-          </GoogleMap>
-        </APIProvider>
+      <div className="relative isolate z-0 h-[280px] sm:h-[320px] w-full bg-[#E8EFEA] dark:bg-[#0B1D22]">
+        <div
+          ref={containerRef}
+          className="h-full w-full"
+          aria-label="Interactive OpenStreetMap Qibla direction map"
+        />
       </div>
     </SurfaceCard>
   );
@@ -855,7 +837,6 @@ export function QiblaTool() {
           latitude={activeLocation.latitude}
           longitude={activeLocation.longitude}
           locationLabel={locationInfo.displayFull}
-          language={lang}
           qiblaBearing={qiblaBearing}
           distanceKm={distanceKm}
           isFacingQibla={isFacingQibla}
