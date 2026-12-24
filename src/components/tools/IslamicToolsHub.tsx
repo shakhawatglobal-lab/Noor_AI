@@ -126,6 +126,14 @@ export function IslamicToolsHub() {
   const resolvedTool =
     activeTool !== 'overview' && !isToolEnabled(activeTool) ? 'overview' : activeTool;
 
+  if (resolvedTool === 'nearby-mosques') {
+    return (
+      <Suspense fallback={<LoadingState message="Loading Nearby Mosques..." />}>
+        <NearbyMosquesTool onBack={() => openTool('overview')} />
+      </Suspense>
+    );
+  }
+
   if (resolvedTool !== 'overview') {
     return (
       <div className="space-y-3.5 sm:space-y-5">
@@ -141,7 +149,6 @@ export function IslamicToolsHub() {
         <Suspense fallback={<LoadingState message="Loading module..." />}>
           {resolvedTool === 'prayer-times' && <PrayerTimesTool />}
           {resolvedTool === 'qibla' && <QiblaTool />}
-          {resolvedTool === 'nearby-mosques' && <NearbyMosquesTool />}
           {resolvedTool === 'dua' && <DuaTool />}
           {resolvedTool === 'hadith' && <HadithTool />}
           {resolvedTool === 'tasbih' && <TasbihTool />}
