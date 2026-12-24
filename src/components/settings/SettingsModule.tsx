@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   Bell,
   BookOpen,
@@ -1943,7 +1944,16 @@ export function SettingsModule() {
     <div className="max-w-3xl mx-auto pb-12">
       <div className="rounded-[28px] bg-[#FDFBF7]/96 dark:bg-[#08152C]/92 border border-[#E5E9F0] dark:border-sky-400/18 p-4 sm:p-6 shadow-[0_14px_38px_-24px_rgba(9,43,103,0.16)] space-y-6">
         {/* Clean Minimal Centered QALB Header & 4 Quick Icon Actions */}
-        <header className="pt-2 pb-4 border-b border-emerald-900/10 dark:border-emerald-300/14 flex flex-col items-center text-center">
+        <header className="relative pt-2 pb-4 border-b border-emerald-900/10 dark:border-emerald-300/14 flex flex-col items-center text-center">
+          <button
+            type="button"
+            onClick={() => setActiveTab('home')}
+            aria-label="Back to Home"
+            title="Back to Home"
+            className="absolute start-0 top-1 h-9 w-9 rounded-full flex items-center justify-center text-[#0B4F4A] dark:text-[#9FDAD0] hover:bg-[#0B4F4A]/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="h-[18px] w-[18px] rtl:rotate-180" />
+          </button>
           <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl overflow-hidden border border-emerald-900/15 dark:border-emerald-300/20 bg-[#FCFBF7] p-0.5 shadow-sm">
             <img
               src={brandLogoSrc}

@@ -4,23 +4,16 @@ import {
   BookOpen,
   Compass,
   Home,
-  Layers,
   Megaphone,
-  Moon,
   RefreshCw,
-  Settings,
   Sparkles,
-  Sun,
   User,
-  WifiOff,
   X,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
 import { usePWAInstall } from '../../services/pwa';
 import type { MainTab } from '../../types/noor';
-import { countEnabledThemes, resolveBrandMediaUrl } from '../../utils/appConfig';
-import { resolvePublicAsset } from '../../utils/assetUrl';
 import { UserAvatar } from '../profile/UserAvatar';
 import { AdhanPlayerBar } from './AdhanPlayerBar';
 import { IslamicCalligraphyBackdrop } from './IslamicCalligraphyBackdrop';
@@ -73,12 +66,6 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     openNobleQuran,
     openSettingsSection,
     preferences,
-    toggleTheme,
-    toggleAppTheme,
-    isOnline,
-    authUser,
-    adhanPlayerState,
-    unreadAnnouncementsCount,
     profileDisplayName,
     hasCustomProfileName,
     profileAvatarUrl,
@@ -92,17 +79,11 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
   const isPremium3D = preferences.appTheme === 'premium-3d';
   const isHomeTab = activeTab === 'home';
   const isAssistantTab = activeTab === 'assistant';
-  const canSwitchAppTheme = countEnabledThemes(appConfig) >= 2;
-  const brandName = appConfig.branding.appName || t.appName;
-  const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
   const ops = appConfig.operations;
   const showOpsBanner =
     isOperationsBannerVisible &&
     ops.bannerEnabled &&
     Boolean(ops.bannerTitle.trim() || ops.bannerMessage.trim());
-  const hasTopBanners =
-    swNeedsRefresh || adhanPlayerState.status !== 'idle' || showOpsBanner;
-  const isAtmosphericHome = isPremium3D && isHomeTab && !hasTopBanners;
 
   const allNavItems: Array<{
     id: MainTab;
@@ -172,369 +153,47 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     >
       <IslamicCalligraphyBackdrop />
 
-      {/* Desktop Top Navigation */}
+      {/* Minimal Desktop Navigation Strip (tab switching only — global controls live inside Home Hero) */}
       <header
         className={
-          isAtmosphericHome
-            ? 'hidden lg:block fixed top-0 left-0 right-0 z-40 pt-safe px-safe noor-p3d-header-sky'
-            : isPremium3D
-              ? 'hidden lg:block sticky top-0 z-40 pt-safe px-safe noor-p3d-header'
-              : 'hidden lg:block sticky top-0 z-40 pt-safe px-safe bg-white/85 dark:bg-[#09152B]/88 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15 shadow-[0_6px_24px_-16px_rgba(2,132,199,0.22)]'
+          isPremium3D
+            ? 'hidden lg:block sticky top-0 z-40 px-safe noor-p3d-header'
+            : 'hidden lg:block sticky top-0 z-40 px-safe bg-[#FDFBF7]/90 dark:bg-[#071614]/90 backdrop-blur-md border-b border-[#E7E0CE]/80 dark:border-[#183732]/80'
         }
       >
-        <div className="mx-auto max-w-7xl px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand wordmark + emblem */}
-          <button
-            type="button"
-            onClick={() => setActiveTab('home')}
-            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer group"
-          >
-            <span
-              className={
-                isPremium3D
-                  ? 'h-9 w-9 rounded-xl bg-[#FDFBF7] p-0.5 shadow-[0_8px_22px_-4px_rgba(217,155,43,0.45),inset_0_1px_0_rgba(255,255,255,0.8)] border border-[#D99B2B]/50 transition-transform group-hover:scale-105 flex items-center justify-center overflow-hidden'
-                  : 'h-9 w-9 rounded-xl bg-[#FDFBF7] p-0.5 shadow-[0_4px_14px_-4px_rgba(9,43,103,0.28)] border border-[#D99B2B]/40 transition-transform group-hover:scale-105 flex items-center justify-center overflow-hidden'
-              }
-            >
-              <img
-                src={brandLogoSrc}
-                alt={brandName}
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  if (e.currentTarget.dataset.fallbackApplied) return;
-                  e.currentTarget.dataset.fallbackApplied = '1';
-                  e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
-                }}
-                className="h-full w-full object-cover rounded-[9px]"
-              />
-            </span>
-            <span
-              className={
-                isPremium3D
-                  ? 'font-display text-xl font-bold tracking-[0.04em] bg-gradient-to-r from-[#092B67] via-[#0B6878] to-[#D99B2B] dark:from-[#FDFBF7] dark:via-[#FDE68A] dark:to-teal-300 bg-clip-text text-transparent'
-                  : 'font-display text-xl font-bold tracking-[0.04em] bg-gradient-to-r from-[#092B67] via-[#0D9488] to-[#B7791F] dark:from-[#FDFBF7] dark:via-teal-300 dark:to-[#FDE68A] bg-clip-text text-transparent'
-              }
-            >
-              {brandName}
-            </span>
-          </button>
-
-          {/* Zone 2: 5 concise single-line text links */}
-          <nav
-            className={
-              isPremium3D
-                ? 'flex items-center gap-2 rounded-2xl bg-white/55 dark:bg-[#0D2148]/65 border border-white/75 dark:border-sky-400/20 px-2 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]'
-                : 'flex items-center gap-7'
-            }
-            aria-label="Main navigation"
-          >
-            {navItems.map((item) => {
-              const isActive = activeTab === item.id;
-              const accent = TAB_ACCENTS[item.id];
-              if (isPremium3D) {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-walkthrough-id={item.id === 'home' ? 'nav-home-link' : undefined}
-                    onClick={() => handleNavClick(item.id)}
-                    className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-500 text-white shadow-[0_8px_18px_-6px_rgba(14,165,233,0.65),inset_0_1px_0_rgba(255,255,255,0.45)]'
-                        : 'text-[#365678] dark:text-[#A4C3E4] hover:text-[#0C1E38] dark:hover:text-white hover:bg-white/70 dark:hover:bg-sky-400/12'
+        <nav
+          className="mx-auto max-w-7xl px-6 h-12 flex items-center justify-center gap-7"
+          aria-label="Main navigation"
+        >
+          {navItems.map((item) => {
+            const isActive = activeTab === item.id;
+            const accent = TAB_ACCENTS[item.id];
+            return (
+              <button
+                key={item.id}
+                type="button"
+                data-walkthrough-id={item.id === 'home' ? 'nav-home-link' : undefined}
+                onClick={() => handleNavClick(item.id)}
+                className={`relative py-1.5 text-[13.5px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  isActive
+                    ? isPremium3D
+                      ? 'text-[#0284C7] dark:text-cyan-300 font-semibold'
+                      : `${accent.activeText} font-semibold`
+                    : 'text-[#4F6E6A] dark:text-[#9BBAB3] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] font-medium'
+                }`}
+              >
+                {item.label}
+                {isActive && (
+                  <span
+                    className={`absolute inset-x-0 -bottom-[9px] h-[2px] rounded-full bg-gradient-to-r ${
+                      isPremium3D ? 'from-sky-400 to-teal-500' : accent.topBar
                     }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              }
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-walkthrough-id={item.id === 'home' ? 'nav-home-link' : undefined}
-                  onClick={() => handleNavClick(item.id)}
-                  className={`relative py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    isActive
-                      ? `${accent.activeText} font-semibold`
-                      : 'text-[#496584] dark:text-[#98B4D4] hover:text-[#0C1E38] dark:hover:text-sky-100'
-                  }`}
-                >
-                  {item.label}
-                  {isActive && (
-                    <span
-                      className={`absolute inset-x-0 -bottom-[17px] h-[3px] rounded-full bg-gradient-to-r ${accent.topBar} shadow-[0_0_12px_rgba(56,189,248,0.65)]`}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Zone 3: Online status + Quick App Theme Switch + Light/Dark + Settings */}
-          <div className="flex items-center gap-2 shrink-0">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                isOnline
-                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-              }`}
-              title={isOnline ? t.status.online : t.status.offline}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  isOnline
-                    ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.9)]'
-                    : 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]'
-                }`}
-              />
-              <span>{isOnline ? t.status.online : t.status.offline}</span>
-            </span>
-
-            {(profileAvatarUrl || hasCustomProfileName || authUser) && (
-              <button
-                type="button"
-                data-testid="desktop-header-profile-chip"
-                onClick={() => setActiveTab('profile')}
-                title={profileDisplayName}
-                className={
-                  isPremium3D
-                    ? 'inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 pl-1.5 pr-3 py-1 text-xs font-semibold text-[#0C1E38] dark:text-sky-100 shadow-[0_6px_16px_-6px_rgba(14,116,184,0.32)] hover:border-sky-400 transition-all cursor-pointer'
-                    : 'inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] pl-1.5 pr-3 py-1 text-xs font-semibold text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer'
-                }
-              >
-                <UserAvatar
-                  size="sm"
-                  src={profileAvatarUrl}
-                  name={profileDisplayName}
-                  showInitials={hasCustomProfileName}
-                />
-                <span className="max-w-[92px] truncate">
-                  {profileDisplayName.split(' ')[0]}
-                </span>
+                  />
+                )}
               </button>
-            )}
-
-            {canSwitchAppTheme && (
-              <button
-                type="button"
-                onClick={toggleAppTheme}
-                aria-label={
-                  isPremium3D
-                    ? 'Switch to Classic QALB theme'
-                    : 'Switch to QALB Premium 3D theme'
-                }
-                title={
-                  isPremium3D
-                    ? 'Active: QALB Premium 3D · Click for Classic QALB'
-                    : 'Active: Classic QALB · Click for QALB Premium 3D'
-                }
-                data-testid="header-app-theme-toggle"
-                className={
-                  isPremium3D
-                    ? 'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-white/80 dark:border-cyan-400/35 bg-gradient-to-r from-cyan-400/25 via-sky-400/20 to-emerald-400/25 px-3 py-1.5 text-xs font-bold text-[#0D3868] dark:text-cyan-200 shadow-[0_6px_16px_-6px_rgba(14,165,233,0.42),inset_0_1px_0_rgba(255,255,255,0.85)] hover:brightness-105 transition-all cursor-pointer'
-                    : 'inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] px-2.5 py-1.5 text-xs font-medium text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer'
-                }
-              >
-                <Layers className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-300" />
-                <span className="hidden xl:inline">
-                  {isPremium3D ? '3D Glass' : 'Classic'}
-                </span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={
-                preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
-              }
-              className={
-                isPremium3D
-                  ? 'inline-flex h-[38px] w-[38px] items-center justify-center rounded-full border border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 text-[#0C1E38] dark:text-sky-100 shadow-[0_6px_16px_-6px_rgba(14,116,184,0.35),inset_0_1px_0_rgba(255,255,255,0.95)] hover:border-sky-400 transition-all cursor-pointer'
-                  : 'inline-flex min-h-[38px] items-center justify-center rounded-xl border border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] px-3 py-1.5 text-xs font-medium text-[#0C1E38] dark:text-sky-100 hover:border-sky-400 transition-colors cursor-pointer'
-              }
-            >
-              {preferences.theme === 'dark' ? (
-                <Sun className="h-4 w-4 text-amber-300" />
-              ) : (
-                <Moon className="h-4 w-4 text-sky-600" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('settings')}
-              aria-label={t.nav.openSettings}
-              title={t.nav.openSettings}
-              className={
-                isPremium3D
-                  ? `relative inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                      activeTab === 'settings'
-                        ? 'border-transparent bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-[0_8px_18px_-6px_rgba(14,165,233,0.65)]'
-                        : 'border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 text-[#0C1E38] dark:text-sky-100 shadow-[0_6px_16px_-6px_rgba(14,116,184,0.35),inset_0_1px_0_rgba(255,255,255,0.95)] hover:border-sky-400'
-                    }`
-                  : `relative inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                      activeTab === 'settings'
-                        ? 'border-transparent bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-md shadow-sky-500/30'
-                        : 'border-sky-200 dark:border-sky-400/25 bg-white dark:bg-[#0E1E3A] text-[#0C1E38] dark:text-sky-100 hover:border-sky-400'
-                    }`
-              }
-            >
-              <Settings
-                className={`h-4 w-4 ${
-                  activeTab === 'settings' ? 'text-white' : 'text-sky-600 dark:text-sky-300'
-                }`}
-              />
-              <span className="hidden xl:inline">{t.nav.settings}</span>
-              {unreadAnnouncementsCount > 0 && (
-                <span
-                  aria-label={`${unreadAnnouncementsCount} unread updates`}
-                  className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-white tabular-nums"
-                >
-                  {unreadAnnouncementsCount}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Mobile Compact Top App Bar */}
-      <header
-        className={
-          isAtmosphericHome
-            ? 'lg:hidden fixed top-0 left-0 right-0 z-40 pt-safe px-safe noor-p3d-header-sky'
-            : isPremium3D
-              ? 'lg:hidden sticky top-0 z-40 pt-safe px-safe noor-p3d-header'
-              : 'lg:hidden sticky top-0 z-40 pt-safe px-safe bg-white/88 dark:bg-[#09152B]/90 backdrop-blur-xl border-b border-sky-200/70 dark:border-sky-400/15'
-        }
-      >
-        <div className="h-[54px] px-4 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('home')}
-            className="flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span
-              className={
-                isPremium3D
-                  ? 'h-8 w-8 rounded-xl bg-[#FDFBF7] p-0.5 shadow-[0_6px_16px_-4px_rgba(217,155,43,0.45),inset_0_1px_0_rgba(255,255,255,0.75)] border border-[#D99B2B]/50 flex items-center justify-center overflow-hidden'
-                  : 'h-8 w-8 rounded-lg bg-[#FDFBF7] p-0.5 shadow-sm border border-[#D99B2B]/40 flex items-center justify-center overflow-hidden'
-              }
-            >
-              <img
-                src={brandLogoSrc}
-                alt={brandName}
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  if (e.currentTarget.dataset.fallbackApplied) return;
-                  e.currentTarget.dataset.fallbackApplied = '1';
-                  e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
-                }}
-                className="h-full w-full object-cover rounded-[7px]"
-              />
-            </span>
-            <span
-              className={
-                isPremium3D
-                  ? 'font-display text-lg font-bold tracking-[0.04em] bg-gradient-to-r from-[#092B67] via-[#0B6878] to-[#D99B2B] dark:from-[#FDFBF7] dark:via-[#FDE68A] dark:to-teal-300 bg-clip-text text-transparent'
-                  : 'font-display text-lg font-bold tracking-[0.04em] bg-gradient-to-r from-[#092B67] via-[#0D9488] to-[#B7791F] dark:from-[#FDFBF7] dark:via-teal-300 dark:to-[#FDE68A] bg-clip-text text-transparent'
-              }
-            >
-              {brandName}
-            </span>
-          </button>
-
-          <div className="flex items-center gap-1.5 min-w-0 px-1">
-            {!isOnline && (
-              <WifiOff
-                className="h-3.5 w-3.5 text-amber-500 shrink-0"
-                aria-label={t.status.offline}
-              />
-            )}
-            <span className="text-sm font-semibold text-[#0C1E38] dark:text-sky-50 truncate">
-              {activeTab === 'settings'
-                ? t.nav.settings
-                : (navItems.find((i) => i.id === activeTab)?.label ?? t.nav.home)}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {canSwitchAppTheme && (
-              <button
-                type="button"
-                onClick={toggleAppTheme}
-                aria-label={
-                  isPremium3D
-                    ? 'Switch to Classic QALB theme'
-                    : 'Switch to QALB Premium 3D theme'
-                }
-                title={
-                  isPremium3D
-                    ? 'Active: QALB Premium 3D · Tap for Classic QALB'
-                    : 'Active: Classic QALB · Tap for QALB Premium 3D'
-                }
-                data-testid="mobile-app-theme-toggle"
-                className={
-                  isPremium3D
-                    ? 'h-[38px] w-[38px] flex items-center justify-center rounded-full border border-white/85 dark:border-cyan-400/35 bg-gradient-to-br from-cyan-400/25 to-emerald-400/25 text-sky-700 dark:text-cyan-200 shadow-[0_6px_14px_-6px_rgba(14,165,233,0.45),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all cursor-pointer'
-                    : 'min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15 transition-colors cursor-pointer'
-                }
-              >
-                <Layers className="h-4 w-4" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={
-                preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
-              }
-              className={
-                isPremium3D
-                  ? 'h-[38px] w-[38px] flex items-center justify-center rounded-full border border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 text-sky-600 dark:text-sky-300 shadow-[0_6px_14px_-6px_rgba(14,116,184,0.35),inset_0_1px_0_rgba(255,255,255,0.95)] transition-all cursor-pointer'
-                  : 'min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15 transition-colors cursor-pointer'
-              }
-            >
-              {preferences.theme === 'dark' ? (
-                <Sun className="h-[18px] w-[18px] text-amber-300" />
-              ) : (
-                <Moon className="h-[18px] w-[18px]" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('settings')}
-              aria-label={t.nav.openSettings}
-              title={t.nav.openSettings}
-              className={
-                isPremium3D
-                  ? `relative h-[38px] w-[38px] flex items-center justify-center rounded-full border transition-all cursor-pointer ${
-                      activeTab === 'settings'
-                        ? 'border-transparent bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-[0_6px_16px_-4px_rgba(14,165,233,0.65)]'
-                        : 'border-white/85 dark:border-sky-400/30 bg-white/85 dark:bg-[#10264F]/90 text-sky-600 dark:text-sky-300 shadow-[0_6px_14px_-6px_rgba(14,116,184,0.35),inset_0_1px_0_rgba(255,255,255,0.95)]'
-                    }`
-                  : `relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
-                      activeTab === 'settings'
-                        ? 'border-transparent bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-md'
-                        : 'border-sky-200/80 dark:border-sky-400/20 bg-sky-50/70 dark:bg-[#0E1E3A] text-sky-600 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-500/15'
-                    }`
-              }
-            >
-              <Settings className="h-[18px] w-[18px]" />
-              {unreadAnnouncementsCount > 0 && (
-                <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-emerald-500 text-[9px] font-bold text-white flex items-center justify-center tabular-nums shadow">
-                  {unreadAnnouncementsCount}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
+            );
+          })}
+        </nav>
       </header>
 
       {/* Contextual PWA Update Banner */}
@@ -623,7 +282,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               ? 'flex-1 min-h-0 w-full flex flex-col'
               : isPremium3D && isHomeTab
                 ? 'pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:pb-10'
-                : 'px-4 sm:px-6 pt-5 pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:py-8'
+                : 'px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:py-7'
           }
         >
           {children}

@@ -262,12 +262,12 @@
 }
 
 .sticky-below-nav {
-  top: calc(54px + env(safe-area-inset-top, 0px));
+  top: env(safe-area-inset-top, 0px);
 }
 
 @media (min-width: 1024px) {
   .sticky-below-nav {
-    top: calc(4rem + env(safe-area-inset-top, 0px));
+    top: 48px;
   }
 }
 

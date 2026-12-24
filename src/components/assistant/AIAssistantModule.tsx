@@ -529,9 +529,9 @@ export function AIAssistantModule() {
       {/* Compact Top Toolbar */}
       <div
         ref={toolbarRef}
-        className="relative z-20 shrink-0 h-[52px] border-b border-[#EAE2CF] dark:border-[#183732] bg-[#FDFBF7]/92 dark:bg-[#071614]/92 backdrop-blur-md"
+        className="relative z-20 shrink-0 pt-safe lg:pt-0 border-b border-[#EAE2CF] dark:border-[#183732] bg-[#FDFBF7]/92 dark:bg-[#071614]/92 backdrop-blur-md"
       >
-        <div className="mx-auto max-w-4xl h-full px-3 sm:px-5 flex items-center justify-between gap-2">
+        <div className="mx-auto max-w-4xl h-[52px] px-3 sm:px-5 flex items-center justify-between gap-2">
           {/* Left: QALB logo + AI Scholar title */}
           <div className="flex items-center gap-2.5 min-w-0 shrink-0">
             <span className="h-7 w-7 rounded-lg bg-[#FDFBF7] border border-[#D9B664]/45 p-0.5 flex items-center justify-center overflow-hidden shrink-0">

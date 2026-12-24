@@ -8,14 +8,16 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
+  Layers,
   MapPin,
   Moon,
   Play,
   RotateCw,
   Send,
+  Settings,
   Sparkles,
   Star,
-  User,
+  Sun,
   WifiOff,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
@@ -32,6 +34,7 @@ import type {
   PrayerTimesResponse,
   ToolId,
 } from '../../types/noor';
+import { countEnabledThemes, resolveBrandMediaUrl } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 import {
   HERO_CROSSFADE_DURATION_MS,
@@ -685,6 +688,10 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
     openPrintedQuran,
     setActiveTab,
     toggleBookmark,
+    toggleTheme,
+    toggleAppTheme,
+    unreadAnnouncementsCount,
+    appConfig,
     isOnline,
     authUser,
     adhanPlayerState,
@@ -696,6 +703,9 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
     isToolEnabled,
   } = useNoor();
   const { swNeedsRefresh } = usePWAInstall();
+  const canSwitchAppTheme = countEnabledThemes(appConfig) >= 2;
+  const brandName = appConfig.branding.appName || 'QALB';
+  const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
 
   const {
     lang,
@@ -1025,7 +1035,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
         className={`relative w-full overflow-hidden ${
           hasTopBanners
             ? 'pt-4 sm:pt-5'
-            : 'pt-[calc(62px+env(safe-area-inset-top,0px))] lg:pt-[76px]'
+            : 'pt-[calc(12px+env(safe-area-inset-top,0px))] lg:pt-5'
         } pb-3 sm:pb-4`}
         style={{ background: baseSpec.skyBackdrop, contain: 'layout paint' }}
       >
@@ -1143,54 +1153,116 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
               <button
                 type="button"
                 data-hero-ui-obstacle="true"
-                onClick={() => openTool('prayer-times')}
-                aria-label="Prayer alerts and Adhan notifications"
-                className="relative h-9 w-9 rounded-full bg-white/30 hover:bg-white/40 border border-white/55 text-white flex items-center justify-center backdrop-blur-md shadow-sm cursor-pointer transition-all"
-              >
-                {activeAlertsOn ? (
-                  <Bell className="h-4 w-4 text-amber-200" />
-                ) : (
-                  <BellOff className="h-4 w-4" />
-                )}
-                {activeAlertsOn && (
-                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-sky-900/40" />
-                )}
-              </button>
-
-              <div
-                data-hero-ui-obstacle="true"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#092047]/52 border border-white/35 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-md shadow-sm max-w-[240px]"
-              >
-                <Sparkles className="h-3 w-3 text-amber-300 shrink-0" />
-                <span className="truncate">{greetingText}</span>
-              </div>
-
-              <button
-                type="button"
-                data-hero-ui-obstacle="true"
                 data-testid="home-profile-chip"
                 onClick={() => setActiveTab('profile')}
-                aria-label={t.nav.profile}
-                className={`h-9 rounded-full bg-white/30 hover:bg-white/40 border border-white/55 text-white text-xs font-semibold inline-flex items-center gap-1.5 backdrop-blur-md shadow-sm cursor-pointer transition-all ${
-                  profileAvatarUrl ? 'pl-1.5 pr-2.5' : 'px-2.5'
-                }`}
+                aria-label={`${brandName} · ${t.nav.profile}`}
+                title={profileDisplayName}
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-start group cursor-pointer"
               >
-                {profileAvatarUrl || hasCustomProfileName || authUser ? (
-                  <UserAvatar
-                    size="xs"
-                    src={profileAvatarUrl}
-                    name={profileDisplayName}
-                    showInitials={hasCustomProfileName}
+                <span className="h-9 w-9 rounded-xl bg-[#FDFBF7]/95 border border-[#D9B664]/50 p-0.5 flex items-center justify-center overflow-hidden shadow-sm shrink-0 transition-transform group-hover:scale-[1.04]">
+                  <img
+                    src={brandLogoSrc}
+                    alt={brandName}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      if (e.currentTarget.dataset.fallbackApplied) return;
+                      e.currentTarget.dataset.fallbackApplied = '1';
+                      e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+                    }}
+                    className="h-full w-full object-cover rounded-[9px]"
                   />
-                ) : (
-                  <User className="h-3.5 w-3.5" />
-                )}
-                <span className="hidden sm:inline max-w-[84px] truncate">
-                  {hasCustomProfileName || authUser
-                    ? profileDisplayName.split(' ')[0]
-                    : t.nav.profile}
                 </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-display text-[17px] font-bold tracking-[0.03em] leading-tight text-white drop-shadow-[0_1px_6px_rgba(6,28,68,0.5)] whitespace-nowrap">
+                      {brandName}
+                    </span>
+                    {(profileAvatarUrl || hasCustomProfileName || authUser) && (
+                      <UserAvatar
+                        size="xs"
+                        src={profileAvatarUrl}
+                        name={profileDisplayName}
+                        showInitials={hasCustomProfileName}
+                        className="ring-1 ring-white/70 shrink-0"
+                      />
+                    )}
+                  </div>
+                  <p className="text-[11px] font-medium text-white/88 truncate leading-tight mt-0.5 drop-shadow-[0_1px_4px_rgba(6,28,68,0.45)]">
+                    {hasCustomProfileName || authUser
+                      ? `${greetingText} · ${profileDisplayName.split(' ')[0]}`
+                      : greetingText}
+                  </p>
+                </div>
               </button>
+
+              <div data-hero-ui-obstacle="true" className="flex items-center gap-0.5 shrink-0">
+                {canSwitchAppTheme && (
+                  <button
+                    type="button"
+                    onClick={toggleAppTheme}
+                    data-testid="home-app-theme-toggle"
+                    aria-label="Switch app theme"
+                    title="Switch app theme (Classic / 3D Glass)"
+                    className="h-9 w-9 rounded-full text-white/90 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <Layers className="h-[18px] w-[18px]" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={
+                    preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
+                  }
+                  title={
+                    preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
+                  }
+                  className="h-9 w-9 rounded-full text-amber-100 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  {preferences.theme === 'dark' ? (
+                    <Sun className="h-[18px] w-[18px]" />
+                  ) : (
+                    <Moon className="h-[18px] w-[18px]" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openTool('prayer-times')}
+                  aria-label="Prayer alerts and Adhan notifications"
+                  title="Prayer alerts & Adhan settings"
+                  className="relative h-9 w-9 rounded-full text-white/90 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  {activeAlertsOn ? (
+                    <Bell className="h-[18px] w-[18px] text-amber-200" />
+                  ) : (
+                    <BellOff className="h-[18px] w-[18px]" />
+                  )}
+                  {activeAlertsOn && (
+                    <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-emerald-400" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('settings')}
+                  aria-label={t.nav.openSettings}
+                  title={t.nav.openSettings}
+                  data-testid="home-settings-btn"
+                  className="relative h-9 w-9 rounded-full text-white/90 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Settings className="h-[18px] w-[18px]" />
+                  {unreadAnnouncementsCount > 0 && (
+                    <span
+                      aria-label={`${unreadAnnouncementsCount} unread updates`}
+                      className="absolute top-0.5 right-0.5 h-4 min-w-[16px] rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-white flex items-center justify-center tabular-nums"
+                    >
+                      {unreadAnnouncementsCount}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
           )}
 

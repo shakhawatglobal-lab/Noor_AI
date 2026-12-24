@@ -1795,20 +1795,10 @@ export function ProfileModule() {
               type="button"
               data-testid="profile-edit-btn"
               onClick={openEditProfileScreen}
-              className="min-h-[40px] px-3.5 rounded-xl bg-white hover:bg-emerald-50/60 dark:bg-[#0D2129] dark:hover:bg-[#132E36] border border-emerald-900/15 dark:border-emerald-300/20 text-emerald-950 dark:text-[#ECF6F4] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="min-h-[38px] px-3.5 rounded-full bg-[#0B4F4A] hover:bg-[#0D625C] dark:bg-[#19746B] dark:hover:bg-[#1D867C] text-[#FDFBF7] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Pencil className="h-3.5 w-3.5" />
               <span>Edit Profile</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="profile-open-settings-btn"
-              onClick={() => setActiveTab('settings')}
-              className="min-h-[40px] px-3.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <Settings className="h-3.5 w-3.5" />
-              <span>{t.nav.settings}</span>
             </button>
           </div>
         </header>

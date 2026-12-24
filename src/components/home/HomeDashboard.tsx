@@ -8,15 +8,17 @@ import {
   BookOpen,
   Check,
   ChevronRight,
-  HelpCircle,
+  Layers,
   MapPin,
+  Moon,
   Plus,
   RotateCw,
   Send,
+  Settings,
   Sparkles,
   Star,
+  Sun,
   SunMoon,
-  User,
   WifiOff,
 } from 'lucide-react';
 import { getLocationDateKey, useNoor } from '../../context/NoorContext';
@@ -31,6 +33,8 @@ import {
 import { getTranslations } from '../../i18n/translations';
 import { formatLocationLabel } from '../../services/locationService';
 import type { AppLanguage, ObligatoryPrayerKey, PrayerTimesResponse } from '../../types/noor';
+import { countEnabledThemes, resolveBrandMediaUrl } from '../../utils/appConfig';
+import { resolvePublicAsset } from '../../utils/assetUrl';
 import {
   getPeriodLocalizedLabel,
   resolvePrayerCardStates,
@@ -372,12 +376,20 @@ export function HomeDashboard() {
     locationStatusMessage,
     locationIsOutdated,
     refreshAutoLocation,
+    toggleTheme,
+    toggleAppTheme,
+    unreadAnnouncementsCount,
     profileDisplayName,
     hasCustomProfileName,
     profileAvatarUrl,
+    appConfig,
     isFeatureEnabled,
     isToolEnabled,
   } = useNoor();
+
+  const canSwitchAppTheme = countEnabledThemes(appConfig) >= 2;
+  const brandName = appConfig.branding.appName || 'QALB';
+  const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
 
   const lang = preferences.language ?? 'en';
   const t = getTranslations(lang);
@@ -806,87 +818,151 @@ export function HomeDashboard() {
                   </div>
                 )}
 
-                {/* Top Utility Row: Notification Bell + Greeting Badge + Profile/Tools */}
+                {/* Integrated Home Hero Header: QALB Brand + Greeting + Compact Global Controls */}
                 <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
                     data-hero-ui-obstacle="true"
-                    onClick={() => openTool('prayer-times')}
-                    aria-label="Prayer alerts and Adhan notifications"
-                    title="Prayer alerts & Adhan settings"
-                    className={`relative h-10 w-10 rounded-full flex items-center justify-center border transition-all cursor-pointer shadow-sm backdrop-blur-md ${
-                      displayedMeta.isDarkSky
-                        ? 'bg-[#091832]/55 border-white/25 text-amber-300 hover:bg-[#091832]/75'
-                        : activeAlertsOn
-                          ? 'bg-white/88 border-amber-300/80 text-amber-500'
-                          : 'bg-white/88 border-sky-200/90 text-sky-700'
-                    }`}
+                    data-testid="home-profile-chip"
+                    onClick={() => setActiveTab('profile')}
+                    aria-label={`${brandName} · ${t.nav.profile}`}
+                    title={profileDisplayName}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-start group cursor-pointer"
                   >
-                    {activeAlertsOn ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
-                    {activeAlertsOn && (
-                      <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#0C1E38]/40" />
-                    )}
+                    <span className="h-9 w-9 rounded-xl bg-[#FDFBF7]/95 border border-[#D9B664]/50 p-0.5 flex items-center justify-center overflow-hidden shadow-sm shrink-0 transition-transform group-hover:scale-[1.04]">
+                      <img
+                        src={brandLogoSrc}
+                        alt={brandName}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          if (e.currentTarget.dataset.fallbackApplied) return;
+                          e.currentTarget.dataset.fallbackApplied = '1';
+                          e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
+                        }}
+                        className="h-full w-full object-cover rounded-[9px]"
+                      />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`font-display text-[17px] font-bold tracking-[0.03em] leading-tight whitespace-nowrap ${
+                            displayedMeta.isDarkSky
+                              ? 'text-[#FDFBF7] drop-shadow-[0_1px_4px_rgba(0,0,0,0.4)]'
+                              : 'text-[#0B4F4A]'
+                          }`}
+                        >
+                          {brandName}
+                        </span>
+                        {(profileAvatarUrl || hasCustomProfileName || authUser) && (
+                          <UserAvatar
+                            size="xs"
+                            src={profileAvatarUrl}
+                            name={profileDisplayName}
+                            showInitials={hasCustomProfileName}
+                            className="ring-1 ring-[#D9B664]/50 shrink-0"
+                          />
+                        )}
+                      </div>
+                      <p
+                        className={`text-[11px] font-medium truncate leading-tight mt-0.5 ${
+                          displayedMeta.isDarkSky
+                            ? 'text-white/80'
+                            : 'text-[#2C5250]'
+                        }`}
+                      >
+                        {hasCustomProfileName || authUser
+                          ? `${greetingText} · ${profileDisplayName.split(' ')[0]}`
+                          : greetingText}
+                      </p>
+                    </div>
                   </button>
 
-                  <div
-                    data-hero-ui-obstacle="true"
-                    className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] font-semibold backdrop-blur-md shadow-sm transition-colors duration-[2400ms] ease-in-out ${
-                      displayedMeta.isDarkSky
-                        ? 'bg-[#08152B]/55 border border-white/20 text-white'
-                        : 'bg-[#0C1E38]/88 text-white'
-                    }`}
-                  >
-                    <Sparkles className="h-3 w-3 text-amber-300 shrink-0" />
-                    <span className="truncate max-w-[230px]">
-                      {greetingText}
-                    </span>
-                  </div>
+                  <div data-hero-ui-obstacle="true" className="flex items-center gap-0.5 shrink-0">
+                    {canSwitchAppTheme && (
+                      <button
+                        type="button"
+                        onClick={toggleAppTheme}
+                        data-testid="home-app-theme-toggle"
+                        aria-label="Switch app theme"
+                        title="Switch app theme (Classic / 3D Glass)"
+                        className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                          displayedMeta.isDarkSky
+                            ? 'text-white/85 hover:bg-white/15 hover:text-white'
+                            : 'text-[#0B4F4A] hover:bg-[#0B4F4A]/10'
+                        }`}
+                      >
+                        <Layers className="h-[18px] w-[18px]" />
+                      </button>
+                    )}
 
-                  <div data-hero-ui-obstacle="true" className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      data-testid="home-profile-chip"
-                      onClick={() => setActiveTab('profile')}
-                      aria-label={t.nav.profile}
-                      className={`h-10 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm backdrop-blur-md transition-colors cursor-pointer ${
-                        profileAvatarUrl ? 'pl-1.5 pr-3' : 'px-3'
-                      } ${
+                      onClick={toggleTheme}
+                      aria-label={
+                        preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
+                      }
+                      title={
+                        preferences.theme === 'dark' ? t.profile.lightMode : t.profile.darkMode
+                      }
+                      className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                         displayedMeta.isDarkSky
-                          ? 'bg-[#091832]/55 border-white/25 text-white hover:bg-[#091832]/75'
-                          : 'bg-white/88 border-sky-200/90 text-[#0C1E38] hover:border-sky-400'
+                          ? 'text-amber-200 hover:bg-white/15 hover:text-amber-100'
+                          : 'text-[#0B4F4A] hover:bg-[#0B4F4A]/10'
                       }`}
                     >
-                      {profileAvatarUrl || hasCustomProfileName || authUser ? (
-                        <UserAvatar
-                          size="xs"
-                          src={profileAvatarUrl}
-                          name={profileDisplayName}
-                          showInitials={hasCustomProfileName}
-                        />
+                      {preferences.theme === 'dark' ? (
+                        <Sun className="h-[18px] w-[18px]" />
                       ) : (
-                        <User
-                          className={`h-3.5 w-3.5 ${
-                            displayedMeta.isDarkSky ? 'text-sky-300' : 'text-sky-600'
-                          }`}
-                        />
+                        <Moon className="h-[18px] w-[18px]" />
                       )}
-                      <span className="max-w-[90px] truncate">
-                        {hasCustomProfileName || authUser
-                          ? profileDisplayName.split(' ')[0]
-                          : t.nav.profile}
-                      </span>
                     </button>
+
                     <button
                       type="button"
-                      onClick={() => openTool('overview')}
-                      aria-label="Open all Islamic tools"
-                      className={`h-10 w-10 rounded-full border inline-flex items-center justify-center shadow-sm backdrop-blur-md transition-colors cursor-pointer ${
+                      onClick={() => openTool('prayer-times')}
+                      aria-label="Prayer alerts and Adhan notifications"
+                      title="Prayer alerts & Adhan settings"
+                      className={`relative h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                         displayedMeta.isDarkSky
-                          ? 'bg-[#091832]/55 border-white/25 text-sky-200 hover:bg-[#091832]/75'
-                          : 'bg-white/88 border-sky-200/90 text-indigo-600 hover:border-sky-400'
+                          ? activeAlertsOn
+                            ? 'text-amber-300 hover:bg-white/15'
+                            : 'text-white/80 hover:bg-white/15'
+                          : activeAlertsOn
+                            ? 'text-amber-600 hover:bg-[#0B4F4A]/10'
+                            : 'text-[#0B4F4A] hover:bg-[#0B4F4A]/10'
                       }`}
                     >
-                      <HelpCircle className="h-4 w-4" />
+                      {activeAlertsOn ? (
+                        <Bell className="h-[18px] w-[18px]" />
+                      ) : (
+                        <BellOff className="h-[18px] w-[18px]" />
+                      )}
+                      {activeAlertsOn && (
+                        <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-emerald-400" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      aria-label={t.nav.openSettings}
+                      title={t.nav.openSettings}
+                      data-testid="home-settings-btn"
+                      className={`relative h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                        displayedMeta.isDarkSky
+                          ? 'text-white/85 hover:bg-white/15 hover:text-white'
+                          : 'text-[#0B4F4A] hover:bg-[#0B4F4A]/10'
+                      }`}
+                    >
+                      <Settings className="h-[18px] w-[18px]" />
+                      {unreadAnnouncementsCount > 0 && (
+                        <span
+                          aria-label={`${unreadAnnouncementsCount} unread updates`}
+                          className="absolute top-0.5 right-0.5 h-4 min-w-[16px] rounded-full bg-[#0B4F4A] dark:bg-emerald-500 px-1 text-[9px] font-bold text-white flex items-center justify-center tabular-nums"
+                        >
+                          {unreadAnnouncementsCount}
+                        </span>
+                      )}
                     </button>
                   </div>
                 </div>

@@ -9,12 +9,10 @@ import {
   HeartHandshake,
   HelpCircle,
   RotateCw,
-  Sparkles,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import type { ToolId } from '../../types/noor';
 import {
-  FeatureHeroBanner,
   LoadingState,
   SurfaceCard,
   type FeatureAccent,
@@ -152,15 +150,15 @@ export function IslamicToolsHub() {
   }
 
   return (
-    <div className="space-y-6">
-      <FeatureHeroBanner
-        accent="emerald"
-        compact
-        arabicTitle="أدوات المسلم"
-        title="Islamic Sanctuary Modules"
-        subtitle="100% offline worship companions, authentic libraries, and scholarly calculators"
-        icon={<Sparkles className="h-5 w-5" />}
-      />
+    <div className="space-y-5">
+      <header className="pt-1">
+        <h1 className="font-display text-2xl sm:text-[1.7rem] font-semibold tracking-tight text-[#0B4F4A] dark:text-[#ECF6F4] leading-tight">
+          Islamic Tools
+        </h1>
+        <p className="mt-0.5 text-xs sm:text-[13px] text-[#526D6B] dark:text-[#8FB0AC]">
+          Offline worship companions, authentic libraries, and daily calculators
+        </p>
+      </header>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {visibleTools.map((tool) => {

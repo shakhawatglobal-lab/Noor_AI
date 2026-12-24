@@ -45,7 +45,6 @@ import type {
 import {
   EmptyState,
   ErrorState,
-  FeatureHeroBanner,
   LoadingState,
   SurfaceCard,
 } from '../ui/CommonUI';
@@ -1600,35 +1599,33 @@ export function QuranModule() {
         onClose={() => setSettingsOpen(false)}
       />
 
-      {/* Compact Warm-Ivory Editorial Header with Subtle Mosque Accent */}
-      <FeatureHeroBanner
-        compact
-        accent="emerald"
-        heritage={effectiveQuranSubView === 'printed' ? 'printed-quran' : 'quran'}
-        showArtwork
-        icon={<BookOpen className="h-5 w-5" />}
-        arabicTitle="ٱلْقُرْآنُ ٱلْكَرِيمُ"
-        title={t.quran.title}
-        subtitle={
-          effectiveQuranSubView === 'printed'
-            ? preferences.language === 'bn'
-              ? 'প্রিন্টেড কুরআন লাইব্রেরি · অফলাইন মুসহাফ পিডিএফ'
-              : 'Printed Quran Library · Offline Mushaf PDFs'
-            : `${readingProgress.surahNameEnglish} (${readingProgress.surahNumber}:${readingProgress.ayahNumber}) · ${offlineSurahSet.size} saved offline`
-        }
-        action={
-          effectiveQuranSubView === 'digital' ? (
-            <button
-              type="button"
-              onClick={() => setActiveSurahNumber(readingProgress.surahNumber)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-3.5 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
-            >
-              <BookOpen className="h-3.5 w-3.5 shrink-0" />
-              <span>{t.quran.continueReading}</span>
-            </button>
-          ) : undefined
-        }
-      />
+      {/* Compact Quran-Specific Header */}
+      <header className="flex items-center justify-between gap-3 pt-1">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl sm:text-[1.7rem] font-semibold tracking-tight text-[#0B4F4A] dark:text-[#ECF6F4] leading-tight truncate">
+            {t.quran.title}
+          </h1>
+          <p className="mt-0.5 text-xs text-[#526D6B] dark:text-[#8FB0AC] truncate tabular-nums">
+            {effectiveQuranSubView === 'printed'
+              ? preferences.language === 'bn'
+                ? 'প্রিন্টেড কুরআন লাইব্রেরি · অফলাইন পিডিএফ'
+                : 'Printed Quran Library · Offline Mushaf PDFs'
+              : `${readingProgress.surahNameEnglish} ${readingProgress.surahNumber}:${readingProgress.ayahNumber} · ${offlineSurahSet.size} saved offline`}
+          </p>
+        </div>
+
+        {effectiveQuranSubView === 'digital' && (
+          <button
+            type="button"
+            onClick={() => setActiveSurahNumber(readingProgress.surahNumber)}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#0B4F4A] hover:bg-[#0D625C] dark:bg-[#19746B] dark:hover:bg-[#1D867C] text-[#FDFBF7] px-3.5 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors shrink-0"
+          >
+            <BookOpen className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden sm:inline">{t.quran.continueReading}</span>
+            <span className="sm:hidden">Resume</span>
+          </button>
+        )}
+      </header>
 
       {/* Minimal Search Row + Single Progressive-Disclosure Options Button */}
       <div className="space-y-3">
