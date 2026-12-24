@@ -315,13 +315,14 @@ export function CalendarTool() {
 
       {/* Today Hero Card + Hijri Adjustment Controls */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <SurfaceCard className="lg:col-span-6 p-6 bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-600 text-white border-0 shadow-[0_18px_40px_-18px_rgba(99,102,241,0.5)] flex flex-col justify-between islamic-lattice">
-          <div>
+        <div className="relative overflow-hidden rounded-[1.35rem] lg:col-span-6 p-6 bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-700 dark:from-[#101F3D] dark:via-[#0E1B36] dark:to-[#0A152C] dark:border dark:border-sky-400/20 text-white shadow-[0_18px_40px_-18px_rgba(99,102,241,0.5)] flex flex-col justify-between">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 islamic-lattice opacity-60" />
+          <div className="relative z-10">
             <p className="text-xs text-indigo-100">{t.todayLabel}</p>
-            <h3 className="mt-2 font-display text-2xl sm:text-3xl font-bold">
+            <h3 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-white">
               {todayDisplay}
             </h3>
-            <p className="mt-1 text-sm text-sky-100/90">{gregorianTodayFormatted}</p>
+            <p className="mt-1 text-sm text-sky-100/95">{gregorianTodayFormatted}</p>
 
             <button
               type="button"
@@ -333,10 +334,10 @@ export function CalendarTool() {
             </button>
           </div>
 
-          <p className="mt-5 pt-4 border-t border-white/20 text-xs text-sky-100/90 leading-relaxed">
+          <p className="relative z-10 mt-5 pt-4 border-t border-white/20 text-xs text-sky-100/95 leading-relaxed">
             {t.sightingNote}
           </p>
-        </SurfaceCard>
+        </div>
 
         <SurfaceCard accent="orange" className="lg:col-span-6 p-5 sm:p-6 flex flex-col justify-between space-y-4">
           <div className="space-y-1.5">

@@ -582,41 +582,42 @@ export function PrayerTimesTool() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Next Prayer Highlight */}
-          <SurfaceCard className="lg:col-span-4 p-6 bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-700 text-white border-0 shadow-[0_18px_40px_-18px_rgba(2,132,199,0.55)] flex flex-col justify-between islamic-lattice">
-            <div>
-              <p className="text-xs text-sky-100/90">
+          <div className="relative overflow-hidden rounded-[1.35rem] lg:col-span-4 p-6 bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-700 dark:from-[#101F3D] dark:via-[#0E1B36] dark:to-[#0A152C] dark:border dark:border-sky-400/20 text-white shadow-[0_18px_40px_-18px_rgba(2,132,199,0.55)] flex flex-col justify-between">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 islamic-lattice opacity-60" />
+            <div className="relative z-10">
+              <p className="text-xs text-sky-100">
                 Upcoming Obligatory Prayer · {prayerTimes?.locationDateFormatted}
               </p>
-              <h3 className="mt-2 font-display text-3xl font-bold">
+              <h3 className="mt-2 font-display text-3xl font-bold text-white">
                 {prayerTimes?.nextPrayer?.name ?? '--'}
               </h3>
               <p className="font-arabic text-2xl text-sky-100 mt-1">
                 {prayerTimes?.nextPrayer?.nameArabic}
               </p>
               {prayerTimes?.currentPrayerStatus && (
-                <p className="mt-3 text-xs leading-relaxed text-sky-50/90">
+                <p className="mt-3 text-xs leading-relaxed text-sky-50/95">
                   {prayerTimes.currentPrayerStatus}
                 </p>
               )}
             </div>
 
-            <div className="mt-6 pt-5 border-t border-white/20 space-y-2">
-              <p className="text-xs text-sky-100/85">Time remaining</p>
-              <p className="font-mono-num text-4xl font-bold tracking-tight">
+            <div className="relative z-10 mt-6 pt-5 border-t border-white/20 space-y-2">
+              <p className="text-xs text-sky-100/90">Time remaining</p>
+              <p className="font-mono-num text-4xl font-bold tracking-tight text-white">
                 {countdown}
               </p>
-              <p className="text-xs text-sky-50/90">
+              <p className="text-xs text-sky-50/95">
                 Starts at{' '}
                 <span className="font-mono-num font-semibold text-white">
                   {prayerTimes?.nextPrayer?.formattedTime}
                 </span>{' '}
                 ({prayerTimes?.timezone})
               </p>
-              <p className="text-[11px] text-sky-100/75">
+              <p className="text-[11px] text-sky-100/85">
                 High-latitude rule: {prayerTimes?.highLatitudeRule}
               </p>
             </div>
-          </SurfaceCard>
+          </div>
 
           {/* Sunrise Info Strip + 5 Obligatory Prayers */}
           <SurfaceCard accent="sky" className="lg:col-span-8 overflow-hidden divide-y divide-sky-200/65 dark:divide-sky-400/15">
