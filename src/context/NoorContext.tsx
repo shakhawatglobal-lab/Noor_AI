@@ -27,7 +27,10 @@ import {
   watchLocationPermissionChange,
 } from '../services/locationService';
 import { offlineDb } from '../services/offlineDb';
-import { seedBundledCoreSurahsOffline } from '../services/offlineQuran';
+import {
+  checkAndSyncLiveContent,
+  seedBundledCoreSurahsOffline,
+} from '../services/offlineQuran';
 import {
   getNotificationPermissionState,
   schedulePrayerNotifications,
@@ -876,6 +879,17 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   // Dynamic App Config & Hidden Admin Panel State
   const [appConfig, setAppConfig] = useState<AppRuntimeConfig>(DEFAULT_APP_RUNTIME_CONFIG);
   const appConfigRef = useRef<AppRuntimeConfig>(DEFAULT_APP_RUNTIME_CONFIG);
+  const lastConfigRefreshAtRef = useRef<number>(0);
+  const configRefreshInFlightRef = useRef<Promise<void> | null>(null);
+  const refreshPublicConfigIfDueRef = useRef<() => void>(() => {});
+  const activeTabRef = useRef<MainTab>(activeTab);
+  const activeToolRef = useRef<ToolId>(activeTool);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+  useEffect(() => {
+    activeToolRef.current = activeTool;
+  }, [activeTool]);
   const [adminPanelOpen, setAdminPanelOpen] = useState(false);
   const [dismissedBannerId, setDismissedBannerId] = useState<string | null>(() => {
     try {
@@ -1297,6 +1311,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             lastAppliedDefaultTheme: configSync.nextLastAppliedDefaultTheme,
             clearUserThemeOverride: configSync.clearUserThemeOverride,
           });
+          lastConfigRefreshAtRef.current = Date.now();
+          // Non-blocking background check for verified Quran/pronunciation live content updates
+          void checkAndSyncLiveContent();
         }
       } catch {
         // non-fatal
@@ -1584,18 +1601,20 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     computeLocalPrayers(preferences);
   }, [preferences, computeLocalPrayers]);
 
-  // Refresh local prayer times on visibility return / focus / midnight date rollover
+  // Refresh local prayer times & throttled live config on visibility return / focus / midnight date rollover
   useEffect(() => {
     if (loadingState) return;
     const handleResume = () => {
       if (document.visibilityState === 'visible') {
         setNotificationPermission(getNotificationPermissionState());
         computeLocalPrayers(preferences);
+        refreshPublicConfigIfDueRef.current();
       }
     };
     const handleFocus = () => {
       setNotificationPermission(getNotificationPermissionState());
       computeLocalPrayers(preferences);
+      refreshPublicConfigIfDueRef.current();
     };
 
     document.addEventListener('visibilitychange', handleResume);
@@ -4056,15 +4075,49 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshPublicConfig = useCallback(async () => {
-    try {
-      const res = await api.config.getPublic();
-      if (res?.config) {
-        await applyPublishedAppConfig(res.config);
-      }
-    } catch {
-      // keep cached config
+    if (configRefreshInFlightRef.current) {
+      return configRefreshInFlightRef.current;
     }
+    const run = (async () => {
+      try {
+        const res = await api.config.getPublic();
+        if (res?.config) {
+          lastConfigRefreshAtRef.current = Date.now();
+          await applyPublishedAppConfig(res.config);
+          if (
+            activeTabRef.current !== 'quran' &&
+            !(activeTabRef.current === 'tools' && activeToolRef.current === 'tasbih')
+          ) {
+            void checkAndSyncLiveContent();
+          }
+        }
+      } catch {
+        // Keep existing cached config silently
+      } finally {
+        configRefreshInFlightRef.current = null;
+      }
+    })();
+    configRefreshInFlightRef.current = run;
+    return run;
   }, [applyPublishedAppConfig]);
+
+  useEffect(() => {
+    refreshPublicConfigIfDueRef.current = () => {
+      const CONFIG_REFRESH_THROTTLE_MS = 20 * 60 * 1000; // 20 minutes (within 15–30 min window)
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (
+        activeTabRef.current === 'quran' ||
+        (activeTabRef.current === 'tools' && activeToolRef.current === 'tasbih')
+      ) {
+        return;
+      }
+      if (configRefreshInFlightRef.current) return;
+      if (Date.now() - lastConfigRefreshAtRef.current < CONFIG_REFRESH_THROTTLE_MS) {
+        return;
+      }
+      void refreshPublicConfig();
+    };
+  }, [refreshPublicConfig]);
 
   const dismissOperationsBanner = useCallback(() => {
     const id = appConfig.operations.bannerId || 'banner-1';

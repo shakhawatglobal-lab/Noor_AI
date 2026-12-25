@@ -119,6 +119,15 @@ import {
   getSurahDetail,
   searchQuranVerses,
 } from './server/quranService.ts';
+import {
+  bumpQuranContentRevision,
+  getAdminLiveContentStatus,
+  getLiveContentManifest,
+  getPronunciationDatasetPayload,
+  manifestToAppContentVersionsLocal,
+  publishPronunciationDataset,
+  rollbackPronunciationDataset,
+} from './server/db.ts';
 import { normalizeAdhanSettings } from './src/data/adhanCatalog.ts';
 import { DUA_CATEGORIES, VERIFIED_DUAS } from './src/data/duas.ts';
 import {
@@ -371,6 +380,8 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   const httpServer = http.createServer(app);
+  // Allow larger verified JSON upload strictly on admin pronunciation dataset endpoint
+  app.use('/api/admin/content/pronunciation', express.json({ limit: '5mb' }));
   app.use(express.json({ limit: '2mb' }));
 
   const getNodeVapid = (): VapidCredentials | null => {
@@ -702,7 +713,65 @@ async function startServer() {
   // Public Runtime Configuration & Branding Media
   app.get('/api/config', (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-    res.json({ config: getAppRuntimeConfig() });
+    const manifest = getLiveContentManifest();
+    res.json({
+      config: {
+        ...getAppRuntimeConfig(),
+        contentVersions: manifestToAppContentVersionsLocal(manifest),
+      },
+    });
+  });
+
+  app.get('/api/content/manifest', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.json(getLiveContentManifest());
+  });
+
+  app.get('/api/content/pronunciation', (req, res) => {
+    const revRaw = typeof req.query?.revision === 'string' ? req.query.revision.trim() : '';
+    let requestedRev: number | null = null;
+    if (revRaw) {
+      const parsed = Number(revRaw);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        res.status(400).json({ error: 'Invalid dataset revision parameter.' });
+        return;
+      }
+      requestedRev = parsed;
+    }
+    try {
+      const dataset = getPronunciationDatasetPayload(requestedRev);
+      if (!dataset) {
+        res.status(404).json({
+          error: 'No remote Bengali pronunciation dataset is currently published.',
+        });
+        return;
+      }
+      const etag = `"sha256-${dataset.manifest.sha256}"`;
+      if (req.headers['if-none-match'] === etag) {
+        res.status(304).end();
+        return;
+      }
+      const buf = Buffer.from(dataset.jsonText, 'utf8');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Length', String(buf.byteLength));
+      res.setHeader('ETag', etag);
+      res.setHeader('X-Content-SHA256', dataset.manifest.sha256);
+      res.setHeader('X-Dataset-Revision', String(dataset.manifest.revision));
+      res.setHeader('X-Dataset-Version', dataset.manifest.version);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader(
+        'Cache-Control',
+        requestedRev !== null
+          ? 'public, max-age=300, immutable'
+          : 'no-store, no-cache, must-revalidate'
+      );
+      res.send(buf);
+    } catch (err) {
+      res.status(500).json({
+        error:
+          err instanceof Error ? err.message : 'Unable to serve pronunciation dataset.',
+      });
+    }
   });
 
   app.get('/api/config/logo', (_req, res) => {
@@ -802,6 +871,73 @@ async function startServer() {
       admin.email
     );
     res.json({ logoUrl: 'qalb-logo.jpg', config: updatedConfig });
+  });
+
+  // Server-Verified Admin Live Content Management APIs
+  app.get('/api/admin/content', (req, res) => {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.json(getAdminLiveContentStatus());
+  });
+
+  app.post('/api/admin/content/quran-bump', (req, res) => {
+    const admin = requireAdminMutation(req, res);
+    if (!admin) return;
+    try {
+      const surahNumbers = Array.isArray(req.body?.surahNumbers)
+        ? req.body.surahNumbers.map((n: unknown) => Number(n))
+        : undefined;
+      bumpQuranContentRevision({ surahNumbers, updatedBy: admin.email });
+      res.json(getAdminLiveContentStatus());
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to bump Quran revision.',
+      });
+    }
+  });
+
+  app.post('/api/admin/content/pronunciation', async (req, res) => {
+    const admin = requireAdminMutation(req, res);
+    if (!admin) return;
+    try {
+      const result = await publishPronunciationDataset({
+        datasetVersion: req.body?.datasetVersion,
+        sourceLabel: req.body?.sourceLabel,
+        notes: req.body?.notes,
+        payload: req.body?.payload,
+        publishedBy: admin.email,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to publish pronunciation dataset.',
+      });
+    }
+  });
+
+  app.post('/api/admin/content/pronunciation/rollback', (req, res) => {
+    const admin = requireAdminMutation(req, res);
+    if (!admin) return;
+    try {
+      const status = rollbackPronunciationDataset({
+        targetRevision:
+          typeof req.body?.targetRevision === 'number' ? req.body.targetRevision : null,
+        useBundled: Boolean(req.body?.useBundled),
+        updatedBy: admin.email,
+      });
+      res.json(status);
+    } catch (err) {
+      res.status(400).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to roll back pronunciation dataset.',
+      });
+    }
   });
 
   app.post('/api/auth/logout', (req, res) => {

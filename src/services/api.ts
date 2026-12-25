@@ -1,5 +1,6 @@
 import type {
   AdminBootstrapStatus,
+  AdminLiveContentStatus,
   AIChatMessage,
   AIConversation,
   AnnouncementUserRecord,
@@ -17,9 +18,11 @@ import type {
   HadithCollection,
   HadithItem,
   LearningProgressState,
+  LiveContentManifest,
   MadhabId,
   PrayerLogDay,
   PrayerTimesResponse,
+  PronunciationDatasetManifest,
   QuizAttempt,
   QuizCategory,
   QuizDifficulty,
@@ -772,6 +775,46 @@ export const api = {
       }),
   },
 
+  content: {
+    getManifest: () =>
+      requestJson<LiveContentManifest>('/api/content/manifest', {
+        timeoutMs: 7000,
+        cache: 'no-store',
+      }),
+    downloadPronunciationDatasetBytes: async (
+      downloadPath: string,
+      timeoutMs = 25_000
+    ): Promise<{ bytes: Uint8Array; sha256Header: string | null; revisionHeader: number | null }> => {
+      const safePath =
+        downloadPath.startsWith('/api/content/pronunciation')
+          ? downloadPath
+          : '/api/content/pronunciation';
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(resolveApiUrl(safePath), {
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'omit',
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new Error(`Pronunciation dataset download failed (HTTP ${res.status}).`);
+        }
+        const buf = await res.arrayBuffer();
+        const shaHeader = res.headers.get('x-content-sha256');
+        const revRaw = Number(res.headers.get('x-dataset-revision') || 0);
+        return {
+          bytes: new Uint8Array(buf),
+          sha256Header: shaHeader ? shaHeader.trim().toLowerCase() : null,
+          revisionHeader: Number.isInteger(revRaw) && revRaw > 0 ? revRaw : null,
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  },
+
   admin: {
     bootstrap: (params: { email: string; name?: string; password: string }) =>
       requestJson<{ user: AuthUser; token: string }>('/api/admin/bootstrap', {
@@ -808,6 +851,43 @@ export const api = {
     removeLogo: () =>
       requestJson<{ logoUrl: string; config: AppRuntimeConfig }>('/api/admin/logo', {
         method: 'DELETE',
+      }),
+    getContentStatus: () =>
+      requestJson<AdminLiveContentStatus>('/api/admin/content', {
+        timeoutMs: 8000,
+        cache: 'no-store',
+      }),
+    bumpQuranRevision: (surahNumbers?: number[]) =>
+      requestJson<AdminLiveContentStatus>('/api/admin/content/quran-bump', {
+        method: 'POST',
+        body: JSON.stringify(
+          surahNumbers && surahNumbers.length > 0 ? { surahNumbers } : {}
+        ),
+        cache: 'no-store',
+      }),
+    publishPronunciationDataset: (params: {
+      datasetVersion: string;
+      sourceLabel?: string;
+      notes?: string;
+      payload: Record<string, string[]>;
+    }) =>
+      requestJson<{
+        status: AdminLiveContentStatus;
+        published: PronunciationDatasetManifest;
+      }>('/api/admin/content/pronunciation', {
+        method: 'POST',
+        body: JSON.stringify(params),
+        timeoutMs: 45_000,
+        cache: 'no-store',
+      }),
+    rollbackPronunciationDataset: (params: {
+      targetRevision?: number;
+      useBundled?: boolean;
+    }) =>
+      requestJson<AdminLiveContentStatus>('/api/admin/content/pronunciation/rollback', {
+        method: 'POST',
+        body: JSON.stringify(params),
+        cache: 'no-store',
       }),
   },
 

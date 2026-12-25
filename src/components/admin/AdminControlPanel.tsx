@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Compass,
+  Database,
   ImagePlus,
   Layers,
   LayoutDashboard,
@@ -17,6 +18,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { LiveContentAdminSection } from './LiveContentAdminSection';
 import { useNoor } from '../../context/NoorContext';
 import { api } from '../../services/api';
 import type {
@@ -42,7 +44,7 @@ import {
 } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 
-type AdminSectionId = 'overview' | 'branding' | 'themes' | 'features' | 'operations';
+type AdminSectionId = 'overview' | 'branding' | 'themes' | 'features' | 'operations' | 'content';
 
 const FEATURE_LABELS: Record<AppFeatureKey, { title: string; subtitle: string }> = {
   quran: { title: 'Noble Quran Module', subtitle: 'Digital Surahs, audio & verse reader' },
@@ -438,6 +440,7 @@ export function AdminControlPanel() {
     { id: 'themes', label: 'Themes & Defaults', icon: <Palette className="h-4 w-4" /> },
     { id: 'features', label: 'Features & Tools', icon: <Sliders className="h-4 w-4" /> },
     { id: 'operations', label: 'Announcements', icon: <Megaphone className="h-4 w-4" /> },
+    { id: 'content', label: 'Live Content', icon: <Database className="h-4 w-4" /> },
   ];
 
   return (
@@ -1323,6 +1326,8 @@ export function AdminControlPanel() {
               </div>
             </div>
           )}
+
+          {section === 'content' && <LiveContentAdminSection />}
         </div>
       </main>
 

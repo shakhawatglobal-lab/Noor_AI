@@ -139,6 +139,15 @@ import {
   getSurahDetail,
   searchQuranVerses,
 } from './quranService.ts';
+import {
+  bumpQuranContentRevision,
+  getAdminLiveContentStatus,
+  getLiveContentManifest,
+  getPronunciationDatasetPayload,
+  manifestToAppContentVersions,
+  publishPronunciationDataset,
+  rollbackPronunciationDataset,
+} from './liveContentDb.ts';
 import type { Env } from './types.ts';
 
 const ALLOWED_BOOKMARK_TYPES = new Set<BookmarkType>([
@@ -359,14 +368,23 @@ function mapWorkerAiUpstreamError(
   return classified;
 }
 
-async function parseJsonBody<T = Record<string, unknown>>(request: Request): Promise<T> {
+async function parseJsonBody<T = Record<string, unknown>>(
+  request: Request,
+  maxBytes: number = MAX_JSON_BODY_BYTES
+): Promise<T> {
   const contentLen = Number(request.headers.get('content-length') || 0);
-  if (contentLen > MAX_JSON_BODY_BYTES) {
-    throw new HttpRequestError(413, 'Request payload exceeds 2 MB limit.');
+  if (contentLen > maxBytes) {
+    throw new HttpRequestError(
+      413,
+      `Request payload exceeds ${(maxBytes / (1024 * 1024)).toFixed(0)} MB limit.`
+    );
   }
   const text = await request.text();
-  if (text.length > MAX_JSON_BODY_BYTES) {
-    throw new HttpRequestError(413, 'Request payload exceeds 2 MB limit.');
+  if (new TextEncoder().encode(text).byteLength > maxBytes) {
+    throw new HttpRequestError(
+      413,
+      `Request payload exceeds ${(maxBytes / (1024 * 1024)).toFixed(0)} MB limit.`
+    );
   }
   if (!text.trim()) {
     return {} as T;
@@ -829,10 +847,92 @@ async function routeRequest(
 
   // 5c. Public Runtime Configuration & Branding Media
   if (method === 'GET' && pathname === '/api/config') {
-    const config = await getAppRuntimeConfig(env.DB);
-    return jsonResponse({ config }, 200, {
+    const [config, manifest] = await Promise.all([
+      getAppRuntimeConfig(env.DB),
+      getLiveContentManifest(env.DB),
+    ]);
+    return jsonResponse(
+      {
+        config: {
+          ...config,
+          contentVersions: manifestToAppContentVersions(manifest),
+        },
+      },
+      200,
+      {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      }
+    );
+  }
+
+  // 5c-ii. Public Live Content Manifest (Quran revisions + Bengali pronunciation dataset metadata)
+  if (method === 'GET' && pathname === '/api/content/manifest') {
+    const manifest = await getLiveContentManifest(env.DB);
+    return jsonResponse(manifest, 200, {
       'Cache-Control': 'no-store, no-cache, must-revalidate',
     });
+  }
+
+  // 5c-iii. Public Verified Bengali Pronunciation Dataset Download (GET|HEAD + ETag + SHA-256 header)
+  if ((method === 'GET' || method === 'HEAD') && pathname === '/api/content/pronunciation') {
+    const revParam = url.searchParams.get('revision');
+    let requestedRev: number | null = null;
+    if (revParam !== null && revParam.trim() !== '') {
+      const parsed = Number(revParam);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        return jsonResponse({ error: 'Invalid dataset revision parameter.' }, 400);
+      }
+      requestedRev = parsed;
+    }
+    try {
+      const dataset = await getPronunciationDatasetPayload(env.DB, requestedRev);
+      if (!dataset) {
+        return jsonResponse(
+          { error: 'No remote Bengali pronunciation dataset is currently published.' },
+          404
+        );
+      }
+      const etag = `"sha256-${dataset.manifest.sha256}"`;
+      const ifNoneMatch = request.headers.get('if-none-match');
+      if (ifNoneMatch && ifNoneMatch.trim() === etag) {
+        return new Response(null, {
+          status: 304,
+          headers: {
+            ETag: etag,
+            'X-Content-SHA256': dataset.manifest.sha256,
+            'X-Dataset-Revision': String(dataset.manifest.revision),
+          },
+        });
+      }
+      const bodyBytes = new TextEncoder().encode(dataset.jsonText);
+      const outHeaders = new Headers({
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': String(bodyBytes.byteLength),
+        ETag: etag,
+        'X-Content-SHA256': dataset.manifest.sha256,
+        'X-Dataset-Revision': String(dataset.manifest.revision),
+        'X-Dataset-Version': dataset.manifest.version,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control':
+          requestedRev !== null
+            ? 'public, max-age=300, immutable'
+            : 'no-store, no-cache, must-revalidate',
+      });
+      return new Response(method === 'HEAD' ? null : bodyBytes, {
+        status: 200,
+        headers: outHeaders,
+      });
+    } catch (err) {
+      return jsonResponse(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Unable to serve pronunciation dataset.',
+        },
+        500
+      );
+    }
   }
 
   if (method === 'GET' && pathname === '/api/config/logo') {
@@ -969,6 +1069,113 @@ async function routeRequest(
       check.user.email
     );
     return jsonResponse({ logoUrl: 'qalb-logo.jpg', config: updatedConfig });
+  }
+
+  // 5e. Server-Verified Admin Live Content Management APIs
+  if (method === 'GET' && pathname === '/api/admin/content') {
+    const check = await requireAdmin(request, env);
+    if ('response' in check) return check.response;
+    const status = await getAdminLiveContentStatus(env.DB);
+    return jsonResponse(status, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/content/quran-bump') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<{ surahNumbers?: unknown }>(request);
+      const surahNumbers = Array.isArray(body.surahNumbers)
+        ? body.surahNumbers.map((n) => Number(n))
+        : undefined;
+      await bumpQuranContentRevision(env.DB, {
+        surahNumbers,
+        updatedBy: check.user.email,
+      });
+      const status = await getAdminLiveContentStatus(env.DB);
+      return jsonResponse(status, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to bump Quran revision.' },
+        400
+      );
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/content/pronunciation') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      // Allow up to 4.5 MB envelope for the full 114-Surah Bengali pronunciation JSON (~1.66 MB raw)
+      const body = await parseJsonBody<{
+        datasetVersion?: unknown;
+        sourceLabel?: unknown;
+        notes?: unknown;
+        payload?: unknown;
+      }>(request, 4_718_592);
+      const result = await publishPronunciationDataset(env.DB, {
+        datasetVersion: body.datasetVersion,
+        sourceLabel: body.sourceLabel,
+        notes: body.notes,
+        payload: body.payload,
+        publishedBy: check.user.email,
+      });
+      return jsonResponse(result, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Unable to publish pronunciation dataset.',
+        },
+        400
+      );
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/content/pronunciation/rollback') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<{
+        targetRevision?: unknown;
+        useBundled?: unknown;
+      }>(request);
+      const status = await rollbackPronunciationDataset(env.DB, {
+        targetRevision:
+          typeof body.targetRevision === 'number' ? body.targetRevision : null,
+        useBundled: Boolean(body.useBundled),
+        updatedBy: check.user.email,
+      });
+      return jsonResponse(status, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Unable to roll back pronunciation dataset.',
+        },
+        400
+      );
+    }
   }
 
   // 6. Logout

@@ -1,6 +1,7 @@
 import type { AyahItem, SurahDetail } from '../types/noor';
 import {
   getCachedFullBengaliPronunciation,
+  hasActiveRemotePronunciation,
   type BengaliPronunciationMap,
 } from './bengaliPronunciationLoader';
 import { SURAHS_META } from './surahs';
@@ -22,8 +23,14 @@ export function attachVerifiedBengaliTranslitClient(
   const curatedBn = VERIFIED_BENGALI_TRANSLITERATION[surahNumber];
   const resolvedMap = fullMap ?? getCachedFullBengaliPronunciation();
   const bundledBn = resolvedMap?.[String(surahNumber)];
-  const verifiedBn =
-    curatedBn && curatedBn.length === ayahs.length
+  const remoteActive = hasActiveRemotePronunciation();
+  const verifiedBn = remoteActive
+    ? bundledBn && bundledBn.length === ayahs.length
+      ? bundledBn
+      : curatedBn && curatedBn.length === ayahs.length
+        ? curatedBn
+        : undefined
+    : curatedBn && curatedBn.length === ayahs.length
       ? curatedBn
       : bundledBn && bundledBn.length === ayahs.length
         ? bundledBn

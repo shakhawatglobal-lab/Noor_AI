@@ -202,6 +202,7 @@ export interface SurahDetail {
   source: string;
   hasVerifiedBengaliTranslit: boolean;
   bengaliTranslitNote?: string;
+  contentRevision?: number;
 }
 
 export interface PrayerTimeEntry {
@@ -653,6 +654,59 @@ export interface AppOperationsConfig {
   bannerId: string;
 }
 
+export interface AppContentVersionsConfig {
+  quranRevision: number;
+  quranSurahRevisions: Record<string, number>;
+  pronunciationVersion: string;
+  pronunciationRevision: number;
+  pronunciationHasRemote: boolean;
+  pronunciationSha256?: string;
+}
+
+export interface PronunciationDatasetManifest {
+  hasRemoteDataset: boolean;
+  version: string;
+  revision: number;
+  surahCount: number;
+  ayahCount: number;
+  byteSize: number;
+  sha256: string;
+  sourceLabel?: string;
+  notes?: string;
+  publishedAt: string;
+  downloadUrl?: string;
+}
+
+export interface LiveContentManifest {
+  quranRevision: number;
+  quranSurahRevisions: Record<string, number>;
+  updatedAt: string;
+  pronunciation: PronunciationDatasetManifest;
+}
+
+export interface PronunciationDatasetRevisionSummary {
+  revision: number;
+  version: string;
+  surahCount: number;
+  ayahCount: number;
+  byteSize: number;
+  sha256: string;
+  chunkCount: number;
+  sourceLabel?: string;
+  notes?: string;
+  isActive: boolean;
+  publishedAt: string;
+  publishedBy?: string;
+}
+
+export interface AdminLiveContentStatus {
+  manifest: LiveContentManifest;
+  previousPronunciationRevision: number | null;
+  history: PronunciationDatasetRevisionSummary[];
+  clientDownloadTrackingAvailable: boolean;
+  storageBackend: 'd1-chunked' | 'sqlite-chunked';
+}
+
 export interface AppRuntimeConfig {
   version: number;
   overrideRevision: number;
@@ -664,6 +718,7 @@ export interface AppRuntimeConfig {
   tools: Record<AppConfigToolKey, boolean>;
   tasbih: AppTasbihConfig;
   operations: AppOperationsConfig;
+  contentVersions?: AppContentVersionsConfig;
 }
 
 export interface AdminBootstrapStatus {

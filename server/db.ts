@@ -1687,4 +1687,529 @@ export function deleteBrandLogoMedia(): void {
   db.prepare('DELETE FROM app_media WHERE key = ?').run('brand_logo');
 }
 
+// =====================================================================
+// Smart Live Content Update System (SQLite mirror of Cloudflare D1)
+// =====================================================================
+import type {
+  AdminLiveContentStatus,
+  AppContentVersionsConfig,
+  LiveContentManifest,
+  PronunciationDatasetManifest,
+  PronunciationDatasetRevisionSummary,
+} from '../src/types/noor.ts';
+import {
+  BUNDLED_PRONUNCIATION_AYAH_COUNT,
+  BUNDLED_PRONUNCIATION_BYTES,
+  BUNDLED_PRONUNCIATION_REVISION,
+  BUNDLED_PRONUNCIATION_SHA256,
+  BUNDLED_PRONUNCIATION_SURAH_COUNT,
+  BUNDLED_PRONUNCIATION_VERSION,
+  normalizeSurahRevisionMap,
+  sha256HexFromString,
+  splitDatasetIntoChunks,
+  validateBengaliPronunciationDataset,
+} from '../src/utils/liveContent.ts';
+
+let liveContentTablesReady = false;
+
+function ensureLiveContentTables(): void {
+  if (liveContentTablesReady) return;
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS live_content_state (
+      id TEXT PRIMARY KEY,
+      quran_revision INTEGER NOT NULL DEFAULT 1,
+      quran_surah_revisions_json TEXT NOT NULL DEFAULT '{}',
+      active_pronunciation_revision INTEGER,
+      previous_pronunciation_revision INTEGER,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT
+    );
+    CREATE TABLE IF NOT EXISTS pronunciation_datasets (
+      revision INTEGER PRIMARY KEY,
+      dataset_version TEXT NOT NULL,
+      surah_count INTEGER NOT NULL,
+      ayah_count INTEGER NOT NULL,
+      byte_size INTEGER NOT NULL,
+      sha256 TEXT NOT NULL,
+      chunk_count INTEGER NOT NULL,
+      source_label TEXT,
+      notes TEXT,
+      is_active INTEGER NOT NULL DEFAULT 0,
+      published_at TEXT NOT NULL,
+      published_by TEXT
+    );
+    CREATE TABLE IF NOT EXISTS pronunciation_dataset_chunks (
+      revision INTEGER NOT NULL,
+      chunk_index INTEGER NOT NULL,
+      chunk_data TEXT NOT NULL,
+      PRIMARY KEY (revision, chunk_index)
+    );
+  `);
+  liveContentTablesReady = true;
+}
+
+interface SqliteLiveContentStateRow {
+  quran_revision: number;
+  quran_surah_revisions_json: string;
+  active_pronunciation_revision: number | null;
+  previous_pronunciation_revision: number | null;
+  updated_at: string;
+  updated_by: string | null;
+}
+
+interface SqlitePronunciationDatasetRow {
+  revision: number;
+  dataset_version: string;
+  surah_count: number;
+  ayah_count: number;
+  byte_size: number;
+  sha256: string;
+  chunk_count: number;
+  source_label: string | null;
+  notes: string | null;
+  is_active: number;
+  published_at: string;
+  published_by: string | null;
+}
+
+function sqliteDefaultBundledManifest(): PronunciationDatasetManifest {
+  return {
+    hasRemoteDataset: false,
+    version: BUNDLED_PRONUNCIATION_VERSION,
+    revision: BUNDLED_PRONUNCIATION_REVISION,
+    surahCount: BUNDLED_PRONUNCIATION_SURAH_COUNT,
+    ayahCount: BUNDLED_PRONUNCIATION_AYAH_COUNT,
+    byteSize: BUNDLED_PRONUNCIATION_BYTES,
+    sha256: BUNDLED_PRONUNCIATION_SHA256,
+    sourceLabel: 'Bundled Verified Bengali Pronunciation Dataset (APK/PWA)',
+    notes: 'Baseline dataset included directly inside the app package.',
+    publishedAt: '2026-01-01T00:00:00.000Z',
+  };
+}
+
+function sqliteRowToManifest(row: SqlitePronunciationDatasetRow): PronunciationDatasetManifest {
+  return {
+    hasRemoteDataset: true,
+    version: row.dataset_version,
+    revision: Number(row.revision),
+    surahCount: Number(row.surah_count),
+    ayahCount: Number(row.ayah_count),
+    byteSize: Number(row.byte_size),
+    sha256: row.sha256,
+    sourceLabel: row.source_label ?? undefined,
+    notes: row.notes ?? undefined,
+    publishedAt: row.published_at,
+    downloadUrl: `/api/content/pronunciation?revision=${Number(row.revision)}`,
+  };
+}
+
+function sqliteRowToSummary(row: SqlitePronunciationDatasetRow): PronunciationDatasetRevisionSummary {
+  return {
+    revision: Number(row.revision),
+    version: row.dataset_version,
+    surahCount: Number(row.surah_count),
+    ayahCount: Number(row.ayah_count),
+    byteSize: Number(row.byte_size),
+    sha256: row.sha256,
+    chunkCount: Number(row.chunk_count),
+    sourceLabel: row.source_label ?? undefined,
+    notes: row.notes ?? undefined,
+    isActive: Boolean(row.is_active),
+    publishedAt: row.published_at,
+    publishedBy: row.published_by ?? undefined,
+  };
+}
+
+function sqliteCleanText(raw: unknown, maxLen: number): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, maxLen);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+export function getLiveContentManifest(): LiveContentManifest {
+  ensureLiveContentTables();
+  const state = db
+    .prepare(
+      `SELECT quran_revision, quran_surah_revisions_json, active_pronunciation_revision,
+              previous_pronunciation_revision, updated_at, updated_by
+       FROM live_content_state WHERE id = ?`
+    )
+    .get('active') as SqliteLiveContentStateRow | undefined;
+
+  if (!state) {
+    return {
+      quranRevision: 1,
+      quranSurahRevisions: {},
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      pronunciation: sqliteDefaultBundledManifest(),
+    };
+  }
+
+  let surahRevs: Record<string, number> = {};
+  try {
+    surahRevs = normalizeSurahRevisionMap(JSON.parse(state.quran_surah_revisions_json));
+  } catch {
+    surahRevs = {};
+  }
+
+  let pronunciation = sqliteDefaultBundledManifest();
+  if (
+    typeof state.active_pronunciation_revision === 'number' &&
+    state.active_pronunciation_revision > 0
+  ) {
+    const dsRow = db
+      .prepare(
+        `SELECT revision, dataset_version, surah_count, ayah_count, byte_size, sha256,
+                chunk_count, source_label, notes, is_active, published_at, published_by
+         FROM pronunciation_datasets WHERE revision = ?`
+      )
+      .get(state.active_pronunciation_revision) as SqlitePronunciationDatasetRow | undefined;
+    if (dsRow) {
+      pronunciation = sqliteRowToManifest(dsRow);
+    }
+  }
+
+  return {
+    quranRevision: Math.max(1, Number(state.quran_revision) || 1),
+    quranSurahRevisions: surahRevs,
+    updatedAt: state.updated_at || '2026-01-01T00:00:00.000Z',
+    pronunciation,
+  };
+}
+
+export function manifestToAppContentVersionsLocal(
+  manifest: LiveContentManifest
+): AppContentVersionsConfig {
+  return {
+    quranRevision: manifest.quranRevision,
+    quranSurahRevisions: manifest.quranSurahRevisions,
+    pronunciationVersion: manifest.pronunciation.version,
+    pronunciationRevision: manifest.pronunciation.revision,
+    pronunciationHasRemote: manifest.pronunciation.hasRemoteDataset,
+    pronunciationSha256: manifest.pronunciation.sha256,
+  };
+}
+
+export function getAdminLiveContentStatus(): AdminLiveContentStatus {
+  ensureLiveContentTables();
+  const manifest = getLiveContentManifest();
+  const state = db
+    .prepare('SELECT previous_pronunciation_revision FROM live_content_state WHERE id = ?')
+    .get('active') as { previous_pronunciation_revision: number | null } | undefined;
+
+  const rows = db
+    .prepare(
+      `SELECT revision, dataset_version, surah_count, ayah_count, byte_size, sha256,
+              chunk_count, source_label, notes, is_active, published_at, published_by
+       FROM pronunciation_datasets ORDER BY revision DESC LIMIT 12`
+    )
+    .all() as unknown as SqlitePronunciationDatasetRow[];
+
+  return {
+    manifest,
+    previousPronunciationRevision: state?.previous_pronunciation_revision ?? null,
+    history: rows.map(sqliteRowToSummary),
+    clientDownloadTrackingAvailable: false,
+    storageBackend: 'sqlite-chunked',
+  };
+}
+
+export function bumpQuranContentRevision(options: {
+  surahNumbers?: number[];
+  updatedBy: string;
+}): LiveContentManifest {
+  ensureLiveContentTables();
+  return runInTransaction(() => {
+    const state = db
+      .prepare(
+        `SELECT quran_revision, quran_surah_revisions_json, active_pronunciation_revision,
+                previous_pronunciation_revision
+         FROM live_content_state WHERE id = ?`
+      )
+      .get('active') as SqliteLiveContentStateRow | undefined;
+
+    const now = new Date().toISOString();
+    let nextGlobalRev = Math.max(1, Number(state?.quran_revision) || 1);
+    let surahRevs: Record<string, number> = {};
+    if (state?.quran_surah_revisions_json) {
+      try {
+        surahRevs = normalizeSurahRevisionMap(JSON.parse(state.quran_surah_revisions_json));
+      } catch {
+        surahRevs = {};
+      }
+    }
+
+    const validSurahs = Array.isArray(options.surahNumbers)
+      ? Array.from(
+          new Set(
+            options.surahNumbers
+              .map((n) => Math.floor(Number(n)))
+              .filter((n) => Number.isInteger(n) && n >= 1 && n <= 114)
+          )
+        ).sort((a, b) => a - b)
+      : [];
+
+    if (validSurahs.length === 0) {
+      nextGlobalRev += 1;
+      for (const k of Object.keys(surahRevs)) {
+        if (surahRevs[k] < nextGlobalRev) surahRevs[k] = nextGlobalRev;
+      }
+    } else {
+      for (const sNum of validSurahs) {
+        const cur = Math.max(nextGlobalRev, surahRevs[String(sNum)] || 1);
+        surahRevs[String(sNum)] = cur + 1;
+      }
+    }
+
+    db.prepare(
+      `INSERT INTO live_content_state (
+         id, quran_revision, quran_surah_revisions_json,
+         active_pronunciation_revision, previous_pronunciation_revision,
+         updated_at, updated_by
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         quran_revision = excluded.quran_revision,
+         quran_surah_revisions_json = excluded.quran_surah_revisions_json,
+         updated_at = excluded.updated_at,
+         updated_by = excluded.updated_by`
+    ).run(
+      'active',
+      nextGlobalRev,
+      JSON.stringify(surahRevs),
+      state?.active_pronunciation_revision ?? null,
+      state?.previous_pronunciation_revision ?? null,
+      now,
+      options.updatedBy
+    );
+
+    return getLiveContentManifest();
+  });
+}
+
+export async function publishPronunciationDataset(params: {
+  datasetVersion: unknown;
+  sourceLabel?: unknown;
+  notes?: unknown;
+  payload: unknown;
+  publishedBy: string;
+}): Promise<{ status: AdminLiveContentStatus; published: PronunciationDatasetManifest }> {
+  ensureLiveContentTables();
+  const version = sqliteCleanText(params.datasetVersion, 48);
+  if (!version || !/^[a-zA-Z0-9._-]+$/.test(version)) {
+    throw new Error(
+      'Dataset version is required and may only contain letters, numbers, dots, hyphens, and underscores.'
+    );
+  }
+  const validation = validateBengaliPronunciationDataset(params.payload);
+  if (!validation.valid || !validation.canonicalJson) {
+    throw new Error(validation.error || 'Pronunciation dataset failed schema validation.');
+  }
+
+  const sourceLabel = sqliteCleanText(params.sourceLabel, 120);
+  const notes = sqliteCleanText(params.notes, 300);
+  const sha256 = await sha256HexFromString(validation.canonicalJson);
+  const chunks = splitDatasetIntoChunks(validation.canonicalJson);
+  const now = new Date().toISOString();
+
+  runInTransaction(() => {
+    const state = db
+      .prepare(
+        `SELECT quran_revision, quran_surah_revisions_json, active_pronunciation_revision
+         FROM live_content_state WHERE id = ?`
+      )
+      .get('active') as SqliteLiveContentStateRow | undefined;
+
+    const maxRow = db
+      .prepare('SELECT MAX(revision) AS max_rev FROM pronunciation_datasets')
+      .get() as { max_rev: number | null } | undefined;
+
+    const highestExisting = Math.max(
+      BUNDLED_PRONUNCIATION_REVISION,
+      Number(maxRow?.max_rev) || BUNDLED_PRONUNCIATION_REVISION,
+      Number(state?.active_pronunciation_revision) || BUNDLED_PRONUNCIATION_REVISION
+    );
+    const nextRevision = highestExisting + 1;
+    const prevRev = state?.active_pronunciation_revision ?? null;
+
+    const insertChunk = db.prepare(
+      `INSERT INTO pronunciation_dataset_chunks (revision, chunk_index, chunk_data)
+       VALUES (?, ?, ?)`
+    );
+    for (let i = 0; i < chunks.length; i++) {
+      insertChunk.run(nextRevision, i, chunks[i]);
+    }
+
+    db.prepare('UPDATE pronunciation_datasets SET is_active = 0 WHERE is_active = 1').run();
+    db.prepare(
+      `INSERT INTO pronunciation_datasets (
+         revision, dataset_version, surah_count, ayah_count, byte_size, sha256,
+         chunk_count, source_label, notes, is_active, published_at, published_by
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+    ).run(
+      nextRevision,
+      version,
+      validation.surahCount,
+      validation.ayahCount,
+      validation.byteSize,
+      sha256,
+      chunks.length,
+      sourceLabel,
+      notes,
+      now,
+      params.publishedBy
+    );
+
+    db.prepare(
+      `INSERT INTO live_content_state (
+         id, quran_revision, quran_surah_revisions_json,
+         active_pronunciation_revision, previous_pronunciation_revision,
+         updated_at, updated_by
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         previous_pronunciation_revision = excluded.previous_pronunciation_revision,
+         active_pronunciation_revision = excluded.active_pronunciation_revision,
+         updated_at = excluded.updated_at,
+         updated_by = excluded.updated_by`
+    ).run(
+      'active',
+      Math.max(1, Number(state?.quran_revision) || 1),
+      state?.quran_surah_revisions_json ?? '{}',
+      nextRevision,
+      prevRev,
+      now,
+      params.publishedBy
+    );
+  });
+
+  const status = getAdminLiveContentStatus();
+  return { status, published: status.manifest.pronunciation };
+}
+
+export function rollbackPronunciationDataset(options: {
+  targetRevision?: number | null;
+  useBundled?: boolean;
+  updatedBy: string;
+}): AdminLiveContentStatus {
+  ensureLiveContentTables();
+  return runInTransaction(() => {
+    const state = db
+      .prepare(
+        `SELECT quran_revision, quran_surah_revisions_json, active_pronunciation_revision,
+                previous_pronunciation_revision
+         FROM live_content_state WHERE id = ?`
+      )
+      .get('active') as SqliteLiveContentStateRow | undefined;
+
+    const now = new Date().toISOString();
+    const currentActive = state?.active_pronunciation_revision ?? null;
+
+    if (options.useBundled) {
+      db.prepare('UPDATE pronunciation_datasets SET is_active = 0 WHERE is_active = 1').run();
+      db.prepare(
+        `INSERT INTO live_content_state (
+           id, quran_revision, quran_surah_revisions_json,
+           active_pronunciation_revision, previous_pronunciation_revision,
+           updated_at, updated_by
+         ) VALUES (?, ?, ?, NULL, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           previous_pronunciation_revision = excluded.previous_pronunciation_revision,
+           active_pronunciation_revision = NULL,
+           updated_at = excluded.updated_at,
+           updated_by = excluded.updated_by`
+      ).run(
+        'active',
+        Math.max(1, Number(state?.quran_revision) || 1),
+        state?.quran_surah_revisions_json ?? '{}',
+        currentActive,
+        now,
+        options.updatedBy
+      );
+      return getAdminLiveContentStatus();
+    }
+
+    const desiredRevision =
+      typeof options.targetRevision === 'number' && Number.isInteger(options.targetRevision)
+        ? options.targetRevision
+        : state?.previous_pronunciation_revision ?? null;
+
+    if (!desiredRevision || desiredRevision <= 0) {
+      throw new Error('No previous remote dataset revision is available to roll back to.');
+    }
+
+    const targetRow = db
+      .prepare('SELECT revision FROM pronunciation_datasets WHERE revision = ?')
+      .get(desiredRevision) as { revision: number } | undefined;
+    if (!targetRow) {
+      throw new Error(`Pronunciation dataset revision #${desiredRevision} was not found.`);
+    }
+
+    db.prepare('UPDATE pronunciation_datasets SET is_active = 0 WHERE is_active = 1').run();
+    db.prepare('UPDATE pronunciation_datasets SET is_active = 1 WHERE revision = ?').run(
+      desiredRevision
+    );
+    db.prepare(
+      `INSERT INTO live_content_state (
+         id, quran_revision, quran_surah_revisions_json,
+         active_pronunciation_revision, previous_pronunciation_revision,
+         updated_at, updated_by
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         previous_pronunciation_revision = excluded.previous_pronunciation_revision,
+         active_pronunciation_revision = excluded.active_pronunciation_revision,
+         updated_at = excluded.updated_at,
+         updated_by = excluded.updated_by`
+    ).run(
+      'active',
+      Math.max(1, Number(state?.quran_revision) || 1),
+      state?.quran_surah_revisions_json ?? '{}',
+      desiredRevision,
+      currentActive !== desiredRevision
+        ? currentActive
+        : state?.previous_pronunciation_revision ?? null,
+      now,
+      options.updatedBy
+    );
+    return getAdminLiveContentStatus();
+  });
+}
+
+export function getPronunciationDatasetPayload(
+  requestedRevision?: number | null
+): { manifest: PronunciationDatasetManifest; jsonText: string } | null {
+  ensureLiveContentTables();
+  let targetRevision = requestedRevision ?? null;
+  if (!targetRevision) {
+    const state = db
+      .prepare('SELECT active_pronunciation_revision FROM live_content_state WHERE id = ?')
+      .get('active') as { active_pronunciation_revision: number | null } | undefined;
+    targetRevision = state?.active_pronunciation_revision ?? null;
+  }
+  if (!targetRevision || targetRevision <= 0) return null;
+
+  const meta = db
+    .prepare(
+      `SELECT revision, dataset_version, surah_count, ayah_count, byte_size, sha256,
+              chunk_count, source_label, notes, is_active, published_at, published_by
+       FROM pronunciation_datasets WHERE revision = ?`
+    )
+    .get(targetRevision) as SqlitePronunciationDatasetRow | undefined;
+  if (!meta) return null;
+
+  const rows = db
+    .prepare(
+      `SELECT chunk_index, chunk_data FROM pronunciation_dataset_chunks
+       WHERE revision = ? ORDER BY chunk_index ASC`
+    )
+    .all(targetRevision) as Array<{ chunk_index: number; chunk_data: string }>;
+
+  if (rows.length === 0 || rows.length !== Number(meta.chunk_count)) {
+    throw new Error(`Pronunciation dataset revision #${targetRevision} is incomplete.`);
+  }
+  return {
+    manifest: sqliteRowToManifest(meta),
+    jsonText: rows.map((r) => r.chunk_data).join(''),
+  };
+}
+
+
 

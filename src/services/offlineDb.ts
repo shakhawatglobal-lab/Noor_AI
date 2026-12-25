@@ -2,6 +2,7 @@ import type {
   AnnouncementDeferralRecord,
   AppRuntimeConfig,
   AuthUser,
+  LiveContentManifest,
   SurahDetail,
   TasbihSessionRecord,
   UserAccountSnapshot,
@@ -185,6 +186,94 @@ async function kvSet<T>(key: string, value: T): Promise<void> {
 
 async function kvDelete(key: string): Promise<void> {
   lsDelete(key);
+  const db = await openDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, 'readwrite');
+      tx.objectStore(STORE_KV).delete(key);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+export interface StoredRemotePronunciationDataset {
+  revision: number;
+  version: string;
+  sha256: string;
+  surahCount: number;
+  ayahCount: number;
+  byteSize: number;
+  sourceLabel?: string;
+  notes?: string;
+  publishedAt: string;
+  activatedAt: string;
+  data: Record<string, string[]>;
+}
+
+export interface StoredContentManifestCache {
+  manifest: LiveContentManifest;
+  checkedAt: number;
+}
+
+// IndexedDB-only helpers for large verified datasets (~1.6 MB) so localStorage quota is never impacted
+async function idbOnlyGet<T>(key: string): Promise<T | null> {
+  const db = await openDb();
+  if (!db) return (memoryFallback.get(key) as T | undefined) ?? null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, 'readonly');
+      const req = tx.objectStore(STORE_KV).get(key);
+      req.onsuccess = () => {
+        db.close();
+        resolve((req.result as T | undefined) ?? (memoryFallback.get(key) as T | undefined) ?? null);
+      };
+      req.onerror = () => {
+        db.close();
+        resolve((memoryFallback.get(key) as T | undefined) ?? null);
+      };
+    } catch {
+      db.close();
+      resolve((memoryFallback.get(key) as T | undefined) ?? null);
+    }
+  });
+}
+
+async function idbOnlySet<T>(key: string, value: T): Promise<boolean> {
+  memoryFallback.set(key, value);
+  const db = await openDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, 'readwrite');
+      tx.objectStore(STORE_KV).put(value, key);
+      tx.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    } catch {
+      db.close();
+      resolve(false);
+    }
+  });
+}
+
+async function idbOnlyDelete(key: string): Promise<void> {
+  memoryFallback.delete(key);
   const db = await openDb();
   if (!db) return;
   return new Promise((resolve) => {
@@ -512,6 +601,52 @@ export const offlineDb = {
 
   async saveAppConfig(config: AppRuntimeConfig): Promise<void> {
     await kvSet('qalb_runtime_config_v1', config);
+  },
+
+  // Live Content Update System (additive keys in existing kv store — DB_VERSION stays 1)
+  async getContentManifestCache(): Promise<StoredContentManifestCache | null> {
+    return kvGet<StoredContentManifestCache>('qalb_content_manifest_v1');
+  },
+
+  async saveContentManifestCache(entry: StoredContentManifestCache): Promise<void> {
+    await kvSet('qalb_content_manifest_v1', entry);
+  },
+
+  async getCachedSurahRevisions(): Promise<Record<string, number>> {
+    return (await kvGet<Record<string, number>>('qalb_surah_revisions_v1')) ?? {};
+  },
+
+  async saveCachedSurahRevision(surahNumber: number, revision: number): Promise<void> {
+    const current = await offlineDb.getCachedSurahRevisions();
+    const safeRev = Math.max(1, Math.floor(revision || 1));
+    await kvSet('qalb_surah_revisions_v1', {
+      ...current,
+      [String(surahNumber)]: safeRev,
+    });
+  },
+
+  async getRemotePronunciationDataset(): Promise<StoredRemotePronunciationDataset | null> {
+    return idbOnlyGet<StoredRemotePronunciationDataset>('qalb_bn_pronunciation_remote_v1');
+  },
+
+  async saveRemotePronunciationDataset(
+    dataset: StoredRemotePronunciationDataset
+  ): Promise<boolean> {
+    return idbOnlySet('qalb_bn_pronunciation_remote_v1', dataset);
+  },
+
+  async clearRemotePronunciationDataset(): Promise<void> {
+    await idbOnlyDelete('qalb_bn_pronunciation_remote_v1');
+  },
+
+  async getPrevRemotePronunciationDataset(): Promise<StoredRemotePronunciationDataset | null> {
+    return idbOnlyGet<StoredRemotePronunciationDataset>('qalb_bn_pronunciation_prev_v1');
+  },
+
+  async savePrevRemotePronunciationDataset(
+    dataset: StoredRemotePronunciationDataset
+  ): Promise<boolean> {
+    return idbOnlySet('qalb_bn_pronunciation_prev_v1', dataset);
   },
 };
 

@@ -353,7 +353,54 @@ export function normalizeAppRuntimeConfig(raw: unknown): AppRuntimeConfig {
       bannerCtaRoute: normalizeBannerRoute(src.operations?.bannerCtaRoute),
       bannerId: cleanText(src.operations?.bannerId, 'banner-1', 64),
     },
+    ...(src.contentVersions && typeof src.contentVersions === 'object'
+      ? {
+          contentVersions: {
+            quranRevision:
+              typeof src.contentVersions.quranRevision === 'number' &&
+              Number.isFinite(src.contentVersions.quranRevision) &&
+              src.contentVersions.quranRevision >= 1
+                ? Math.floor(src.contentVersions.quranRevision)
+                : 1,
+            quranSurahRevisions: normalizeSurahRevisionMapLocal(
+              src.contentVersions.quranSurahRevisions
+            ),
+            pronunciationVersion: cleanText(
+              src.contentVersions.pronunciationVersion,
+              'bundled-1.0.0',
+              48
+            ),
+            pronunciationRevision:
+              typeof src.contentVersions.pronunciationRevision === 'number' &&
+              Number.isFinite(src.contentVersions.pronunciationRevision) &&
+              src.contentVersions.pronunciationRevision >= 1
+                ? Math.floor(src.contentVersions.pronunciationRevision)
+                : 1,
+            pronunciationHasRemote: Boolean(src.contentVersions.pronunciationHasRemote),
+            ...(typeof src.contentVersions.pronunciationSha256 === 'string' &&
+            /^[a-f0-9]{64}$/i.test(src.contentVersions.pronunciationSha256.trim())
+              ? { pronunciationSha256: src.contentVersions.pronunciationSha256.trim().toLowerCase() }
+              : {}),
+          },
+        }
+      : {}),
   };
+}
+
+function normalizeSurahRevisionMapLocal(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    if (!/^\d{1,3}$/.test(k)) continue;
+    const surahNum = Number(k);
+    if (surahNum < 1 || surahNum > 114) continue;
+    const rev = Math.floor(Number(v));
+    if (Number.isFinite(rev) && rev >= 1) {
+      out[String(surahNum)] = rev;
+    }
+  }
+  return out;
 }
 
 export function isFeatureEnabledInConfig(

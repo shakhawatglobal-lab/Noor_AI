@@ -6,6 +6,8 @@ import {
   getCachedSurahFromD1,
   saveCachedSurahToD1,
 } from './db.ts';
+import { getLiveContentManifest } from './liveContentDb.ts';
+import { computeExpectedSurahRevision } from '../src/utils/liveContent.ts';
 
 interface AlQuranEditionAyah {
   number: number;
@@ -191,14 +193,31 @@ export async function getSurahDetail(
     throw new Error(`Invalid Surah number: ${surahNumber}`);
   }
 
+  let expectedRevision = 1;
+  try {
+    const manifest = await getLiveContentManifest(db);
+    expectedRevision = computeExpectedSurahRevision(
+      surahNumber,
+      manifest.quranRevision,
+      manifest.quranSurahRevisions
+    );
+  } catch {
+    expectedRevision = 1;
+  }
+
   // 1. Check Workers D1 quran_surah_cache
   try {
     const cached = await getCachedSurahFromD1(db, surahNumber);
+    const cachedRev =
+      typeof cached?.contentRevision === 'number' && Number.isFinite(cached.contentRevision)
+        ? Math.floor(cached.contentRevision)
+        : 1;
     if (
       cached &&
       Array.isArray(cached.ayahs) &&
       cached.ayahs.length > 0 &&
-      typeof cached.ayahs[0]?.transliterationEnglish === 'string'
+      typeof cached.ayahs[0]?.transliterationEnglish === 'string' &&
+      cachedRev >= expectedRevision
     ) {
       const attached = attachBengaliTransliteration(surahNumber, cached.ayahs);
       return {
@@ -206,6 +225,7 @@ export async function getSurahDetail(
         ayahs: attached.ayahs,
         hasVerifiedBengaliTranslit: attached.hasVerifiedBengaliTranslit,
         bengaliTranslitNote: attached.bengaliTranslitNote,
+        contentRevision: cachedRev,
       };
     }
   } catch {
@@ -252,6 +272,7 @@ export async function getSurahDetail(
         'AlQuran.cloud · Uthmani Script · Muhiuddin Khan (BN) · Saheeh International (EN) · English Transliteration (en.transliteration) · Mishary Alafasy Audio',
       hasVerifiedBengaliTranslit: attached.hasVerifiedBengaliTranslit,
       bengaliTranslitNote: attached.bengaliTranslitNote,
+      contentRevision: expectedRevision,
     };
 
     const persistPromise = saveCachedSurahToD1(db, surahNumber, detail).catch(() => {});

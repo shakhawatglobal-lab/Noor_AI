@@ -1,10 +1,15 @@
-import { loadFullBengaliPronunciation } from '../data/bengaliPronunciationLoader';
+import {
+  loadFullBengaliPronunciation,
+  syncRemoteBengaliPronunciation,
+  type PronunciationSyncResult,
+} from '../data/bengaliPronunciationLoader';
 import {
   attachVerifiedBengaliTranslitClient,
   BUNDLED_OFFLINE_SURAHS,
 } from '../data/offlineQuran';
 import { SURAHS_META } from '../data/surahs';
-import type { AyahItem, SurahDetail, SurahMeta } from '../types/noor';
+import type { AyahItem, LiveContentManifest, SurahDetail, SurahMeta } from '../types/noor';
+import { computeExpectedSurahRevision } from '../utils/liveContent';
 import { getPrimaryQuranAudioUrl, getQuranAudioCandidates } from '../utils/quranAudio';
 import { api, resolveApiUrl } from './api';
 import { offlineDb } from './offlineDb';
@@ -64,6 +69,40 @@ async function enrichSurahAsync(detail: SurahDetail): Promise<SurahDetail> {
   };
 }
 
+function getEffectiveCachedSurahRevision(
+  surah: SurahDetail,
+  revisionMap: Record<string, number>
+): number {
+  const inline =
+    typeof surah.contentRevision === 'number' && Number.isFinite(surah.contentRevision)
+      ? Math.floor(surah.contentRevision)
+      : 0;
+  const tracked = revisionMap[String(surah.meta.number)] ?? 0;
+  return Math.max(1, inline, tracked);
+}
+
+async function getExpectedSurahRevisionFromCache(
+  surahNumber: number,
+  manifest?: LiveContentManifest | null
+): Promise<number> {
+  if (manifest) {
+    return computeExpectedSurahRevision(
+      surahNumber,
+      manifest.quranRevision,
+      manifest.quranSurahRevisions
+    );
+  }
+  const cachedManifest = await offlineDb.getContentManifestCache();
+  if (!cachedManifest?.manifest) {
+    return 1;
+  }
+  return computeExpectedSurahRevision(
+    surahNumber,
+    cachedManifest.manifest.quranRevision,
+    cachedManifest.manifest.quranSurahRevisions
+  );
+}
+
 async function fetchSurahDirectFromPublicApi(surahNumber: number): Promise<SurahDetail> {
   const meta = SURAHS_META.find((s) => s.number === surahNumber);
   if (!meta) {
@@ -103,21 +142,59 @@ async function fetchSurahDirectFromPublicApi(surahNumber: number): Promise<Surah
   });
 }
 
+async function saveSurahWithRevision(detail: SurahDetail, revision: number): Promise<SurahDetail> {
+  const safeRev = Math.max(1, Math.floor(revision || 1));
+  const withRev: SurahDetail = { ...detail, contentRevision: safeRev };
+  await offlineDb.saveCachedSurah(withRev);
+  await offlineDb.saveCachedSurahRevision(detail.meta.number, safeRev);
+  return withRev;
+}
+
 export async function loadSurahOfflineFirst(surahNumber: number): Promise<{
   detail: SurahDetail;
   fromCache: boolean;
 }> {
-  // 1. Check IndexedDB first when offline OR to return fast — always enrich with bundled 114-Surah Bengali pronunciation
-  const idbCached = await offlineDb.getCachedSurah(surahNumber);
+  const expectedMeta = SURAHS_META.find((s) => s.number === surahNumber);
+  const [idbCached, revMap, expectedRevision] = await Promise.all([
+    offlineDb.getCachedSurah(surahNumber),
+    offlineDb.getCachedSurahRevisions(),
+    getExpectedSurahRevisionFromCache(surahNumber),
+  ]);
+
   if (idbCached) {
+    const cachedRevision = getEffectiveCachedSurahRevision(idbCached, revMap);
+    const isOutdated = expectedRevision > cachedRevision;
+
+    // If outdated and online, try refreshing this Surah only; keep existing cache on ANY failure
+    if (isOutdated && typeof navigator !== 'undefined' && navigator.onLine) {
+      try {
+        const fresh = await api.getSurahDetail(surahNumber);
+        if (
+          fresh &&
+          Array.isArray(fresh.ayahs) &&
+          (!expectedMeta || fresh.ayahs.length === expectedMeta.ayahCount)
+        ) {
+          const enriched = await enrichSurahAsync(fresh);
+          const nextRev = Math.max(expectedRevision, fresh.contentRevision ?? expectedRevision);
+          const saved = await saveSurahWithRevision(enriched, nextRev);
+          return { detail: saved, fromCache: false };
+        }
+      } catch {
+        // Safe fallback: preserve existing working cached Surah untouched
+      }
+    }
+
     const enrichedCached = await enrichSurahAsync(idbCached);
     if (
       !idbCached.hasVerifiedBengaliTranslit &&
       enrichedCached.hasVerifiedBengaliTranslit
     ) {
-      void offlineDb.saveCachedSurah(enrichedCached);
+      void saveSurahWithRevision(enrichedCached, cachedRevision);
     }
-    return { detail: enrichedCached, fromCache: true };
+    return {
+      detail: { ...enrichedCached, contentRevision: cachedRevision },
+      fromCache: true,
+    };
   }
 
   // 2. If online (or reachable despite stale navigator.onLine), fetch from backend then public CORS fallback
@@ -130,13 +207,14 @@ export async function loadSurahOfflineFirst(surahNumber: number): Promise<{
     try {
       const serverDetail = await api.getSurahDetail(surahNumber);
       const enriched = await enrichSurahAsync(serverDetail);
-      await offlineDb.saveCachedSurah(enriched);
-      return { detail: enriched, fromCache: false };
+      const nextRev = Math.max(expectedRevision, serverDetail.contentRevision ?? expectedRevision);
+      const saved = await saveSurahWithRevision(enriched, nextRev);
+      return { detail: saved, fromCache: false };
     } catch {
       try {
         const directDetail = await fetchSurahDirectFromPublicApi(surahNumber);
-        await offlineDb.saveCachedSurah(directDetail);
-        return { detail: directDetail, fromCache: false };
+        const saved = await saveSurahWithRevision(directDetail, expectedRevision);
+        return { detail: saved, fromCache: false };
       } catch {
         // fall through to bundled offline Surahs
       }
@@ -146,8 +224,8 @@ export async function loadSurahOfflineFirst(surahNumber: number): Promise<{
   // 3. Static pre-bundled verified corpus fallback
   if (BUNDLED_OFFLINE_SURAHS[surahNumber]) {
     const bundled = await enrichSurahAsync(BUNDLED_OFFLINE_SURAHS[surahNumber]);
-    await offlineDb.saveCachedSurah(bundled);
-    return { detail: bundled, fromCache: true };
+    const saved = await saveSurahWithRevision(bundled, 1);
+    return { detail: saved, fromCache: true };
   }
 
   throw new Error(
@@ -155,22 +233,159 @@ export async function loadSurahOfflineFirst(surahNumber: number): Promise<{
   );
 }
 
-export async function downloadSurahForOffline(surahNumber: number): Promise<SurahDetail> {
-  const existing = await offlineDb.getCachedSurah(surahNumber);
-  if (existing) {
-    const enrichedExisting = await enrichSurahAsync(existing);
-    if (
-      !existing.hasVerifiedBengaliTranslit &&
-      enrichedExisting.hasVerifiedBengaliTranslit
-    ) {
-      await offlineDb.saveCachedSurah(enrichedExisting);
+/**
+ * Refreshes ONLY already-cached Surahs whose local revision lags behind the remote manifest.
+ * Never downloads all 114 Surahs unnecessarily, and never deletes working cached Surahs on failure.
+ */
+export async function syncOutdatedCachedSurahs(
+  manifest: LiveContentManifest
+): Promise<{ checked: number; updated: number; failed: number }> {
+  const [cachedSurahs, revMap] = await Promise.all([
+    offlineDb.getAllCachedSurahs(),
+    offlineDb.getCachedSurahRevisions(),
+  ]);
+
+  let checked = 0;
+  let updated = 0;
+  let failed = 0;
+
+  for (const cached of cachedSurahs) {
+    const surahNumber = cached?.meta?.number;
+    if (!surahNumber || surahNumber < 1 || surahNumber > 114) continue;
+    checked += 1;
+    const localRev = getEffectiveCachedSurahRevision(cached, revMap);
+    const expectedRev = computeExpectedSurahRevision(
+      surahNumber,
+      manifest.quranRevision,
+      manifest.quranSurahRevisions
+    );
+    if (expectedRev <= localRev) {
+      continue;
     }
-    return enrichedExisting;
+
+    const expectedMeta = SURAHS_META.find((s) => s.number === surahNumber);
+    try {
+      const fresh = await api.getSurahDetail(surahNumber);
+      if (
+        !fresh ||
+        !Array.isArray(fresh.ayahs) ||
+        (expectedMeta && fresh.ayahs.length !== expectedMeta.ayahCount)
+      ) {
+        failed += 1;
+        continue;
+      }
+      const enriched = await enrichSurahAsync(fresh);
+      const nextRev = Math.max(expectedRev, fresh.contentRevision ?? expectedRev);
+      await saveSurahWithRevision(enriched, nextRev);
+      updated += 1;
+    } catch {
+      failed += 1;
+      // Preserve existing cached Surah intact
+    }
+  }
+
+  return { checked, updated, failed };
+}
+
+let liveContentSyncInFlight: Promise<{
+  manifest: LiveContentManifest | null;
+  pronunciation: PronunciationSyncResult | null;
+  surahs: { checked: number; updated: number; failed: number };
+}> | null = null;
+
+/**
+ * Orchestrates manifest check -> remote Bengali pronunciation dataset sync (SHA-256 verified)
+ * -> outdated cached Surah refresh. Deduplicates concurrent calls and fails silently offline.
+ */
+export async function checkAndSyncLiveContent(options?: {
+  knownManifest?: LiveContentManifest | null;
+}): Promise<{
+  manifest: LiveContentManifest | null;
+  pronunciation: PronunciationSyncResult | null;
+  surahs: { checked: number; updated: number; failed: number };
+}> {
+  if (liveContentSyncInFlight) {
+    return liveContentSyncInFlight;
+  }
+
+  liveContentSyncInFlight = (async () => {
+    try {
+      const reachable =
+        typeof navigator === 'undefined' ||
+        navigator.onLine ||
+        (await verifyOnlineConnectivity());
+      if (!reachable) {
+        return {
+          manifest: null,
+          pronunciation: null,
+          surahs: { checked: 0, updated: 0, failed: 0 },
+        };
+      }
+
+      const manifest = options?.knownManifest ?? (await api.content.getManifest());
+      if (!manifest || !manifest.pronunciation) {
+        return {
+          manifest: null,
+          pronunciation: null,
+          surahs: { checked: 0, updated: 0, failed: 0 },
+        };
+      }
+
+      await offlineDb.saveContentManifestCache({
+        manifest,
+        checkedAt: Date.now(),
+      });
+
+      const pronunciation = await syncRemoteBengaliPronunciation(manifest.pronunciation);
+      const surahs = await syncOutdatedCachedSurahs(manifest);
+
+      return { manifest, pronunciation, surahs };
+    } catch {
+      return {
+        manifest: null,
+        pronunciation: null,
+        surahs: { checked: 0, updated: 0, failed: 0 },
+      };
+    } finally {
+      liveContentSyncInFlight = null;
+    }
+  })();
+
+  return liveContentSyncInFlight;
+}
+
+export async function downloadSurahForOffline(surahNumber: number): Promise<SurahDetail> {
+  const [existing, revMap, expectedRevision] = await Promise.all([
+    offlineDb.getCachedSurah(surahNumber),
+    offlineDb.getCachedSurahRevisions(),
+    getExpectedSurahRevisionFromCache(surahNumber),
+  ]);
+  if (existing) {
+    const localRev = getEffectiveCachedSurahRevision(existing, revMap);
+    const enrichedExisting = await enrichSurahAsync(existing);
+    if (localRev >= expectedRevision) {
+      if (
+        !existing.hasVerifiedBengaliTranslit &&
+        enrichedExisting.hasVerifiedBengaliTranslit
+      ) {
+        await saveSurahWithRevision(enrichedExisting, localRev);
+      }
+      return { ...enrichedExisting, contentRevision: localRev };
+    }
+    try {
+      const fresh = await api.getSurahDetail(surahNumber);
+      const enrichedFresh = await enrichSurahAsync(fresh);
+      return await saveSurahWithRevision(
+        enrichedFresh,
+        Math.max(expectedRevision, fresh.contentRevision ?? expectedRevision)
+      );
+    } catch {
+      return { ...enrichedExisting, contentRevision: localRev };
+    }
   }
   if (BUNDLED_OFFLINE_SURAHS[surahNumber]) {
     const bundled = await enrichSurahAsync(BUNDLED_OFFLINE_SURAHS[surahNumber]);
-    await offlineDb.saveCachedSurah(bundled);
-    return bundled;
+    return saveSurahWithRevision(bundled, 1);
   }
 
   let fetched: SurahDetail;
@@ -180,8 +395,10 @@ export async function downloadSurahForOffline(surahNumber: number): Promise<Sura
     fetched = await fetchSurahDirectFromPublicApi(surahNumber);
   }
   const enriched = await enrichSurahAsync(fetched);
-  await offlineDb.saveCachedSurah(enriched);
-  return enriched;
+  return saveSurahWithRevision(
+    enriched,
+    Math.max(expectedRevision, fetched.contentRevision ?? expectedRevision)
+  );
 }
 
 export async function seedBundledCoreSurahsOffline(): Promise<void> {
