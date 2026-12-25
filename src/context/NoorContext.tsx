@@ -456,6 +456,13 @@ function sanitizePreferences(raw?: Partial<UserPreferences>): UserPreferences {
         ? raw.mushafTranslationMode
         : 'bn',
     arabicStyle: raw?.arabicStyle === 'standard' ? 'standard' : 'nurani',
+    quranShowArabic: typeof raw?.quranShowArabic === 'boolean' ? raw.quranShowArabic : true,
+    quranShowBengali: typeof raw?.quranShowBengali === 'boolean' ? raw.quranShowBengali : true,
+    quranShowEnglish: typeof raw?.quranShowEnglish === 'boolean' ? raw.quranShowEnglish : false,
+    quranShowBengaliTranslit:
+      typeof raw?.quranShowBengaliTranslit === 'boolean' ? raw.quranShowBengaliTranslit : true,
+    quranShowEnglishTranslit:
+      typeof raw?.quranShowEnglishTranslit === 'boolean' ? raw.quranShowEnglishTranslit : false,
     location: mergedLocation,
     calculationMethod: effectivePrayer.calculationMethod,
     calculationMethodAutoMode: effectivePrayer.calculationMethodAutoMode,
@@ -2799,7 +2806,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
   const enqueueAiQuestion = useCallback(
     (params: { question: string; language: AppLanguage | 'auto'; conversationId?: string }) => {
-      const trimmed = params.question.trim();
+      const trimmed = params.question.normalize('NFC').trim();
       if (!trimmed) return;
       const convId = params.conversationId || activeConversationIdRef.current || 'conv-default';
 

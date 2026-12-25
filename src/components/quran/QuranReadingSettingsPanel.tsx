@@ -87,17 +87,17 @@ export function QuranReadingSettingsPanel({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-[#FCFBF7] dark:bg-[#0A1724] border border-emerald-900/12 dark:border-emerald-400/20 max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl shadow-emerald-950/25">
+      <div className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-[#FCF9F1] dark:bg-[#102026] border border-[#0F5C56]/15 dark:border-[#6CBDB4]/20 max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl shadow-[#06211F]/25">
         {/* Mobile grab handle */}
         <div className="sm:hidden pt-3 pb-1">
-          <div className="w-10 h-1 rounded-full bg-emerald-900/20 dark:bg-emerald-300/25 mx-auto" />
+          <div className="w-10 h-1 rounded-full bg-[#0F5C56]/20 dark:bg-[#D4B572]/30 mx-auto" />
         </div>
 
         {/* Header */}
-        <div className="px-5 py-4 border-b border-emerald-900/10 dark:border-emerald-400/15 flex items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-[#0F5C56]/10 dark:border-[#6CBDB4]/14 flex items-center justify-between gap-3">
           <h2
             id="quran-settings-title"
-            className="font-display text-lg font-bold text-[#0C2022] dark:text-[#F0F7F5]"
+            className="font-display text-lg font-bold text-[#0E2220] dark:text-[#F2EDE2]"
           >
             {t.quran.settingsBtn}
           </h2>
@@ -115,20 +115,20 @@ export function QuranReadingSettingsPanel({
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
           {/* 1. Independent Text Layer Switches */}
           <section className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+            <h3 className="text-xs font-semibold text-[#0F5C56] dark:text-[#82C9BF]">
               Text &amp; Pronunciation Layers
             </h3>
-            <div className="divide-y divide-emerald-900/10 dark:divide-emerald-400/12 rounded-2xl border border-emerald-900/12 dark:border-emerald-400/20 bg-white/85 dark:bg-[#08131E]">
+            <div className="divide-y divide-[#0F5C56]/10 dark:divide-[#6CBDB4]/12 rounded-2xl border border-[#0F5C56]/12 dark:border-[#6CBDB4]/18 bg-white/85 dark:bg-[#0C191E]">
               {layerSwitches.map((item) => (
                 <div
                   key={item.key}
                   className="px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-4"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#0C2022] dark:text-[#F0F7F5]">
+                    <p className="text-sm font-semibold text-[#0E2220] dark:text-[#F2EDE2]">
                       {item.label}
                     </p>
-                    <p className="text-xs text-[#4A6365] dark:text-[#98B7B4]">
+                    <p className="text-xs text-[#4D6865] dark:text-[#98B2AE]">
                       {item.subtitle}
                     </p>
                   </div>
@@ -141,10 +141,10 @@ export function QuranReadingSettingsPanel({
                     onClick={() =>
                       void updatePreferences({ [item.key]: !item.checked })
                     }
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F5C56] dark:focus-visible:ring-[#D4B572] ${
                       item.checked
-                        ? 'bg-emerald-600 shadow-sm shadow-emerald-900/20'
-                        : 'bg-slate-300 dark:bg-[#193042]'
+                        ? 'bg-[#0F5C56] dark:bg-[#2A8A80]'
+                        : 'bg-[#CBD4D2] dark:bg-[#1E333B]'
                     }`}
                   >
                     <span
@@ -162,7 +162,7 @@ export function QuranReadingSettingsPanel({
 
           {/* 2. Typography Style & Size Controls */}
           <section className="space-y-3.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+            <h3 className="text-xs font-semibold text-[#0F5C56] dark:text-[#82C9BF]">
               Arabic Script &amp; Typography Sizes
             </h3>
 
@@ -213,15 +213,15 @@ export function QuranReadingSettingsPanel({
 
           {/* 3. Reading Layout & Theme Preferences */}
           <section className="space-y-3.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+            <h3 className="text-xs font-semibold text-[#0F5C56] dark:text-[#82C9BF]">
               Layout &amp; Theme
             </h3>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm font-medium text-[#0C2022] dark:text-[#F0F7F5]">
+              <p className="text-sm font-medium text-[#0E2220] dark:text-[#F2EDE2]">
                 Reading Density
               </p>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-emerald-950/6 dark:bg-[#07111C] shrink-0">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0F5C56]/6 dark:bg-[#0B171B] shrink-0">
                 {(['comfortable', 'compact'] as QuranLayoutMode[]).map((mode) => (
                   <button
                     key={mode}
@@ -229,8 +229,8 @@ export function QuranReadingSettingsPanel({
                     onClick={() => void updatePreferences({ quranLayout: mode })}
                     className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold capitalize cursor-pointer transition-colors ${
                       preferences.quranLayout === mode
-                        ? 'bg-emerald-700 text-white shadow-sm'
-                        : 'text-[#4A6365] dark:text-[#98B7B4]'
+                        ? 'bg-[#0F5C56] dark:bg-[#1E6B64] text-[#FCF9F1] shadow-sm'
+                        : 'text-[#3F5C59] dark:text-[#9CB5B1]'
                     }`}
                   >
                     {mode}
@@ -240,22 +240,22 @@ export function QuranReadingSettingsPanel({
             </div>
 
             <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-medium text-[#0C2022] dark:text-[#F0F7F5]">
+              <p className="text-sm font-medium text-[#0E2220] dark:text-[#F2EDE2]">
                 Color Mode
               </p>
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="min-h-[44px] px-3.5 rounded-xl border border-emerald-900/15 dark:border-emerald-400/25 inline-flex items-center gap-2 text-xs font-semibold text-[#0C2022] dark:text-[#F0F7F5] hover:border-emerald-600/45 cursor-pointer"
+                className="min-h-[44px] px-3.5 rounded-xl border border-[#0F5C56]/16 dark:border-[#6CBDB4]/22 inline-flex items-center gap-2 text-xs font-semibold text-[#0E2220] dark:text-[#F2EDE2] hover:border-[#0F5C56]/40 dark:hover:border-[#D4B572]/40 cursor-pointer"
               >
                 {preferences.theme === 'dark' ? (
                   <>
-                    <Sun className="h-4 w-4 text-amber-400" />
+                    <Sun className="h-4 w-4 text-[#D4B572]" />
                     <span>Light</span>
                   </>
                 ) : (
                   <>
-                    <Moon className="h-4 w-4 text-emerald-700" />
+                    <Moon className="h-4 w-4 text-[#0F5C56]" />
                     <span>Dark</span>
                   </>
                 )}
@@ -265,11 +265,11 @@ export function QuranReadingSettingsPanel({
         </div>
 
         {/* Sticky Footer Actions */}
-        <div className="px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom,0px))] border-t border-emerald-900/10 dark:border-emerald-400/15 bg-[#F5F2EA] dark:bg-[#08131D] flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom,0px))] border-t border-[#0F5C56]/10 dark:border-[#6CBDB4]/14 bg-[#F5F0E4] dark:bg-[#0C191E] flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="min-h-[44px] px-3.5 rounded-xl border border-emerald-900/15 dark:border-emerald-400/25 text-xs font-medium text-[#4A6365] dark:text-[#98B7B4] hover:text-[#0C2022] dark:hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] px-3.5 rounded-xl border border-[#0F5C56]/15 dark:border-[#6CBDB4]/22 text-xs font-medium text-[#3D5956] dark:text-[#A5BCB8] hover:text-[#0E2220] dark:hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset Defaults</span>
@@ -278,7 +278,7 @@ export function QuranReadingSettingsPanel({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] px-6 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold shadow-sm cursor-pointer transition-colors"
+            className="min-h-[44px] px-6 rounded-xl bg-[#0F5C56] hover:bg-[#0B4A45] dark:bg-[#1E6B64] dark:hover:bg-[#247D75] text-[#FCF9F1] text-sm font-semibold cursor-pointer transition-colors"
           >
             Done
           </button>
@@ -301,8 +301,8 @@ function SizeSelector({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <span className="text-sm text-[#2C4748] dark:text-[#B9D2CE]">{label}</span>
-      <div className="flex items-center gap-1 p-1 rounded-xl bg-emerald-950/6 dark:bg-[#07111C]">
+      <span className="text-sm text-[#243E3C] dark:text-[#C5D6D2]">{label}</span>
+      <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0F5C56]/6 dark:bg-[#0B171B]">
         {options.map((opt) => (
           <button
             key={opt}
@@ -310,8 +310,8 @@ function SizeSelector({
             onClick={() => onChange(opt)}
             className={`min-h-[34px] min-w-[38px] px-2.5 rounded-lg text-xs font-semibold uppercase cursor-pointer transition-colors ${
               value === opt
-                ? 'bg-emerald-700 text-white shadow-sm'
-                : 'text-[#4A6365] dark:text-[#98B7B4]'
+                ? 'bg-[#0F5C56] dark:bg-[#1E6B64] text-[#FCF9F1] shadow-sm'
+                : 'text-[#3F5C59] dark:text-[#9CB5B1]'
             }`}
           >
             {opt}

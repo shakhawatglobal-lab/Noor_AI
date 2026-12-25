@@ -12,6 +12,7 @@ import {
   HardDriveDownload,
   Info,
   Loader2,
+  MoreHorizontal,
   Pause,
   Play,
   Search,
@@ -22,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
+import { loadFullBengaliPronunciation } from '../../data/bengaliPronunciationLoader';
 import { SURAHS_META } from '../../data/surahs';
 import { getTranslations } from '../../i18n/translations';
 import { shareIslamicText } from '../../utils/shareUtils';
@@ -52,6 +54,7 @@ import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
 import { MushafSurahView } from './MushafSurahView';
 import { QuranReadingSettingsPanel } from './QuranReadingSettingsPanel';
 import { SurahBottomNav } from './SurahBottomNav';
+import { SurahFazilatAccordion } from './SurahFazilatAccordion';
 import { SurahHeaderCard } from './SurahHeaderCard';
 
 const PrintedQuranGallery = lazy(() =>
@@ -101,7 +104,31 @@ export function QuranModule() {
   const [showDirectoryOptions, setShowDirectoryOptions] = useState(false);
   const [showReaderOptions, setShowReaderOptions] = useState(false);
   const [sharedAyahId, setSharedAyahId] = useState<string | null>(null);
+  const [openAyahMenuId, setOpenAyahMenuId] = useState<number | null>(null);
   const [topNavConfirmWrap, setTopNavConfirmWrap] = useState<'start' | 'end' | null>(null);
+
+  useEffect(() => {
+    setOpenAyahMenuId(null);
+  }, [activeSurahNumber]);
+
+  useEffect(() => {
+    if (openAyahMenuId === null) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-ayah-menu-root="true"]')) {
+        setOpenAyahMenuId(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenAyahMenuId(null);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openAyahMenuId]);
 
   const [offlineSurahSet, setOfflineSurahSet] = useState<Set<number>>(new Set());
   const [audioCachedSet, setAudioCachedSet] = useState<Set<number>>(() =>
@@ -170,6 +197,9 @@ export function QuranModule() {
 
   useEffect(() => {
     void refreshOfflineInventory();
+    void loadFullBengaliPronunciation().catch(() => {
+      // Fallback handled per Surah when opened
+    });
   }, []);
 
   useEffect(() => {
@@ -706,33 +736,33 @@ export function QuranModule() {
 
   const arabicTextSizeClass =
     preferences.quranArabicSize === 'xl'
-      ? 'text-3xl sm:text-4xl'
+      ? 'text-[30px] sm:text-[36px] md:text-[40px]'
       : preferences.quranArabicSize === 'lg'
-        ? 'text-2xl sm:text-3xl'
+        ? 'text-[26px] sm:text-[31px] md:text-[34px]'
         : preferences.quranArabicSize === 'md'
-          ? 'text-xl sm:text-2xl'
-          : 'text-lg sm:text-xl';
+          ? 'text-[22px] sm:text-[26px] md:text-[28px]'
+          : 'text-[19px] sm:text-[22px] md:text-[24px]';
 
   const bengaliTextSizeClass =
     preferences.quranBengaliSize === 'lg'
-      ? 'text-base sm:text-lg'
+      ? 'text-[17px] sm:text-[18.5px]'
       : preferences.quranBengaliSize === 'sm'
-        ? 'text-sm'
-        : 'text-[15px]';
+        ? 'text-[14px] sm:text-[14.5px]'
+        : 'text-[15.5px] sm:text-[16.5px]';
 
   const englishTextSizeClass =
     preferences.quranEnglishSize === 'lg'
-      ? 'text-base sm:text-lg'
+      ? 'text-[16.5px] sm:text-[17.5px]'
       : preferences.quranEnglishSize === 'sm'
-        ? 'text-sm'
-        : 'text-[15px]';
+        ? 'text-[13.5px] sm:text-[14px]'
+        : 'text-[15px] sm:text-[15.5px]';
 
   const translitTextSizeClass =
     preferences.quranTranslitSize === 'lg'
-      ? 'text-base'
+      ? 'text-[16.5px] sm:text-[17.5px]'
       : preferences.quranTranslitSize === 'sm'
-        ? 'text-xs'
-        : 'text-sm';
+        ? 'text-[13.5px] sm:text-[14px]'
+        : 'text-[15px] sm:text-[16px]';
 
   const isCompact = preferences.quranLayout === 'compact';
 
@@ -790,8 +820,8 @@ export function QuranModule() {
         />
 
         {/* Minimal Top Reader Bar (Back · Prev · Surah Name & Number · Next · Options · Settings) */}
-        <div className="sticky sticky-below-nav z-30 -mx-4 px-4 sm:mx-0 sm:px-0 py-2 bg-[#F3F8FD]/92 dark:bg-[#071022]/92 backdrop-blur-md">
-          <div className="flex items-center justify-between gap-1 sm:gap-2 rounded-2xl border border-emerald-900/12 dark:border-emerald-400/15 bg-[#FCFBF7]/96 dark:bg-[#0A1724]/96 px-1.5 sm:px-2 py-1.5 shadow-sm">
+        <div className="sticky sticky-below-nav z-30 -mx-4 px-4 sm:mx-0 sm:px-0 py-1.5 bg-[#F6F2E8]/92 dark:bg-[#0B161A]/92 backdrop-blur-md">
+          <div className="flex items-center justify-between gap-1 sm:gap-2 rounded-2xl border border-[#0F5C56]/12 dark:border-[#6CBDB4]/16 bg-[#FCF9F1]/96 dark:bg-[#102026]/96 px-1.5 sm:px-2 py-1 shadow-sm">
             <button
               type="button"
               onClick={() => {
@@ -801,7 +831,7 @@ export function QuranModule() {
                 openNobleQuran();
               }}
               aria-label={t.quran.surahsTab}
-              className="inline-flex min-h-[42px] min-w-[40px] sm:min-w-[44px] items-center justify-center gap-1 rounded-xl px-1.5 sm:px-2.5 text-sm font-medium text-[#0C2022] dark:text-[#F0F7F5] hover:bg-emerald-500/10 cursor-pointer transition-colors shrink-0"
+              className="inline-flex min-h-[42px] min-w-[40px] sm:min-w-[44px] items-center justify-center gap-1 rounded-xl px-1.5 sm:px-2.5 text-sm font-medium text-[#0E2220] dark:text-[#F2EDE2] hover:bg-[#0F5C56]/8 dark:hover:bg-[#6CBDB4]/10 cursor-pointer transition-colors shrink-0"
             >
               <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
               <span className="hidden md:inline">{t.quran.surahsTab}</span>
@@ -941,13 +971,13 @@ export function QuranModule() {
 
           {/* Progressive Disclosure: Compact Translation / Mode / Offline Drawer */}
           {showReaderOptions && (
-            <div className="mt-2 rounded-2xl border border-emerald-900/12 dark:border-emerald-400/20 bg-[#FCFBF7] dark:bg-[#0A1724] p-3.5 shadow-lg space-y-3">
+            <div className="mt-2 rounded-2xl border border-[#0F5C56]/14 dark:border-[#6CBDB4]/18 bg-[#FCF9F1] dark:bg-[#102026] p-3.5 shadow-lg shadow-[#06211F]/12 space-y-3">
               {/* View Mode & Layer Toggles */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div
                   role="tablist"
                   aria-label="Quran reading experience mode"
-                  className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl bg-emerald-950/6 dark:bg-[#07111C]"
+                  className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0F5C56]/6 dark:bg-[#0B171B]"
                 >
                   <button
                     type="button"
@@ -956,8 +986,8 @@ export function QuranModule() {
                     onClick={() => void updatePreferences({ quranReadingMode: 'verse' })}
                     className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                       readingMode === 'verse'
-                        ? 'bg-emerald-700 text-white shadow-sm'
-                        : 'text-[#4A6365] dark:text-[#98B7B4]'
+                        ? 'bg-[#0F5C56] dark:bg-[#1E6B64] text-[#FCF9F1] shadow-sm'
+                        : 'text-[#3F5C59] dark:text-[#9CB5B1]'
                     }`}
                   >
                     {preferences.language === 'bn'
@@ -973,8 +1003,8 @@ export function QuranModule() {
                     onClick={() => void updatePreferences({ quranReadingMode: 'mushaf' })}
                     className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                       readingMode === 'mushaf'
-                        ? 'bg-emerald-700 text-white shadow-sm'
-                        : 'text-[#4A6365] dark:text-[#98B7B4]'
+                        ? 'bg-[#0F5C56] dark:bg-[#1E6B64] text-[#FCF9F1] shadow-sm'
+                        : 'text-[#3F5C59] dark:text-[#9CB5B1]'
                     }`}
                   >
                     {preferences.language === 'bn'
@@ -1159,24 +1189,27 @@ export function QuranModule() {
                   ? activePlayingAyah ?? surahDetail.ayahs[0]
                   : null;
               return (
-                <SurahHeaderCard
-                  meta={meta}
-                  language={preferences.language}
-                  isSurahOfflineSaved={isSurahOfflineSaved}
-                  canPlayAudio={Boolean(targetAyah)}
-                  isAudioPlaying={isAudioPlaying}
-                  isAudioLoading={loadingAyahNumber !== null}
-                  playLabel={
-                    isAudioPlaying
-                      ? t.quran.pauseAudio
-                      : activePlayingAyah
-                        ? 'Resume'
-                        : t.quran.playSurah
-                  }
-                  onPlayClick={
-                    targetAyah ? () => void playAyah(targetAyah) : undefined
-                  }
-                />
+                <div className="space-y-2">
+                  <SurahHeaderCard
+                    meta={meta}
+                    language={preferences.language}
+                    isSurahOfflineSaved={isSurahOfflineSaved}
+                    canPlayAudio={Boolean(targetAyah)}
+                    isAudioPlaying={isAudioPlaying}
+                    isAudioLoading={loadingAyahNumber !== null}
+                    playLabel={
+                      isAudioPlaying
+                        ? t.quran.pauseAudio
+                        : activePlayingAyah
+                          ? 'Resume'
+                          : t.quran.playSurah
+                    }
+                    onPlayClick={
+                      targetAyah ? () => void playAyah(targetAyah) : undefined
+                    }
+                  />
+                  <SurahFazilatAccordion meta={meta} language={preferences.language} />
+                </div>
               );
             })()}
 
@@ -1202,33 +1235,6 @@ export function QuranModule() {
               </div>
             )}
 
-            {/* Subtle inline notice only when Bangla pronunciation is missing on unverified Surahs */}
-            {!loadingSurah &&
-              !surahError &&
-              surahDetail &&
-              preferences.quranShowBengaliTranslit &&
-              !surahDetail.hasVerifiedBengaliTranslit && (
-                <div className="rounded-xl border border-amber-700/15 dark:border-amber-400/20 bg-amber-50/75 dark:bg-amber-950/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#4A4331] dark:text-amber-100/90">
-                  <div className="flex items-start gap-2 min-w-0">
-                    <Info className="h-4 w-4 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
-                    <p>
-                      {surahDetail.bengaliTranslitNote ?? t.quran.missingBnNoticeShort}
-                    </p>
-                  </div>
-                  {!preferences.quranShowEnglishTranslit && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void updatePreferences({ quranShowEnglishTranslit: true })
-                      }
-                      className="min-h-[34px] px-3 rounded-lg bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
-                    >
-                      {t.quran.enableEnglishTranslitBtn}
-                    </button>
-                  )}
-                </div>
-              )}
-
             {/* Loading / Error States */}
             {loadingSurah && (
               <LoadingState message="Loading verified Arabic, pronunciation & translation..." />
@@ -1244,22 +1250,28 @@ export function QuranModule() {
             {!loadingSurah && !surahError && surahDetail && (
               <article
                 aria-label={`Surah ${surahDetail.meta.nameEnglish}`}
-                className="rounded-3xl border border-emerald-900/10 dark:border-emerald-400/15 bg-[#FCFBF5] dark:bg-[#091622] shadow-[0_14px_40px_-26px_rgba(6,41,37,0.22)] dark:shadow-[0_20px_50px_-24px_rgba(2,6,23,0.85)] overflow-hidden"
+                className="rounded-3xl border border-[#0F5C56]/11 dark:border-[#6CBDB4]/14 bg-[#FCF9F1] dark:bg-[#0E1B20] overflow-hidden"
               >
                 <div className="mx-auto max-w-3xl px-4 sm:px-8 md:px-10 py-6 sm:py-8">
                   {/* Bismillah Header */}
                   {activeSurahNumber !== 1 &&
                     activeSurahNumber !== 9 &&
                     preferences.quranShowArabic && (
-                      <div className="pb-6 mb-6 border-b border-emerald-900/10 dark:border-emerald-400/12 text-center">
+                      <div className="pb-6 mb-4 border-b border-[#0F5C56]/10 dark:border-[#6CBDB4]/12 text-center">
                         <p
                           dir="rtl"
-                          className="font-arabic text-2xl sm:text-3xl text-emerald-800 dark:text-amber-200 leading-relaxed"
+                          lang="ar"
+                          className="font-arabic text-[26px] sm:text-[32px] text-[#0E3F3B] dark:text-[#E6C987] leading-[2]"
                         >
                           بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
                         </p>
                         {(preferences.quranShowBengali || preferences.quranShowEnglish) && (
-                          <p className="mt-1 text-xs text-[#4A6365] dark:text-[#98B7B4]">
+                          <p
+                            dir="ltr"
+                            className={`mt-1 text-[13px] text-[#4A6461] dark:text-[#9DB6B2] ${
+                              preferences.quranShowBengali ? 'font-bengali' : ''
+                            }`}
+                          >
                             {preferences.quranShowBengali
                               ? 'পরম করুণাময় অতি দয়ালু আল্লাহর নামে'
                               : 'In the name of Allah, the Entirely Merciful, the Especially Merciful'}
@@ -1282,7 +1294,7 @@ export function QuranModule() {
                               quranShowBengali: true,
                             })
                           }
-                          className="min-h-[44px] px-5 rounded-xl bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                          className="min-h-[44px] px-5 rounded-xl bg-[#0F5C56] dark:bg-[#1E6B64] text-[#FCF9F1] text-xs font-semibold cursor-pointer"
                         >
                           Restore Defaults
                         </button>
@@ -1290,8 +1302,8 @@ export function QuranModule() {
                     />
                   )}
 
-                  {/* Clean Vertical Verse Stream */}
-                  <div className="divide-y divide-emerald-900/10 dark:divide-emerald-400/12">
+                  {/* Clean Unboxed Vertical Verse Stream */}
+                  <div className="divide-y divide-[#0F5C56]/10 dark:divide-[#6CBDB4]/12">
                     {surahDetail.ayahs.map((ayah) => {
                       const bookmarkId = `ayah-${surahDetail.meta.number}-${ayah.numberInSurah}`;
                       const bookmarked = isBookmarked(bookmarkId);
@@ -1305,117 +1317,49 @@ export function QuranModule() {
                       const isShared =
                         sharedAyahId ===
                         `${surahDetail.meta.number}:${ayah.numberInSurah}`;
+                      const isMenuOpen = openAyahMenuId === ayah.number;
 
                       return (
                         <section
                           key={ayah.number}
                           id={`ayah-${ayah.numberInSurah}`}
+                          aria-label={`Ayah ${surahDetail.meta.number}:${ayah.numberInSurah}`}
                           className={`${
-                            isCompact ? 'py-5 space-y-3' : 'py-7 space-y-4'
-                          } first:pt-2 last:pb-2 rounded-xl transition-colors ${
+                            isCompact ? 'py-5 space-y-3' : 'py-7 sm:py-8 space-y-4'
+                          } first:pt-2 last:pb-3 rounded-2xl transition-colors ${
                             isPlayingThis
-                              ? 'bg-emerald-500/8 dark:bg-emerald-400/10 px-3 -mx-3'
+                              ? 'bg-[#0F5C56]/[0.06] dark:bg-[#6CBDB4]/[0.08] px-3 -mx-3'
                               : isCurrentProgress
-                                ? 'bg-amber-500/6 dark:bg-emerald-400/5 px-3 -mx-3'
+                                ? 'bg-[#B5944E]/[0.07] dark:bg-[#D4B572]/[0.07] px-3 -mx-3'
                                 : ''
                           }`}
                         >
-                          {/* 1. Large Elegant Arabic Verse */}
-                          {preferences.quranShowArabic && (
-                            <p
-                              dir="rtl"
-                              className={`font-arabic ${arabicTextSizeClass} leading-[2.2] text-right text-[#0D2123] dark:text-[#F2F8F6] select-text`}
-                            >
-                              {ayah.arabic}
-                            </p>
-                          )}
-
-                          {/* 2. Bangla Pronunciation (Auto-enabled for new users) */}
-                          {preferences.quranShowBengaliTranslit &&
-                            ayah.transliterationBengali && (
-                              <p
-                                className={`font-bengali ${translitTextSizeClass} leading-relaxed text-emerald-800 dark:text-emerald-300`}
+                          {/* Top Row: Ayah Badge + Bookmark, Audio Play, More Options */}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`inline-flex items-center justify-center min-w-[30px] h-[30px] px-2 rounded-lg border font-mono-num text-xs font-semibold tabular-nums ${
+                                  isPlayingThis
+                                    ? 'border-[#0F5C56]/40 bg-[#0F5C56]/10 text-[#0F5C56] dark:border-[#6CBDB4]/40 dark:bg-[#6CBDB4]/15 dark:text-[#8ED1C6]'
+                                    : isCurrentProgress
+                                      ? 'border-[#B5944E]/45 bg-[#B5944E]/12 text-[#8C6D2C] dark:border-[#D4B572]/45 dark:bg-[#D4B572]/14 dark:text-[#E6C987]'
+                                      : 'border-[#0F5C56]/16 dark:border-[#D4B572]/22 bg-[#F5F0E4]/70 dark:bg-[#13232A]/70 text-[#2E524E] dark:text-[#C5D6D2]'
+                                }`}
                               >
-                                {ayah.transliterationBengali}
-                              </p>
-                            )}
-
-                          {/* 3. Optional English Transliteration */}
-                          {preferences.quranShowEnglishTranslit &&
-                            ayah.transliterationEnglish && (
-                              <p
-                                className={`${translitTextSizeClass} italic leading-relaxed text-[#2F5B5D] dark:text-[#9FD3CC]`}
-                              >
-                                {ayah.transliterationEnglish}
-                              </p>
-                            )}
-
-                          {/* 4. Bengali Translation */}
-                          {preferences.quranShowBengali && ayah.bengali && (
-                            <p
-                              className={`font-bengali ${bengaliTextSizeClass} leading-relaxed text-[#1F3438] dark:text-[#D5E6E4]`}
-                            >
-                              {ayah.bengali}
-                            </p>
-                          )}
-
-                          {/* 5. English Translation */}
-                          {preferences.quranShowEnglish && ayah.english && (
-                            <p
-                              className={`${englishTextSizeClass} leading-relaxed text-[#355054] dark:text-[#BBD2D0]`}
-                            >
-                              {ayah.english}
-                            </p>
-                          )}
-
-                          {/* Optional Tafsir Study Note */}
-                          {showTafsirPanel && (
-                            <p className="pt-2 border-t border-emerald-900/10 dark:border-emerald-400/10 text-xs leading-relaxed text-[#4A6365] dark:text-[#98B7B4]">
-                              <span className="font-semibold text-emerald-800 dark:text-emerald-300">
-                                Tafsir:{' '}
+                                {ayah.numberInSurah}
                               </span>
-                              {ayah.tafsir ??
-                                `Ayah ${surahDetail.meta.number}:${ayah.numberInSurah} (${surahDetail.meta.revelationType}). Open QALB AI Scholar for classical commentary study.`}
-                            </p>
-                          )}
-
-                          {/* Quiet Verse Number & Minimal Action Icons */}
-                          <div className="pt-1 flex items-center justify-between gap-2">
-                            <span className="font-mono-num text-xs font-semibold text-[#547073] dark:text-[#8FB0AD]">
-                              {surahDetail.meta.number}:{ayah.numberInSurah}
                               {isCurrentProgress && (
-                                <span className="text-emerald-700 dark:text-emerald-300">
-                                  {' '}
-                                  · Saved
+                                <span className="text-[11px] font-medium text-[#8C6D2C] dark:text-[#D4B572] whitespace-nowrap">
+                                  Last read
                                 </span>
                               )}
-                            </span>
+                            </div>
 
-                            <div className="flex items-center gap-0.5">
+                            <div className="flex items-center gap-0.5 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => void playAyah(ayah)}
-                                aria-label={
-                                  isPlayingThis
-                                    ? 'Pause Ayah'
-                                    : isLoadingThis
-                                      ? 'Loading Ayah recitation'
-                                      : 'Play Ayah recitation'
-                                }
-                                className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-[#4A6365] dark:text-[#98B7B4] hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer"
-                              >
-                                {isLoadingThis ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : isPlayingThis ? (
-                                  <Pause className="h-4 w-4 text-emerald-600 dark:text-emerald-300" />
-                                ) : (
-                                  <Play className="h-4 w-4" />
-                                )}
-                              </button>
-
-                              <button
-                                type="button"
-                                aria-label="Bookmark Ayah"
+                                aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark Ayah'}
+                                aria-pressed={bookmarked}
                                 onClick={() =>
                                   void toggleBookmark({
                                     id: bookmarkId,
@@ -1428,66 +1372,191 @@ export function QuranModule() {
                                     createdAt: new Date().toISOString(),
                                   })
                                 }
-                                className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-emerald-500/10 cursor-pointer"
+                                className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-[#0F5C56]/8 dark:hover:bg-[#6CBDB4]/10 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F5C56] dark:focus-visible:ring-[#D4B572]"
                               >
                                 <Bookmark
-                                  className={`h-4 w-4 ${
+                                  className={`h-[18px] w-[18px] ${
                                     bookmarked
-                                      ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
-                                      : 'text-[#547073] dark:text-[#8FB0AD]'
+                                      ? 'fill-[#B5944E] text-[#9A7B3A] dark:fill-[#D4B572] dark:text-[#D4B572]'
+                                      : 'text-[#4F6B68] dark:text-[#98B2AE]'
                                   }`}
                                 />
                               </button>
 
                               <button
                                 type="button"
-                                aria-label="Mark as last read"
-                                title="Mark as last read"
-                                onClick={() =>
-                                  void updateReadingProgress({
-                                    surahNumber: surahDetail.meta.number,
-                                    ayahNumber: ayah.numberInSurah,
-                                    surahNameEnglish: surahDetail.meta.nameEnglish,
-                                    surahNameArabic: surahDetail.meta.nameArabic,
-                                    updatedAt: new Date().toISOString(),
-                                  })
+                                onClick={() => void playAyah(ayah)}
+                                aria-label={
+                                  isPlayingThis
+                                    ? 'Pause Ayah'
+                                    : isLoadingThis
+                                      ? 'Loading Ayah recitation'
+                                      : 'Play Ayah recitation'
                                 }
-                                className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
-                                  isCurrentProgress
-                                    ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/12'
-                                    : 'text-[#547073] dark:text-[#8FB0AD] hover:bg-emerald-500/10'
-                                }`}
+                                className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-[#4F6B68] dark:text-[#98B2AE] hover:bg-[#0F5C56]/8 dark:hover:bg-[#6CBDB4]/10 hover:text-[#0F5C56] dark:hover:text-[#8ED1C6] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F5C56] dark:focus-visible:ring-[#D4B572]"
                               >
-                                <Check className="h-4 w-4" />
-                              </button>
-
-                              <button
-                                type="button"
-                                aria-label="Open Mushaf view"
-                                title="Switch to Mushaf view"
-                                onClick={() =>
-                                  void updatePreferences({ quranReadingMode: 'mushaf' })
-                                }
-                                className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-[#547073] dark:text-[#8FB0AD] hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer"
-                              >
-                                <BookOpen className="h-4 w-4" />
-                              </button>
-
-                              <button
-                                type="button"
-                                aria-label="Share Ayah"
-                                title="Share Ayah"
-                                onClick={() => void handleShareAyah(ayah)}
-                                className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-[#547073] dark:text-[#8FB0AD] hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer"
-                              >
-                                {isShared ? (
-                                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-300" />
+                                {isLoadingThis ? (
+                                  <Loader2 className="h-[18px] w-[18px] animate-spin text-[#0F5C56] dark:text-[#8ED1C6]" />
+                                ) : isPlayingThis ? (
+                                  <Pause className="h-[18px] w-[18px] text-[#0F5C56] dark:text-[#8ED1C6]" />
                                 ) : (
-                                  <Share2 className="h-4 w-4" />
+                                  <Play className="h-[18px] w-[18px]" />
                                 )}
                               </button>
+
+                              <div className="relative" data-ayah-menu-root="true">
+                                <button
+                                  type="button"
+                                  aria-label={`More options for Ayah ${ayah.numberInSurah}`}
+                                  aria-expanded={isMenuOpen}
+                                  aria-haspopup="menu"
+                                  onClick={() =>
+                                    setOpenAyahMenuId((cur) =>
+                                      cur === ayah.number ? null : ayah.number
+                                    )
+                                  }
+                                  className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-[#4F6B68] dark:text-[#98B2AE] hover:bg-[#0F5C56]/8 dark:hover:bg-[#6CBDB4]/10 hover:text-[#0F5C56] dark:hover:text-[#E6C987] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F5C56] dark:focus-visible:ring-[#D4B572]"
+                                >
+                                  {isShared ? (
+                                    <CheckCircle2 className="h-[18px] w-[18px] text-[#0F5C56] dark:text-[#8ED1C6]" />
+                                  ) : (
+                                    <MoreHorizontal className="h-[18px] w-[18px]" />
+                                  )}
+                                </button>
+
+                                {isMenuOpen && (
+                                  <div
+                                    role="menu"
+                                    className="absolute right-0 top-[calc(100%+4px)] z-30 w-48 rounded-xl border border-[#0F5C56]/14 dark:border-[#6CBDB4]/20 bg-[#FCF9F1] dark:bg-[#13232A] py-1 shadow-lg shadow-[#06211F]/18"
+                                  >
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenAyahMenuId(null);
+                                        void updateReadingProgress({
+                                          surahNumber: surahDetail.meta.number,
+                                          ayahNumber: ayah.numberInSurah,
+                                          surahNameEnglish: surahDetail.meta.nameEnglish,
+                                          surahNameArabic: surahDetail.meta.nameArabic,
+                                          updatedAt: new Date().toISOString(),
+                                        });
+                                      }}
+                                      className="w-full min-h-[42px] px-3.5 flex items-center gap-2.5 text-left text-xs font-medium text-[#163533] dark:text-[#E5ECE9] hover:bg-[#0F5C56]/8 dark:hover:bg-[#6CBDB4]/10 cursor-pointer"
+                                    >
+                                      <Check
+                                        className={`h-4 w-4 shrink-0 ${
+                                          isCurrentProgress
+                                            ? 'text-[#0F5C56] dark:text-[#8ED1C6]'
+                                            : 'text-[#55706D] dark:text-[#93AEAA]'
+                                        }`}
+                                      />
+                                      <span>
+                                        {isCurrentProgress ? 'Saved as last read' : 'Mark as last read'}
+                                      </span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenAyahMenuId(null);
+                                        void updatePreferences({ quranReadingMode: 'mushaf' });
+                                      }}
+                                      className="w-full min-h-[42px] px-3.5 flex items-center gap-2.5 text-left text-xs font-medium text-[#163533] dark:text-[#E5ECE9] hover:bg-[#0F5C56]/8 dark:hover:bg-[#6CBDB4]/10 cursor-pointer"
+                                    >
+                                      <BookOpen className="h-4 w-4 shrink-0 text-[#55706D] dark:text-[#93AEAA]" />
+                                      <span>Mushaf view</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenAyahMenuId(null);
+                                        void handleShareAyah(ayah);
+                                      }}
+                                      className="w-full min-h-[42px] px-3.5 flex items-center gap-2.5 text-left text-xs font-medium text-[#163533] dark:text-[#E5ECE9] hover:bg-[#0F5C56]/8 dark:hover:bg-[#6CBDB4]/10 cursor-pointer"
+                                    >
+                                      <Share2 className="h-4 w-4 shrink-0 text-[#55706D] dark:text-[#93AEAA]" />
+                                      <span>Share Ayah</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </div>
+
+                          {/* 1. Primary: Large Elegant Arabic Verse (RTL) */}
+                          {preferences.quranShowArabic && (
+                            <p
+                              dir="rtl"
+                              lang="ar"
+                              className={`font-arabic ${arabicTextSizeClass} leading-[2.3] text-right text-[#0D2221] dark:text-[#F3EFE6] select-text pt-1`}
+                            >
+                              {ayah.arabic}
+                            </p>
+                          )}
+
+                          {/* 2. Bengali Pronunciation / Transliteration (LTR) */}
+                          {preferences.quranShowBengaliTranslit &&
+                            ayah.transliterationBengali && (
+                              <p
+                                dir="ltr"
+                                lang="bn"
+                                className={`font-bengali ${translitTextSizeClass} font-medium leading-[1.8] text-left text-[#185852] dark:text-[#8ED1C6] select-text`}
+                              >
+                                {ayah.transliterationBengali}
+                              </p>
+                            )}
+
+                          {/* 3. Optional English Transliteration (LTR) */}
+                          {preferences.quranShowEnglishTranslit &&
+                            ayah.transliterationEnglish && (
+                              <p
+                                dir="ltr"
+                                lang="en"
+                                className={`${translitTextSizeClass} italic leading-[1.7] text-left text-[#2D5A57] dark:text-[#A3C7C1] select-text`}
+                              >
+                                {ayah.transliterationEnglish}
+                              </p>
+                            )}
+
+                          {/* 4. Bengali Translation (LTR) */}
+                          {preferences.quranShowBengali && ayah.bengali && (
+                            <p
+                              dir="ltr"
+                              lang="bn"
+                              className={`font-bengali ${bengaliTextSizeClass} leading-[1.85] text-left text-[#1A2B2A] dark:text-[#DCE6E3] select-text`}
+                            >
+                              {ayah.bengali}
+                            </p>
+                          )}
+
+                          {/* 5. Optional English Translation (LTR) */}
+                          {preferences.quranShowEnglish && ayah.english && (
+                            <p
+                              dir="ltr"
+                              lang="en"
+                              className={`${englishTextSizeClass} leading-[1.75] text-left text-[#2E4442] dark:text-[#BACCC8] select-text`}
+                            >
+                              {ayah.english}
+                            </p>
+                          )}
+
+                          {/* Optional Tafsir Study Note */}
+                          {showTafsirPanel && (
+                            <p
+                              dir="ltr"
+                              className="pt-2.5 border-t border-[#0F5C56]/10 dark:border-[#6CBDB4]/10 text-[12.5px] leading-relaxed text-[#425E5B] dark:text-[#9CB5B1]"
+                            >
+                              <span className="font-semibold text-[#0F5C56] dark:text-[#82C9BF]">
+                                Tafsir:{' '}
+                              </span>
+                              {ayah.tafsir ??
+                                `Ayah ${surahDetail.meta.number}:${ayah.numberInSurah} (${surahDetail.meta.revelationType}). Open QALB AI Scholar for classical commentary study.`}
+                            </p>
+                          )}
                         </section>
                       );
                     })}
@@ -1504,9 +1573,34 @@ export function QuranModule() {
             )}
 
             {!loadingSurah && !surahError && surahDetail && (
-              <p className="text-center text-xs text-[#547073] dark:text-[#8FB0AD] pt-1">
-                {surahDetail.source}
-              </p>
+              <div className="space-y-2 pt-1">
+                {preferences.quranShowBengaliTranslit &&
+                  !surahDetail.hasVerifiedBengaliTranslit && (
+                    <div className="mx-auto max-w-3xl rounded-xl border border-[#0F5C56]/12 dark:border-[#6CBDB4]/14 bg-[#F5F0E4]/80 dark:bg-[#102026]/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] leading-relaxed text-[#3B5754] dark:text-[#9FB8B4]">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <Info className="h-3.5 w-3.5 text-[#9A7B3A] dark:text-[#D4B572] shrink-0 mt-0.5" />
+                        <p>
+                          {surahDetail.bengaliTranslitNote ?? t.quran.missingBnNoticeShort}
+                        </p>
+                      </div>
+                      {!preferences.quranShowEnglishTranslit && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void updatePreferences({ quranShowEnglishTranslit: true })
+                          }
+                          className="min-h-[34px] px-3 rounded-lg border border-[#0F5C56]/25 dark:border-[#6CBDB4]/30 bg-[#0F5C56]/8 dark:bg-[#6CBDB4]/12 text-[#0F5C56] dark:text-[#90D3C8] text-[11px] font-semibold whitespace-nowrap cursor-pointer hover:bg-[#0F5C56]/14"
+                        >
+                          {t.quran.enableEnglishTranslitBtn}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                <p className="text-center text-xs text-[#4F6B68] dark:text-[#8FA9A5]">
+                  {surahDetail.source}
+                </p>
+              </div>
             )}
           </>
         )}
@@ -1514,13 +1608,13 @@ export function QuranModule() {
         {/* Compact Fixed Bottom Audio Player (when actively reciting) */}
         {activePlayingAyah && surahDetail && (
           <div className="fixed left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-full sm:max-w-lg z-40 bottom-[calc(74px+env(safe-area-inset-bottom,0px))] lg:bottom-4">
-            <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-700/25 dark:border-emerald-400/30 bg-[#072B27]/95 dark:bg-[#081F23]/95 backdrop-blur-md px-3 py-2 text-white shadow-[0_14px_34px_-10px_rgba(4,47,46,0.65)]">
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#D4B572]/25 bg-[#0D2B28]/96 dark:bg-[#10252C]/96 backdrop-blur-md px-3 py-2 text-[#F5F1E8] shadow-[0_14px_34px_-10px_rgba(6,28,25,0.65)]">
               <div className="min-w-0 flex-1 pl-1">
                 <p className="text-xs font-semibold truncate">
                   {surahDetail.meta.nameEnglish} · {surahDetail.meta.number}:
                   {activePlayingAyah.numberInSurah}
                 </p>
-                <p className="text-[11px] text-emerald-200/80 truncate">
+                <p className="text-[11px] text-[#9FD3CB] truncate">
                   {loadingAyahNumber !== null
                     ? 'Buffering recitation...'
                     : isAudioPlaying

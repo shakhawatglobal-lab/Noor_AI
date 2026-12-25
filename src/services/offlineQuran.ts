@@ -1,3 +1,4 @@
+import { loadFullBengaliPronunciation } from '../data/bengaliPronunciationLoader';
 import {
   attachVerifiedBengaliTranslitClient,
   BUNDLED_OFFLINE_SURAHS,
@@ -43,10 +44,17 @@ function writeAudioSurahSet(set: Set<number>): void {
   }
 }
 
-function enrichSurah(detail: SurahDetail): SurahDetail {
+async function enrichSurahAsync(detail: SurahDetail): Promise<SurahDetail> {
+  let fullMap = null;
+  try {
+    fullMap = await loadFullBengaliPronunciation();
+  } catch {
+    fullMap = null;
+  }
   const attached = attachVerifiedBengaliTranslitClient(
     detail.meta.number,
-    detail.ayahs
+    detail.ayahs,
+    fullMap
   );
   return {
     ...detail,
@@ -86,11 +94,11 @@ async function fetchSurahDirectFromPublicApi(surahNumber: number): Promise<Surah
     audioUrl: getPrimaryQuranAudioUrl(surahNumber, a.numberInSurah),
   }));
 
-  return enrichSurah({
+  return enrichSurahAsync({
     meta,
     ayahs,
     source:
-      'Quran Foundation Audio · AlQuran Cloud (Uthmani Arabic, Saheeh International, Muhiuddin Khan, English Transliteration)',
+      'Quran Foundation Audio · AlQuran Cloud (Uthmani Arabic, Saheeh International, Muhiuddin Khan, English Transliteration) · Bundled Bangla Pronunciation',
     hasVerifiedBengaliTranslit: false,
   });
 }
@@ -99,10 +107,17 @@ export async function loadSurahOfflineFirst(surahNumber: number): Promise<{
   detail: SurahDetail;
   fromCache: boolean;
 }> {
-  // 1. Check IndexedDB first when offline OR to return fast
+  // 1. Check IndexedDB first when offline OR to return fast — always enrich with bundled 114-Surah Bengali pronunciation
   const idbCached = await offlineDb.getCachedSurah(surahNumber);
   if (idbCached) {
-    return { detail: enrichSurah(idbCached), fromCache: true };
+    const enrichedCached = await enrichSurahAsync(idbCached);
+    if (
+      !idbCached.hasVerifiedBengaliTranslit &&
+      enrichedCached.hasVerifiedBengaliTranslit
+    ) {
+      void offlineDb.saveCachedSurah(enrichedCached);
+    }
+    return { detail: enrichedCached, fromCache: true };
   }
 
   // 2. If online (or reachable despite stale navigator.onLine), fetch from backend then public CORS fallback
@@ -114,7 +129,7 @@ export async function loadSurahOfflineFirst(surahNumber: number): Promise<{
   if (canTryNetwork) {
     try {
       const serverDetail = await api.getSurahDetail(surahNumber);
-      const enriched = enrichSurah(serverDetail);
+      const enriched = await enrichSurahAsync(serverDetail);
       await offlineDb.saveCachedSurah(enriched);
       return { detail: enriched, fromCache: false };
     } catch {
@@ -130,7 +145,7 @@ export async function loadSurahOfflineFirst(surahNumber: number): Promise<{
 
   // 3. Static pre-bundled verified corpus fallback
   if (BUNDLED_OFFLINE_SURAHS[surahNumber]) {
-    const bundled = enrichSurah(BUNDLED_OFFLINE_SURAHS[surahNumber]);
+    const bundled = await enrichSurahAsync(BUNDLED_OFFLINE_SURAHS[surahNumber]);
     await offlineDb.saveCachedSurah(bundled);
     return { detail: bundled, fromCache: true };
   }
@@ -143,10 +158,17 @@ export async function loadSurahOfflineFirst(surahNumber: number): Promise<{
 export async function downloadSurahForOffline(surahNumber: number): Promise<SurahDetail> {
   const existing = await offlineDb.getCachedSurah(surahNumber);
   if (existing) {
-    return enrichSurah(existing);
+    const enrichedExisting = await enrichSurahAsync(existing);
+    if (
+      !existing.hasVerifiedBengaliTranslit &&
+      enrichedExisting.hasVerifiedBengaliTranslit
+    ) {
+      await offlineDb.saveCachedSurah(enrichedExisting);
+    }
+    return enrichedExisting;
   }
   if (BUNDLED_OFFLINE_SURAHS[surahNumber]) {
-    const bundled = enrichSurah(BUNDLED_OFFLINE_SURAHS[surahNumber]);
+    const bundled = await enrichSurahAsync(BUNDLED_OFFLINE_SURAHS[surahNumber]);
     await offlineDb.saveCachedSurah(bundled);
     return bundled;
   }
@@ -157,7 +179,7 @@ export async function downloadSurahForOffline(surahNumber: number): Promise<Sura
   } catch {
     fetched = await fetchSurahDirectFromPublicApi(surahNumber);
   }
-  const enriched = enrichSurah(fetched);
+  const enriched = await enrichSurahAsync(fetched);
   await offlineDb.saveCachedSurah(enriched);
   return enriched;
 }
@@ -166,14 +188,14 @@ export async function seedBundledCoreSurahsOffline(): Promise<void> {
   for (const surah of Object.values(BUNDLED_OFFLINE_SURAHS)) {
     const existing = await offlineDb.getCachedSurah(surah.meta.number);
     if (!existing) {
-      await offlineDb.saveCachedSurah(enrichSurah(surah));
+      await offlineDb.saveCachedSurah(await enrichSurahAsync(surah));
     }
   }
   if (typeof navigator !== 'undefined' && navigator.onLine) {
     try {
       const { surahs } = await api.getOfflineCoreSurahs();
       for (const s of surahs) {
-        await offlineDb.saveCachedSurah(enrichSurah(s));
+        await offlineDb.saveCachedSurah(await enrichSurahAsync(s));
       }
     } catch {
       // silent when server unavailable

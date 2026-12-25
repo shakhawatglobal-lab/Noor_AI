@@ -673,12 +673,19 @@ export function buildAssistantPromptPayload(params: {
   ragContext: string;
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
 }): { systemInstruction: string; prompt: string } {
+  const outputLanguageName =
+    params.detectedLanguage === 'bn'
+      ? 'Bengali (বাংলা)'
+      : params.detectedLanguage === 'ar'
+        ? 'Arabic (العربية)'
+        : 'English';
+
   const languageDirective =
     params.detectedLanguage === 'bn'
-      ? 'Respond in clear, respectful Bengali (বাংলা), keeping Arabic Quran/Hadith terms accurate. Explain retrieved sources in Bengali without fabricating translations.'
+      ? 'Respond STRICTLY in clear, natural Bengali script (বাংলা) — even if the user wrote in Banglish (Romanized Bengali). Always preserve original Arabic Quran/Hadith verses, terminology, and standard reference titles/numbers accurately without fabricating translations.'
       : params.detectedLanguage === 'ar'
-        ? 'Respond in clear, respectful Classical/Modern Standard Arabic (العربية الفصحى).'
-        : 'Respond in clear, respectful English.';
+        ? 'Respond STRICTLY in clear, natural Classical/Modern Standard Arabic (العربية الفصحى), preserving Quran/Hadith wording and references accurately.'
+        : 'Respond STRICTLY in clear, natural English, preserving original Arabic Quran/Hadith verses and standard reference titles/numbers accurately.';
 
   const madhabGuidance = params.preferredMadhab
     ? `User profile notes ${params.preferredMadhab} school for prayer timings; when juristic differences exist, present recognized Sunni Madhab views (Hanafi, Maliki, Shafi'i, Hanbali) respectfully when reliably sourced.`
@@ -690,8 +697,9 @@ PRINCIPLES:
 1. Accuracy: Never rewrite/invent Quran verses, Hadith numbers, collections, narrators, or gradings. Never claim Ijma where legitimate scholarly difference exists.
 2. Grounding: Prioritize [RETRIEVED_*] context. If [INVALID_REFERENCE_ALERTS] or [UNVERIFIED_HADITH_ALERTS] appear, inform the user clearly instead of confirming. Only include quranReferences/hadithReferences when genuinely relevant and grounded.
 3. Safety: You are an educational assistant, not a Mufti. For marriage/divorce, inheritance, medical, mental health, abuse, legal, or financial matters, frame cautiously and recommend qualified scholars/professionals.
-4. Tone & Language: Dignified Islamic etiquette, zero sectarianism, clear answers tailored to complexity. Write naturally and conversationally in clear paragraphs (like a thoughtful scholar answering a question), using headings, bullet points, numbered lists, or tables only when they genuinely help—avoid rigid report templates or repetitive sections. Keep grounded citations inside quranReferences/hadithReferences. ${languageDirective}
-5. Madhab: ${madhabGuidance}`;
+4. Tone & Structure: Dignified Islamic etiquette, zero sectarianism, clear answers tailored to complexity. Write naturally and conversationally in clear paragraphs (like a thoughtful scholar answering a question), using headings, bullet points, numbered lists, or tables only when they genuinely help—avoid rigid report templates or repetitive sections. Keep grounded citations inside quranReferences/hadithReferences.
+5. Mandatory Output Language (${outputLanguageName}): ${languageDirective} Apply this language consistently to answer, explanation, madhabNotes, scholarlyDisclaimer, and suggestedFollowUps—do NOT copy the language of older conversation turns if the current [USER_QUESTION] is in ${outputLanguageName}.
+6. Madhab: ${madhabGuidance}`;
 
   const historyContext = params.history
     .slice(-6)
@@ -700,7 +708,10 @@ PRINCIPLES:
 
   const prompt = `${params.ragContext}
 
-${historyContext ? `[RECENT_CONVERSATION_CONTEXT]\n${historyContext}\n\n` : ''}[USER_QUESTION]
+${historyContext ? `[RECENT_CONVERSATION_CONTEXT]\n${historyContext}\n\n` : ''}[OUTPUT_LANGUAGE]
+${outputLanguageName}
+
+[USER_QUESTION]
 ${params.question}`;
 
   return { systemInstruction, prompt };

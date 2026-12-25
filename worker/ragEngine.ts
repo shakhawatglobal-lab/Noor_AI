@@ -10,7 +10,10 @@ import type {
   DuaItem,
   HadithItem,
 } from '../src/types/noor.ts';
+import { detectQuestionLanguage } from '../src/utils/aiLanguage.ts';
 import { getSurahDetail, searchQuranVerses } from './quranService.ts';
+
+export { detectQuestionLanguage };
 
 export type QuestionIntent =
   | 'quran'
@@ -72,14 +75,6 @@ export interface RetrievalResult {
   duas: RetrievedDuaRecord[];
   fiqhEntries: FiqhReferenceEntry[];
   sourcesConsulted: AISourceCitationMeta[];
-}
-
-export function detectQuestionLanguage(text: string): AppLanguage {
-  const bnMatches = text.match(/[\u0980-\u09FF]/g)?.length ?? 0;
-  const arMatches = text.match(/[\u0600-\u06FF]/g)?.length ?? 0;
-  if (bnMatches >= 2) return 'bn';
-  if (arMatches >= 3) return 'ar';
-  return 'en';
 }
 
 export function classifyIntentAndSensitivity(

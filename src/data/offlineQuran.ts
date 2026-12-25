@@ -1,4 +1,8 @@
 import type { AyahItem, SurahDetail } from '../types/noor';
+import {
+  getCachedFullBengaliPronunciation,
+  type BengaliPronunciationMap,
+} from './bengaliPronunciationLoader';
 import { SURAHS_META } from './surahs';
 import {
   VERIFIED_BENGALI_NOTE_AVAILABLE,
@@ -8,28 +12,42 @@ import {
 
 export function attachVerifiedBengaliTranslitClient(
   surahNumber: number,
-  ayahs: AyahItem[]
+  ayahs: AyahItem[],
+  fullMap?: BengaliPronunciationMap | null
 ): {
   ayahs: AyahItem[];
   hasVerifiedBengaliTranslit: boolean;
   bengaliTranslitNote: string;
 } {
-  const verifiedBn = VERIFIED_BENGALI_TRANSLITERATION[surahNumber];
+  const curatedBn = VERIFIED_BENGALI_TRANSLITERATION[surahNumber];
+  const resolvedMap = fullMap ?? getCachedFullBengaliPronunciation();
+  const bundledBn = resolvedMap?.[String(surahNumber)];
+  const verifiedBn =
+    curatedBn && curatedBn.length === ayahs.length
+      ? curatedBn
+      : bundledBn && bundledBn.length === ayahs.length
+        ? bundledBn
+        : undefined;
   const hasVerified = Boolean(verifiedBn && verifiedBn.length === ayahs.length);
 
   const enriched = ayahs.map((a, idx) => ({
     ...a,
     transliterationBengali: hasVerified
-      ? verifiedBn[idx]
+      ? verifiedBn![idx]
       : a.transliterationBengali || undefined,
   }));
 
+  const allHaveExisting =
+    enriched.length > 0 &&
+    enriched.every((a) => Boolean(a.transliterationBengali && a.transliterationBengali.trim()));
+
   return {
     ayahs: enriched,
-    hasVerifiedBengaliTranslit: hasVerified,
-    bengaliTranslitNote: hasVerified
-      ? VERIFIED_BENGALI_NOTE_AVAILABLE
-      : VERIFIED_BENGALI_NOTE_MISSING,
+    hasVerifiedBengaliTranslit: hasVerified || allHaveExisting,
+    bengaliTranslitNote:
+      hasVerified || allHaveExisting
+        ? VERIFIED_BENGALI_NOTE_AVAILABLE
+        : VERIFIED_BENGALI_NOTE_MISSING,
   };
 }
 

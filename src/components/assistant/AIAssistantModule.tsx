@@ -361,7 +361,7 @@ export function AIAssistantModule() {
 
   const sendQuestion = useCallback(
     (questionText: string) => {
-      const trimmed = questionText.trim();
+      const trimmed = questionText.normalize('NFC').trim();
       if (!trimmed) return;
 
       stopVoiceDictation();

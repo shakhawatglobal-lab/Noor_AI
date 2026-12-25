@@ -48,22 +48,22 @@ export function SurahBottomNav({
   return (
     <nav
       aria-label="Surah navigation"
-      className="border-t border-emerald-900/10 dark:border-emerald-400/12 bg-[#F6F3EB]/70 dark:bg-[#071319] px-4 sm:px-7 py-4 space-y-3"
+      className="border-t border-[#0F5C56]/12 dark:border-[#6CBDB4]/14 bg-[#F5F0E4]/80 dark:bg-[#0D1A1F] px-4 sm:px-7 py-4 space-y-3"
     >
       <div className="grid grid-cols-1 sm:grid-cols-3 items-center gap-2.5 sm:gap-3">
         {/* Previous Surah */}
         <button
           type="button"
           onClick={handlePrevClick}
-          className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-left transition-colors cursor-pointer flex items-center gap-2 ${
+          className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-left transition-colors cursor-pointer flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F5C56] dark:focus-visible:ring-[#D4B572] ${
             prevMeta
-              ? 'border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-[#0B1B20] text-[#0C2022] dark:text-[#EDF6F4] hover:border-emerald-600/45'
-              : 'border-emerald-900/10 dark:border-emerald-400/12 bg-white/60 dark:bg-[#0B1B20]/60 text-[#5B706E] dark:text-[#8DA8A5] hover:border-emerald-600/30'
+              ? 'border-[#0F5C56]/14 dark:border-[#6CBDB4]/18 bg-[#FCF9F1] dark:bg-[#12232A] text-[#0E2220] dark:text-[#ECE8DD] hover:border-[#0F5C56]/40 dark:hover:border-[#D4B572]/40'
+              : 'border-[#0F5C56]/10 dark:border-[#6CBDB4]/10 bg-[#FCF9F1]/60 dark:bg-[#12232A]/60 text-[#55706D] dark:text-[#8DA8A4] hover:border-[#0F5C56]/25'
           }`}
         >
-          <ChevronLeft className="h-4 w-4 shrink-0 rtl:rotate-180 text-emerald-700 dark:text-emerald-300" />
+          <ChevronLeft className="h-4 w-4 shrink-0 rtl:rotate-180 text-[#0F5C56] dark:text-[#82C9BF]" />
           <div className="min-w-0">
-            <p className="text-[10px] font-medium uppercase tracking-wider text-[#5B706E] dark:text-[#8DA8A5]">
+            <p className="text-[11px] font-medium text-[#526E6B] dark:text-[#93AEAA]">
               {prevMeta
                 ? isBn
                   ? 'পূর্ববর্তী সূরা'
@@ -88,10 +88,10 @@ export function SurahBottomNav({
 
         {/* Current Surah Summary */}
         <div className="text-center py-1 order-first sm:order-none">
-          <p className="font-mono-num text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+          <p className="font-mono-num text-[11px] font-semibold text-[#9A7B3A] dark:text-[#D4B572] tabular-nums">
             {currentMeta.number} / 114
           </p>
-          <p className="text-xs font-medium text-[#315452] dark:text-[#A9C9C4] truncate">
+          <p className="text-xs font-medium text-[#2E504D] dark:text-[#B4C9C5] truncate">
             {currentMeta.nameEnglish}
           </p>
         </div>
@@ -100,14 +100,14 @@ export function SurahBottomNav({
         <button
           type="button"
           onClick={handleNextClick}
-          className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-right transition-colors cursor-pointer flex items-center justify-end gap-2 ${
+          className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-right transition-colors cursor-pointer flex items-center justify-end gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F5C56] dark:focus-visible:ring-[#D4B572] ${
             nextMeta
-              ? 'border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-[#0B1B20] text-[#0C2022] dark:text-[#EDF6F4] hover:border-emerald-600/45'
-              : 'border-emerald-900/10 dark:border-emerald-400/12 bg-white/60 dark:bg-[#0B1B20]/60 text-[#5B706E] dark:text-[#8DA8A5] hover:border-emerald-600/30'
+              ? 'border-[#0F5C56]/14 dark:border-[#6CBDB4]/18 bg-[#FCF9F1] dark:bg-[#12232A] text-[#0E2220] dark:text-[#ECE8DD] hover:border-[#0F5C56]/40 dark:hover:border-[#D4B572]/40'
+              : 'border-[#0F5C56]/10 dark:border-[#6CBDB4]/10 bg-[#FCF9F1]/60 dark:bg-[#12232A]/60 text-[#55706D] dark:text-[#8DA8A4] hover:border-[#0F5C56]/25'
           }`}
         >
           <div className="min-w-0">
-            <p className="text-[10px] font-medium uppercase tracking-wider text-[#5B706E] dark:text-[#8DA8A5]">
+            <p className="text-[11px] font-medium text-[#526E6B] dark:text-[#93AEAA]">
               {nextMeta
                 ? isBn
                   ? 'পরবর্তী সূরা'
@@ -128,7 +128,7 @@ export function SurahBottomNav({
                   : 'Return to 1. Al-Fatihah'}
             </p>
           </div>
-          <ChevronRight className="h-4 w-4 shrink-0 rtl:rotate-180 text-emerald-700 dark:text-emerald-300" />
+          <ChevronRight className="h-4 w-4 shrink-0 rtl:rotate-180 text-[#0F5C56] dark:text-[#82C9BF]" />
         </button>
       </div>
 

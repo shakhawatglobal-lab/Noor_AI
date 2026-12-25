@@ -1940,7 +1940,7 @@ async function startServer() {
       res.status(400).json({ error: 'Question must be a text string.', retryable: false });
       return;
     }
-    const question = rawQuestion.trim();
+    const question = rawQuestion.normalize('NFC').trim();
     if (!question) {
       res.status(400).json({ error: 'Please enter a question.', retryable: false });
       return;

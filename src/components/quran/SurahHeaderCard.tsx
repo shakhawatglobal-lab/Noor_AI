@@ -1,7 +1,6 @@
 import React from 'react';
 import { Loader2, Pause, Play } from 'lucide-react';
 import type { SurahMeta } from '../../types/noor';
-import { SurahHeritageArt } from './SurahHeritageArt';
 
 interface SurahHeaderCardProps {
   meta: SurahMeta;
@@ -17,9 +16,9 @@ interface SurahHeaderCardProps {
 }
 
 /**
- * Compact warm-ivory Surah header card keeping typography and reading metadata
- * as the primary focus, paired with a small monochrome mosque ink accent on
- * the right across both mobile and desktop (~20–26% card width).
+ * Compact, serene Islamic manuscript Surah header prioritizing Arabic calligraphy,
+ * English transliteration, Surah number, verified revelation classification,
+ * and Ayah count without bulky banners or excessive decorative art.
  */
 export function SurahHeaderCard({
   meta,
@@ -32,40 +31,60 @@ export function SurahHeaderCard({
   onPlayClick,
   compact = false,
 }: SurahHeaderCardProps) {
+  const revelationLabel =
+    language === 'bn'
+      ? meta.revelationType === 'Meccan'
+        ? 'মাক্কী'
+        : 'মাদানী'
+      : language === 'ar'
+        ? meta.revelationType === 'Meccan'
+          ? 'مكية'
+          : 'مدنية'
+        : meta.revelationType;
+
+  const ayahLabel =
+    language === 'bn'
+      ? `${meta.ayahCount} আয়াত`
+      : language === 'ar'
+        ? `${meta.ayahCount} آيات`
+        : `${meta.ayahCount} Ayahs`;
+
+  const juzLabel =
+    language === 'bn'
+      ? `পারা ${meta.juzStart}`
+      : language === 'ar'
+        ? `الجزء ${meta.juzStart}`
+        : `Juz ${meta.juzStart}`;
+
   return (
     <header
       aria-label={`Surah ${meta.number}: ${meta.nameEnglish}`}
-      className="relative overflow-hidden rounded-2xl border border-emerald-900/10 dark:border-emerald-300/14 bg-[#FCFBF7] dark:bg-[#0B1B20] shadow-[0_6px_22px_-16px_rgba(6,41,37,0.18)]"
+      className="relative overflow-hidden rounded-2xl border border-[#0F5C56]/12 dark:border-[#D4B572]/18 bg-[#FCF9F1] dark:bg-[#102026]"
     >
+      {/* Restrained hairline gold top ornament */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/30 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#B5944E]/45 dark:via-[#D4B572]/40 to-transparent"
       />
 
       <div
-        className={`flex items-center justify-between gap-3 sm:gap-5 ${
+        className={`flex items-center justify-between gap-4 ${
           compact ? 'px-4 py-3 sm:px-5 sm:py-3.5' : 'px-4 py-3.5 sm:px-6 sm:py-4'
         }`}
       >
-        {/* Primary: Surah Title, Arabic Name, Metadata & Play Action */}
-        <div className="min-w-0 flex-1 space-y-1.5 text-left">
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <span className="font-mono-num text-[11px] font-semibold tracking-wider uppercase text-emerald-800/80 dark:text-emerald-300/85">
-              Surah {meta.number}
+        {/* Left: Surah Number, English Name, Meaning, Metadata & Play Control */}
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="font-mono-num text-[12px] font-semibold text-[#9A7B3A] dark:text-[#D4B572] tabular-nums">
+              {String(meta.number).padStart(2, '0')}
             </span>
-            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-emerald-950 dark:text-[#ECF6F4] leading-tight">
+            <h1 className="font-display text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[#0D2624] dark:text-[#F2EDE2] leading-tight truncate">
               {meta.nameEnglish}
             </h1>
-            <span
-              dir="rtl"
-              className="font-arabic text-xl sm:text-2xl text-emerald-900/90 dark:text-amber-200 leading-none"
-            >
-              {meta.nameArabic}
-            </span>
           </div>
 
-          <p className="text-xs sm:text-sm font-medium text-[#315452] dark:text-[#A9C9C4] truncate">
-            {meta.meaningEnglish}
+          <p className="text-xs sm:text-[13px] font-medium text-[#365754] dark:text-[#A9C2BD] truncate">
+            <span>{meta.meaningEnglish}</span>
             <span aria-hidden="true" className="mx-1.5 opacity-45">
               ·
             </span>
@@ -73,16 +92,33 @@ export function SurahHeaderCard({
           </p>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5">
-            <p className="text-[11px] sm:text-xs text-[#526D6B] dark:text-[#8FB0AC]">
-              {meta.revelationType} · {meta.ayahCount} Ayahs · Juz {meta.juzStart}
-              {isSurahOfflineSaved ? ' · Offline' : ''}
+            <p className="text-[11px] sm:text-xs text-[#4F6B68] dark:text-[#93AEAA] tabular-nums">
+              <span className={language === 'bn' ? 'font-bengali' : ''}>{revelationLabel}</span>
+              <span aria-hidden="true" className="mx-1.5 opacity-45">
+                ·
+              </span>
+              <span className={language === 'bn' ? 'font-bengali' : ''}>{ayahLabel}</span>
+              <span aria-hidden="true" className="mx-1.5 opacity-45">
+                ·
+              </span>
+              <span className={language === 'bn' ? 'font-bengali' : ''}>{juzLabel}</span>
+              {isSurahOfflineSaved && (
+                <>
+                  <span aria-hidden="true" className="mx-1.5 opacity-45">
+                    ·
+                  </span>
+                  <span className="text-[#0F5C56] dark:text-[#7AC6BC] font-medium">
+                    Offline
+                  </span>
+                </>
+              )}
             </p>
 
             {canPlayAudio && onPlayClick && (
               <button
                 type="button"
                 onClick={onPlayClick}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 dark:bg-emerald-600 dark:hover:bg-emerald-500 px-3 text-xs font-semibold text-white cursor-pointer transition-colors whitespace-nowrap"
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#0F5C56] hover:bg-[#0B4A45] dark:bg-[#1E6B64] dark:hover:bg-[#247D75] px-3.5 text-xs font-semibold text-[#FCF9F1] cursor-pointer transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B5944E]"
               >
                 {isAudioLoading ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -97,9 +133,25 @@ export function SurahHeaderCard({
           </div>
         </div>
 
-        {/* Subtle Small Ink Architectural Accent (~20–26% width on mobile & desktop) */}
-        <SurahHeritageArt meta={meta} language={language} compact={compact} />
+        {/* Right: Dignified Arabic Surah Name Calligraphy */}
+        <div className="shrink-0 text-right pl-2">
+          <p
+            dir="rtl"
+            lang="ar"
+            className={`font-arabic leading-[1.35] text-[#0E3F3B] dark:text-[#E6C987] select-text ${
+              compact ? 'text-2xl sm:text-[30px]' : 'text-[28px] sm:text-[34px] md:text-[38px]'
+            }`}
+          >
+            {meta.nameArabic}
+          </p>
+        </div>
       </div>
+
+      {/* Restrained hairline gold bottom accent */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#0F5C56]/14 dark:via-[#6CBDB4]/15 to-transparent"
+      />
     </header>
   );
 }

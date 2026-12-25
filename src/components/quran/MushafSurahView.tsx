@@ -26,6 +26,7 @@ import type {
 } from '../../types/noor';
 import { ArabicStyleSelector } from '../settings/ArabicStyleSelector';
 import { SurahBottomNav } from './SurahBottomNav';
+import { SurahFazilatAccordion } from './SurahFazilatAccordion';
 import { SurahHeaderCard } from './SurahHeaderCard';
 
 interface MushafSurahViewProps {
@@ -520,6 +521,7 @@ export function MushafSurahView({
               isSurahOfflineSaved={isSurahOfflineSaved}
               compact
             />
+            <SurahFazilatAccordion meta={meta} language={lang} compact />
           </div>
 
           <div className="px-4 sm:px-8 md:px-12 py-6 sm:py-8 mx-auto max-w-4xl">
@@ -713,10 +715,22 @@ export function MushafSurahView({
                         />
                       </p>
 
-                      {/* Selected Translation(s) */}
+                      {/* Selected Pronunciation & Translation(s): Arabic -> Bengali pronunciation -> Bengali translation -> English translation */}
                       <div className="mt-3 space-y-2">
+                        {preferences.quranShowBengaliTranslit &&
+                          ayah.transliterationBengali && (
+                            <p
+                              dir="ltr"
+                              lang="bn"
+                              className="font-bengali text-[15px] font-medium leading-[1.8] text-left text-[#185852] dark:text-[#8ED1C6] select-text"
+                            >
+                              {ayah.transliterationBengali}
+                            </p>
+                          )}
                         {isBengaliVisible && ayah.bengali && (
                           <p
+                            dir="ltr"
+                            lang="bn"
                             className={`font-bengali ${bengaliTextClass} text-[#1E3554] dark:text-[#CBE0F5]`}
                           >
                             {ayah.bengali}
@@ -724,6 +738,8 @@ export function MushafSurahView({
                         )}
                         {isEnglishVisible && ayah.english && (
                           <p
+                            dir="ltr"
+                            lang="en"
                             className={`${englishTextClass} text-[#2C4766] dark:text-[#B9CEE6]`}
                           >
                             {ayah.english}

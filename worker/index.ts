@@ -2602,7 +2602,7 @@ async function routeRequest(
             cookies
           );
         }
-        const question = rawQuestion.trim();
+        const question = rawQuestion.normalize('NFC').trim();
         if (!question) {
           return jsonResponse(
             { error: 'Please enter a question.', retryable: false },

@@ -110,7 +110,7 @@ export const VERIFIED_BENGALI_TRANSLITERATION: Record<number, string[]> = {
 export const BENGALI_VERIFIED_SURAH_NUMBERS = Object.keys(VERIFIED_BENGALI_TRANSLITERATION).map(Number);
 
 export const VERIFIED_BENGALI_NOTE_AVAILABLE =
-  'Reviewed Ayah-by-Ayah Bengali pronunciation guide (বাংলা উচ্চারণ). Pronunciation aids are not a translation and do not replace reciting the Arabic Quran.';
+  'Complete 114-Surah Ayah-by-Ayah Bengali pronunciation guide (বাংলা উচ্চারণ), sourced from curated QALB entries and the MIT-licensed Khalid Hassan al_quran Bangla corpus (with targeted cross-checks for empty/misaligned verses). Pronunciation aids do not replace reciting the Arabic Quran.';
 
 export const VERIFIED_BENGALI_NOTE_MISSING =
-  'Verified Bengali pronunciation is currently available for selected daily Surahs (Al-Fatihah, Al-Qadr, Al-Asr, and Al-Fil through An-Nas). To uphold Quranic integrity, QALB never generates unverified Bengali transliterations—switch on English Transliteration or listen to audio recitation below.';
+  'Bengali pronunciation data could not be loaded for this Surah right now. Please reopen the Surah or enable English Transliteration / audio recitation below.';
