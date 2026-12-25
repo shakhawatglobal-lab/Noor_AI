@@ -201,6 +201,9 @@ jobs:
           test -d android/app/src/main/assets || { echo "ERROR: android/app/src/main/assets/ not generated"; exit 1; }
           test -s android/app/src/main/assets/public/index.html || { echo "ERROR: Synced web index.html missing in android assets"; exit 1; }
           test -s android/app/src/main/assets/capacitor.config.json || { echo "ERROR: capacitor.config.json missing in android assets"; exit 1; }
+          test -s android/app/src/main/java/com/qalb/companion/QalbTtsPlugin.kt || { echo "ERROR: QalbTtsPlugin.kt missing"; exit 1; }
+          grep -q 'registerPlugin(QalbTtsPlugin::class.java)' android/app/src/main/java/com/qalb/companion/MainActivity.kt || { echo "ERROR: QalbTtsPlugin not registered in MainActivity.kt"; exit 1; }
+          grep -q 'android.intent.action.TTS_SERVICE' android/app/src/main/AndroidManifest.xml || { echo "ERROR: TTS_SERVICE query missing in AndroidManifest.xml"; exit 1; }
           echo "Capacitor Android sync verification passed."
 
       - name: Build Android Debug APK

@@ -11,6 +11,7 @@ class MainActivity : BridgeActivity() {
         installSplashScreen()
         registerPlugin(QalbWidgetBridgePlugin::class.java)
         registerPlugin(QalbAppUpdatePlugin::class.java)
+        registerPlugin(QalbTtsPlugin::class.java)
         handleIncomingDeepLink(intent)
         super.onCreate(savedInstanceState)
     }

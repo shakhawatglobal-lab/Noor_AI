@@ -9,9 +9,12 @@ import {
   Globe,
   HeartHandshake,
   History,
+  Loader2,
   Mic,
   MicOff,
   MoreHorizontal,
+  Pause,
+  Play,
   RefreshCw,
   RotateCcw,
   Settings,
@@ -20,11 +23,17 @@ import {
   Square,
   SquarePen,
   Trash2,
+  Volume2,
   WifiOff,
   X,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import { getTranslations } from '../../i18n/translations';
+import {
+  aiSpeechController,
+  cleanTextForClipboard,
+  type SpeechState,
+} from '../../services/aiSpeech';
 import { verifyOnlineConnectivity } from '../../services/pwa';
 import type { AppLanguage } from '../../types/noor';
 import { resolveBrandMediaUrl } from '../../utils/appConfig';
@@ -117,6 +126,7 @@ export function AIAssistantModule() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [speechState, setSpeechState] = useState<SpeechState>(() => aiSpeechController.getState());
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
@@ -130,6 +140,7 @@ export function AIAssistantModule() {
   const forceScrollRef = useRef<boolean>(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const voiceBaseInputRef = useRef<string>('');
+  const copyTimerRef = useRef<number | null>(null);
 
   const brandName = appConfig.branding.appName || 'QALB';
   const brandLogoSrc = resolveBrandMediaUrl(appConfig.branding.logoUrl);
@@ -189,8 +200,15 @@ export function AIAssistantModule() {
   }, []);
 
   useEffect(() => {
+    const unsubscribe = aiSpeechController.subscribe(setSpeechState);
     return () => {
+      unsubscribe();
       stopVoiceDictation();
+      void aiSpeechController.stop();
+      if (copyTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
     };
   }, [stopVoiceDictation]);
 
@@ -416,13 +434,47 @@ export function AIAssistantModule() {
   };
 
   const handleCopy = async (id: string, text: string) => {
-    const res = await copyToClipboard(text);
+    const cleaned = cleanTextForClipboard(text);
+    if (!cleaned) return;
+    const res = await copyToClipboard(cleaned);
     if (res.ok) {
+      if (copyTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(copyTimerRef.current);
+      }
       setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 2000);
+      if (typeof window !== 'undefined') {
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopiedId((prev) => (prev === id ? null : prev));
+          copyTimerRef.current = null;
+        }, 2000);
+      }
     } else if (res.error) {
       setLocalError(res.error);
     }
+  };
+
+  const handleSpeechPlayPause = async (id: string, text: string) => {
+    if (isListening) {
+      stopVoiceDictation();
+    }
+    const current = aiSpeechController.getState();
+    if (current.activeId === id && (current.status === 'playing' || current.status === 'loading')) {
+      await aiSpeechController.pause();
+      return;
+    }
+    if (current.activeId === id && current.status === 'paused') {
+      await aiSpeechController.resume();
+      return;
+    }
+    await aiSpeechController.play({
+      id,
+      text,
+      languagePreference: aiLanguage,
+    });
+  };
+
+  const handleSpeechStop = async () => {
+    await aiSpeechController.stop();
   };
 
   const handleShare = async (msgContent: string) => {
@@ -447,6 +499,7 @@ export function AIAssistantModule() {
   const handleStartNewConversation = async () => {
     setOpenPopover('none');
     setHistoryOpen(false);
+    void aiSpeechController.stop();
     if (!isOnline) {
       const reachable = await verifyOnlineConnectivity();
       if (!reachable) {
@@ -469,6 +522,7 @@ export function AIAssistantModule() {
 
   const handleClearChat = async () => {
     setOpenPopover('none');
+    void aiSpeechController.stop();
     if (!isOnline) {
       const reachable = await verifyOnlineConnectivity();
       if (!reachable) {
@@ -490,6 +544,7 @@ export function AIAssistantModule() {
     setHistoryOpen(false);
     setOpenPopover('none');
     setLocalError(null);
+    void aiSpeechController.stop();
     forceScrollRef.current = true;
     try {
       await selectConversation(id);
@@ -963,74 +1018,178 @@ export function AIAssistantModule() {
                         )}
 
                       {/* Compact action row */}
-                      <div className="flex flex-wrap items-center gap-0.5 pt-0.5 text-[#5C7A75] dark:text-[#86AFA8]">
-                        <button
-                          type="button"
-                          onClick={() => void handleCopy(safeId, combinedAnswer)}
-                          aria-label="Copy answer"
-                          title="Copy"
-                          className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
-                        >
-                          {copiedId === safeId ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                        </button>
+                      {(() => {
+                        const isSpeechActive = speechState.activeId === safeId;
+                        const isSpeechLoading = isSpeechActive && speechState.status === 'loading';
+                        const isSpeechPlaying = isSpeechActive && speechState.status === 'playing';
+                        const isSpeechPaused = isSpeechActive && speechState.status === 'paused';
+                        const isSpeechError =
+                          isSpeechActive && speechState.status === 'error' && Boolean(speechState.message);
+                        const hasReadableText = combinedAnswer.trim().length > 0;
+                        const showSpeechProgress =
+                          (isSpeechLoading || isSpeechPlaying || isSpeechPaused) &&
+                          speechState.totalChunks > 1;
 
-                        {precedingUserPrompt && (
-                          <button
-                            type="button"
-                            onClick={() => sendQuestion(precedingUserPrompt)}
-                            aria-label="Regenerate answer"
-                            title="Regenerate"
-                            className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
-                          >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                        return (
+                          <div className="space-y-1.5 pt-0.5">
+                            <div className="flex flex-wrap items-center gap-0.5 text-[#5C7A75] dark:text-[#86AFA8]">
+                              <button
+                                type="button"
+                                disabled={!hasReadableText}
+                                onClick={() => void handleCopy(safeId, combinedAnswer)}
+                                aria-label={copiedId === safeId ? 'Answer copied' : 'Copy answer'}
+                                title={copiedId === safeId ? 'Copied' : 'Copy'}
+                                className={`h-9 rounded-lg flex items-center justify-center gap-1 hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                  copiedId === safeId ? 'px-2 text-emerald-700 dark:text-emerald-400' : 'w-9'
+                                }`}
+                              >
+                                {copiedId === safeId ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5 shrink-0" />
+                                    <span className="text-[11.5px] font-medium" aria-live="polite">
+                                      Copied
+                                    </span>
+                                  </>
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void toggleBookmark({
-                              id: bmId,
-                              type: 'ai_answer',
-                              title:
-                                safeContent.slice(0, 72) +
-                                (safeContent.length > 72 ? '...' : ''),
-                              subtitle: 'QALB AI Scholar',
-                              translation: combinedAnswer,
-                              reference:
-                                quranRefs[0]?.surahAndAyah ||
-                                hadithRefs[0]?.collectionAndNumber ||
-                                'Educational Guidance',
-                              createdAt: new Date().toISOString(),
-                            })
-                          }
-                          aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark answer'}
-                          title={bookmarked ? 'Bookmarked' : 'Bookmark'}
-                          className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
-                        >
-                          <Bookmark
-                            className={`h-3.5 w-3.5 ${
-                              bookmarked
-                                ? 'fill-[#C9A24B] text-[#C9A24B] dark:fill-[#DFB860] dark:text-[#DFB860]'
-                                : ''
-                            }`}
-                          />
-                        </button>
+                              <button
+                                type="button"
+                                disabled={!hasReadableText}
+                                onClick={() => void handleSpeechPlayPause(safeId, combinedAnswer)}
+                                aria-label={
+                                  isSpeechPlaying
+                                    ? 'Pause reading'
+                                    : isSpeechPaused
+                                    ? 'Resume reading'
+                                    : isSpeechLoading
+                                    ? 'Preparing audio'
+                                    : 'Read answer aloud'
+                                }
+                                title={
+                                  isSpeechPlaying
+                                    ? 'Pause'
+                                    : isSpeechPaused
+                                    ? 'Resume'
+                                    : isSpeechLoading
+                                    ? 'Preparing audio'
+                                    : 'Read aloud'
+                                }
+                                className={`h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                  isSpeechPlaying || isSpeechLoading || isSpeechPaused
+                                    ? 'text-[#0B4F4A] dark:text-[#7CE0CF] bg-[#EFE8D8]/70 dark:bg-[#122F2A]/70'
+                                    : ''
+                                }`}
+                              >
+                                {isSpeechLoading ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : isSpeechPlaying ? (
+                                  <Pause className="h-3.5 w-3.5" />
+                                ) : isSpeechPaused ? (
+                                  <Play className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Volume2 className="h-3.5 w-3.5" />
+                                )}
+                              </button>
 
-                        <button
-                          type="button"
-                          onClick={() => void handleShare(combinedAnswer)}
-                          aria-label="Share answer"
-                          title="Share"
-                          className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
-                        >
-                          <Share2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                              {(isSpeechLoading || isSpeechPlaying || isSpeechPaused) && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleSpeechStop()}
+                                    aria-label="Stop reading"
+                                    title="Stop"
+                                    className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer text-[#0B4F4A] dark:text-[#7CE0CF]"
+                                  >
+                                    <Square className="h-3 w-3 fill-current" />
+                                  </button>
+                                  {showSpeechProgress && (
+                                    <span
+                                      aria-live="polite"
+                                      className="text-[11px] font-medium tabular-nums px-1.5 text-[#5C7A75] dark:text-[#86AFA8]"
+                                    >
+                                      {speechState.chunkIndex + 1}/{speechState.totalChunks}
+                                    </span>
+                                  )}
+                                </>
+                              )}
+
+                              {precedingUserPrompt && (
+                                <button
+                                  type="button"
+                                  onClick={() => sendQuestion(precedingUserPrompt)}
+                                  aria-label="Regenerate answer"
+                                  title="Regenerate"
+                                  className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
+                                >
+                                  <RefreshCw className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void toggleBookmark({
+                                    id: bmId,
+                                    type: 'ai_answer',
+                                    title:
+                                      safeContent.slice(0, 72) +
+                                      (safeContent.length > 72 ? '...' : ''),
+                                    subtitle: 'QALB AI Scholar',
+                                    translation: combinedAnswer,
+                                    reference:
+                                      quranRefs[0]?.surahAndAyah ||
+                                      hadithRefs[0]?.collectionAndNumber ||
+                                      'Educational Guidance',
+                                    createdAt: new Date().toISOString(),
+                                  })
+                                }
+                                aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark answer'}
+                                title={bookmarked ? 'Bookmarked' : 'Bookmark'}
+                                className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
+                              >
+                                <Bookmark
+                                  className={`h-3.5 w-3.5 ${
+                                    bookmarked
+                                      ? 'fill-[#C9A24B] text-[#C9A24B] dark:fill-[#DFB860] dark:text-[#DFB860]'
+                                      : ''
+                                  }`}
+                                />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => void handleShare(combinedAnswer)}
+                                aria-label="Share answer"
+                                title="Share"
+                                className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
+                              >
+                                <Share2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            {isSpeechError && (
+                              <div
+                                role="status"
+                                aria-live="polite"
+                                className="flex items-start justify-between gap-2 text-[12px] leading-snug text-[#7C5313] dark:text-[#F0C97A] bg-[#FBF3E1] dark:bg-[#241C0F] border border-[#E6CE97] dark:border-[#4A3A1B] rounded-lg px-2.5 py-1.5"
+                              >
+                                <span>{speechState.message}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => aiSpeechController.clearError()}
+                                  aria-label="Dismiss audio message"
+                                  className="shrink-0 p-0.5 rounded hover:bg-[#E6CE97]/30 dark:hover:bg-[#4A3A1B]/50 cursor-pointer"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       <CollapsibleReferences
                         quranRefs={quranRefs}

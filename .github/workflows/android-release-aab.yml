@@ -149,6 +149,12 @@ jobs:
       - name: Install dependencies (frozen bun.lock)
         run: bun install --frozen-lockfile
 
+      - name: Run frontend and Worker type checks (read-only)
+        run: |
+          set -euo pipefail
+          bun run lint
+          bun run lint:worker
+
       - name: Build production frontend bundle for Android
         env:
           # Non-secret public build-time values only.
@@ -156,8 +162,28 @@ jobs:
           VITE_API_BASE_URL: 'https://noor-ai.shakhawat-global.workers.dev'
         run: bun run build
 
+      - name: Verify frontend bundle, identity, and native TTS plugin
+        run: |
+          set -euo pipefail
+          grep -q "appId: 'com.qalb.companion'" capacitor.config.ts || { echo "ERROR: appId mismatch in capacitor.config.ts"; exit 1; }
+          grep -q 'applicationId "com.qalb.companion"' android/app/build.gradle || { echo "ERROR: applicationId mismatch in build.gradle"; exit 1; }
+          VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+' android/app/build.gradle | awk '{print $2}' | head -n 1)"
+          VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+' android/app/build.gradle | sed -E 's/.*"([^"]+)".*/\1/' | head -n 1)"
+          echo "Identity verified: com.qalb.companion | v${VERSION_NAME} (${VERSION_CODE})"
+          test -s dist/index.html || { echo "ERROR: dist/index.html missing or empty"; exit 1; }
+          grep -qE 'src="/assets/' dist/index.html || { echo "ERROR: Root-relative /assets/ script path missing"; exit 1; }
+          grep -rlq 'https://noor-ai.shakhawat-global.workers.dev' dist/assets/ || { echo "ERROR: Production Worker API URL not embedded"; exit 1; }
+          test -s android/app/src/main/java/com/qalb/companion/QalbTtsPlugin.kt || { echo "ERROR: QalbTtsPlugin.kt missing"; exit 1; }
+          grep -q 'registerPlugin(QalbTtsPlugin::class.java)' android/app/src/main/java/com/qalb/companion/MainActivity.kt || { echo "ERROR: QalbTtsPlugin not registered in MainActivity.kt"; exit 1; }
+          grep -q 'android.intent.action.TTS_SERVICE' android/app/src/main/AndroidManifest.xml || { echo "ERROR: TTS_SERVICE query missing in AndroidManifest.xml"; exit 1; }
+          echo "PASS: Bundle and native TTS checks passed."
+
       - name: Sync Capacitor Android project
-        run: bunx cap sync android
+        run: |
+          set -euo pipefail
+          bunx cap sync android
+          test -s android/app/src/main/assets/public/index.html || { echo "ERROR: Synced web index.html missing"; exit 1; }
+          test -s android/app/src/main/assets/capacitor.config.json || { echo "ERROR: capacitor.config.json missing"; exit 1; }
 
       - name: Build signed Release AAB
         working-directory: android

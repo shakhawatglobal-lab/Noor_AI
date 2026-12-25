@@ -211,6 +211,9 @@ jobs:
           test -s android/app/src/main/res/xml/data_extraction_rules.xml || { echo "ERROR: data_extraction_rules.xml missing"; exit 1; }
           grep -q 'isNativeCapacitorApp' src/services/pwa.ts || { echo "ERROR: Native PWA gating missing in pwa.ts"; exit 1; }
           grep -q 'isNativeCapacitorApp' src/services/pushNotifications.ts || { echo "ERROR: Native push gating missing in pushNotifications.ts"; exit 1; }
+          test -s android/app/src/main/java/com/qalb/companion/QalbTtsPlugin.kt || { echo "ERROR: QalbTtsPlugin.kt missing"; exit 1; }
+          grep -q 'registerPlugin(QalbTtsPlugin::class.java)' android/app/src/main/java/com/qalb/companion/MainActivity.kt || { echo "ERROR: QalbTtsPlugin not registered in MainActivity.kt"; exit 1; }
+          grep -q 'android.intent.action.TTS_SERVICE' android/app/src/main/AndroidManifest.xml || { echo "ERROR: TTS_SERVICE query missing in AndroidManifest.xml"; exit 1; }
 
           echo "All static release security and configuration checks passed."
 
