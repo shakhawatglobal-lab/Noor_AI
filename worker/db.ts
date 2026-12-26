@@ -1425,15 +1425,33 @@ export async function saveAppRuntimeConfig(
   updatedBy: string
 ): Promise<AppRuntimeConfig> {
   const existingRow = await db
-    .prepare('SELECT override_revision FROM app_config WHERE id = ?')
+    .prepare('SELECT payload_json, override_revision FROM app_config WHERE id = ?')
     .bind('active')
-    .first<{ override_revision: number }>();
+    .first<{ payload_json: string; override_revision: number }>();
 
+  let existingDefaultAdhanId: string | undefined;
+  if (existingRow?.payload_json) {
+    try {
+      const parsed = JSON.parse(existingRow.payload_json) as Partial<AppRuntimeConfig>;
+      if (typeof parsed.defaultAdhanId === 'string') {
+        existingDefaultAdhanId = parsed.defaultAdhanId;
+      }
+    } catch {
+      // ignore corrupted historical payload
+    }
+  }
+
+  const incomingObj =
+    typeof nextConfig === 'object' && nextConfig ? (nextConfig as Partial<AppRuntimeConfig>) : {};
   const prevRevision = existingRow ? Number(existingRow.override_revision) || 1 : 1;
   const nextRevision = prevRevision + 1;
   const now = new Date().toISOString();
   const normalized = normalizeAppRuntimeConfig({
-    ...(typeof nextConfig === 'object' && nextConfig ? nextConfig : {}),
+    ...incomingObj,
+    defaultAdhanId:
+      incomingObj.defaultAdhanId !== undefined
+        ? incomingObj.defaultAdhanId
+        : existingDefaultAdhanId,
     overrideRevision: nextRevision,
     updatedAt: now,
     updatedBy,

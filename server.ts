@@ -6,6 +6,7 @@ import http from 'http';
 import path from 'path';
 import { Readable } from 'stream';
 import { createServer as createViteServer, type Plugin } from 'vite';
+import { validateDefaultAdhanIdInput } from './src/utils/appConfig.ts';
 import {
   clearSessionCookie,
   createGoogleAuthorizationUrl,
@@ -812,6 +813,14 @@ async function startServer() {
       if (!payload || typeof payload !== 'object') {
         res.status(400).json({ error: 'Configuration payload is required.' });
         return;
+      }
+      const rawCfg = payload as Record<string, unknown>;
+      if (Object.prototype.hasOwnProperty.call(rawCfg, 'defaultAdhanId') && rawCfg.defaultAdhanId !== undefined) {
+        const adhanCheck = validateDefaultAdhanIdInput(rawCfg.defaultAdhanId);
+        if (!adhanCheck.valid) {
+          res.status(400).json({ error: adhanCheck.error });
+          return;
+        }
       }
       const saved = saveAppRuntimeConfig(payload, admin.email);
       res.json({ config: saved });

@@ -1600,13 +1600,32 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
 export function saveAppRuntimeConfig(nextConfig: unknown, updatedBy: string): AppRuntimeConfig {
   return runInTransaction(() => {
     const existingRow = db
-      .prepare('SELECT override_revision FROM app_config WHERE id = ?')
-      .get('active') as { override_revision: number } | undefined;
+      .prepare('SELECT payload_json, override_revision FROM app_config WHERE id = ?')
+      .get('active') as { payload_json: string; override_revision: number } | undefined;
+
+    let existingDefaultAdhanId: string | undefined;
+    if (existingRow?.payload_json) {
+      try {
+        const parsed = JSON.parse(existingRow.payload_json) as Partial<AppRuntimeConfig>;
+        if (typeof parsed.defaultAdhanId === 'string') {
+          existingDefaultAdhanId = parsed.defaultAdhanId;
+        }
+      } catch {
+        // ignore corrupted historical payload
+      }
+    }
+
+    const incomingObj =
+      typeof nextConfig === 'object' && nextConfig ? (nextConfig as Partial<AppRuntimeConfig>) : {};
     const prevRevision = existingRow ? Number(existingRow.override_revision) || 1 : 1;
     const nextRevision = prevRevision + 1;
     const now = new Date().toISOString();
     const normalized = normalizeAppRuntimeConfig({
-      ...(typeof nextConfig === 'object' && nextConfig ? nextConfig : {}),
+      ...incomingObj,
+      defaultAdhanId:
+        incomingObj.defaultAdhanId !== undefined
+          ? incomingObj.defaultAdhanId
+          : existingDefaultAdhanId,
       overrideRevision: nextRevision,
       updatedAt: now,
       updatedBy,

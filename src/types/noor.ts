@@ -87,6 +87,7 @@ export interface AdhanSettings {
   globalEnabled: boolean;
   playbackMode: AdhanAudioMode;
   defaultTrackId: string;
+  defaultTrackIdIsCustom?: boolean;
   volume: number; // 0..100 (in-app audio element volume)
   muted: boolean;
   perPrayer: Record<ObligatoryPrayerKey, PrayerAudioSetting>;
@@ -718,6 +719,7 @@ export interface AppRuntimeConfig {
   tools: Record<AppConfigToolKey, boolean>;
   tasbih: AppTasbihConfig;
   operations: AppOperationsConfig;
+  defaultAdhanId?: string;
   contentVersions?: AppContentVersionsConfig;
 }
 

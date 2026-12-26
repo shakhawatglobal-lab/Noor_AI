@@ -266,6 +266,9 @@ export function normalizeAdhanSettings(
         : defaults.globalEnabled,
     playbackMode,
     defaultTrackId: validTrack,
+    ...(typeof raw?.defaultTrackIdIsCustom === 'boolean'
+      ? { defaultTrackIdIsCustom: raw.defaultTrackIdIsCustom }
+      : {}),
     volume,
     muted: typeof raw?.muted === 'boolean' ? raw.muted : defaults.muted,
     perPrayer,

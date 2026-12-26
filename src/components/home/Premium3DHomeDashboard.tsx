@@ -62,10 +62,10 @@ import {
 } from '../../utils/prayerEnvironment';
 import {
   AiScholarIconSvg,
+  BanglaQuran3dIcon,
   DuasIconSvg,
   HadithIconSvg,
   LearningIconSvg,
-  MushafPdfIconSvg,
   NearbyMosquesIconSvg,
   QiblaIconSvg,
   QuranIconSvg,
@@ -939,9 +939,10 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
   const rawToolboxItems = [
     {
       id: 'printed-pdf',
-      label: 'Mushaf PDF',
-      gradient: 'from-teal-400 to-cyan-600',
-      icon: MushafPdfIconSvg,
+      label: 'বাংলা কুরআন',
+      gradient: 'from-emerald-700 to-teal-900',
+      icon: BanglaQuran3dIcon,
+      fullBleedIcon: true,
       onClick: () => openPrintedQuran(),
     },
     {
@@ -1564,9 +1565,11 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
                   className="group flex flex-col items-center gap-1.5 rounded-xl py-1 px-0.5 text-center transition-transform hover:-translate-y-0.5 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                 >
                   <span
-                    className={`h-11 w-11 sm:h-12 sm:w-12 rounded-full bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-md group-hover:scale-105 transition-transform`}
+                    className={`h-11 w-11 sm:h-12 sm:w-12 rounded-full bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-md group-hover:scale-105 transition-transform ${
+                      item.fullBleedIcon ? 'overflow-hidden ring-1 ring-[#D9B664]/45' : ''
+                    }`}
                   >
-                    <Icon className="h-6 w-6 sm:h-7 sm:w-7" />
+                    <Icon className={item.fullBleedIcon ? 'h-full w-full' : 'h-6 w-6 sm:h-7 sm:w-7'} />
                   </span>
                   <span className="text-[11px] font-medium text-[#0C1E38] dark:text-sky-100 leading-tight line-clamp-1 max-w-full">
                     {item.label}

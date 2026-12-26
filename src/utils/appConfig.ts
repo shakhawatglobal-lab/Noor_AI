@@ -17,6 +17,54 @@ import { resolvePublicAsset } from './assetUrl';
 
 export const DEFAULT_BRAND_LOGO_ASSET = 'qalb-logo.jpg';
 
+export const DEFAULT_ADHAN_ID = 'adhan-cc0-classic';
+
+export const SUPPORTED_ADHAN_IDS = [
+  'adhan-makkah-haram',
+  'adhan-madinah-nabawi',
+  'adhan-egyptian-harak',
+  'adhan-masjid-jummah',
+  'adhan-cc0-classic',
+  'adhan-levant-maqam',
+  'adhan-ccbysa-andrewler',
+  'adhan-ccbysa-aaqib',
+] as const;
+
+export type SupportedAdhanId = (typeof SUPPORTED_ADHAN_IDS)[number];
+
+const SUPPORTED_ADHAN_ID_SET = new Set<string>(SUPPORTED_ADHAN_IDS);
+
+export function isValidAdhanId(raw: unknown): raw is SupportedAdhanId {
+  return typeof raw === 'string' && SUPPORTED_ADHAN_ID_SET.has(raw);
+}
+
+export function validateDefaultAdhanIdInput(
+  raw: unknown
+): { valid: true; value: SupportedAdhanId } | { valid: false; error: string } {
+  if (typeof raw !== 'string') {
+    return {
+      valid: false,
+      error: 'Invalid defaultAdhanId: must be a supported Adhan ID string.',
+    };
+  }
+  const trimmed = raw.trim();
+  if (!SUPPORTED_ADHAN_ID_SET.has(trimmed)) {
+    return {
+      valid: false,
+      error: `Unsupported defaultAdhanId "${trimmed}". Allowed values: ${SUPPORTED_ADHAN_IDS.join(', ')}.`,
+    };
+  }
+  return { valid: true, value: trimmed as SupportedAdhanId };
+}
+
+export function resolveEffectiveDefaultAdhanId(
+  config?: { defaultAdhanId?: string } | null
+): SupportedAdhanId {
+  return isValidAdhanId(config?.defaultAdhanId)
+    ? config.defaultAdhanId
+    : DEFAULT_ADHAN_ID;
+}
+
 export const APP_FEATURE_KEYS: AppFeatureKey[] = [
   'quran',
   'printed-quran',
@@ -144,6 +192,7 @@ export function createDefaultAppRuntimeConfig(): AppRuntimeConfig {
       bannerCtaRoute: { kind: 'none' },
       bannerId: 'banner-1',
     },
+    defaultAdhanId: DEFAULT_ADHAN_ID,
   };
 }
 
@@ -353,6 +402,7 @@ export function normalizeAppRuntimeConfig(raw: unknown): AppRuntimeConfig {
       bannerCtaRoute: normalizeBannerRoute(src.operations?.bannerCtaRoute),
       bannerId: cleanText(src.operations?.bannerId, 'banner-1', 64),
     },
+    defaultAdhanId: resolveEffectiveDefaultAdhanId(src),
     ...(src.contentVersions && typeof src.contentVersions === 'object'
       ? {
           contentVersions: {
@@ -530,3 +580,41 @@ export function resolveConfigPreferencesPatch(
   };
 }
 
+/**
+ * Returns a non-destructive patch for AdhanSettings.defaultTrackId when the user
+ * has NOT explicitly selected a personal default Adhan.
+ * - defaultTrackIdIsCustom === true -> always preserve user's choice.
+ * - defaultTrackIdIsCustom === false -> follow remote defaultAdhanId updates.
+ * - defaultTrackIdIsCustom === undefined (legacy saved state) -> preserve if user
+ *   had already switched away from stock DEFAULT_ADHAN_ID; otherwise follow remote default.
+ */
+export function resolveRemoteDefaultAdhanPatch(
+  config: { defaultAdhanId?: string } | null | undefined,
+  currentAdhanSettings?: {
+    defaultTrackId?: string;
+    defaultTrackIdIsCustom?: boolean;
+  } | null
+): { defaultTrackId: SupportedAdhanId; defaultTrackIdIsCustom: false } | null {
+  const remoteDefaultId = resolveEffectiveDefaultAdhanId(config);
+  const isCustom = currentAdhanSettings?.defaultTrackIdIsCustom;
+  const currentTrackId = currentAdhanSettings?.defaultTrackId;
+
+  if (isCustom === true) {
+    return null;
+  }
+  if (
+    isCustom === undefined &&
+    typeof currentTrackId === 'string' &&
+    currentTrackId.length > 0 &&
+    currentTrackId !== DEFAULT_ADHAN_ID
+  ) {
+    return null;
+  }
+  if (currentTrackId === remoteDefaultId && isCustom === false) {
+    return null;
+  }
+  return {
+    defaultTrackId: remoteDefaultId,
+    defaultTrackIdIsCustom: false,
+  };
+}

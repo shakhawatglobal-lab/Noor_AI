@@ -25,6 +25,7 @@ import {
 } from '../src/data/libraryValidation.ts';
 import { SURAHS_META } from '../src/data/surahs.ts';
 import { PRINTED_QURAN_PROXY_ALLOWLIST } from '../src/data/printedQuranEditions.ts';
+import { validateDefaultAdhanIdInput } from '../src/utils/appConfig.ts';
 import type {
   AIChatMessage,
   AuthMergeStrategy,
@@ -989,6 +990,13 @@ async function routeRequest(
       const body = await parseJsonBody<{ config?: unknown }>(request);
       if (!body.config || typeof body.config !== 'object') {
         return jsonResponse({ error: 'Configuration payload is required.' }, 400);
+      }
+      const rawCfg = body.config as Record<string, unknown>;
+      if (Object.prototype.hasOwnProperty.call(rawCfg, 'defaultAdhanId') && rawCfg.defaultAdhanId !== undefined) {
+        const adhanCheck = validateDefaultAdhanIdInput(rawCfg.defaultAdhanId);
+        if (!adhanCheck.valid) {
+          return jsonResponse({ error: adhanCheck.error }, 400);
+        }
       }
       const saved = await saveAppRuntimeConfig(env.DB, body.config, check.user.email);
       return jsonResponse({ config: saved }, 200, {

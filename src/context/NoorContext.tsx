@@ -95,6 +95,7 @@ import {
   normalizeAppRuntimeConfig,
   resolveConfigPreferencesPatch,
   resolveEffectiveAppTheme,
+  resolveRemoteDefaultAdhanPatch,
   type ConfigSyncState,
 } from '../utils/appConfig';
 import { normalizeAppTheme } from '../utils/appTheme';
@@ -1166,10 +1167,21 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           configPatchA.appTheme ?? sanitized.appTheme,
           hydratedConfig
         );
+        const adhanPatchA = hasCachedServerConfig
+          ? resolveRemoteDefaultAdhanPatch(hydratedConfig, sanitized.adhanSettings)
+          : null;
         const basePrefs: UserPreferences = {
           ...sanitized,
           ...configPatchA,
           appTheme: resolvedAppTheme,
+          ...(adhanPatchA
+            ? {
+                adhanSettings: normalizeAdhanSettings(
+                  { ...sanitized.adhanSettings, ...adhanPatchA },
+                  sanitized.notifications
+                ),
+              }
+            : {}),
         };
         if (
           basePrefs.locationAutoMode !== false &&
@@ -1294,9 +1306,24 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             readConfigSyncState()
           );
           pendingConfigPrefsPatch = configSync.patch;
+          const adhanPatchFresh = resolveRemoteDefaultAdhanPatch(
+            freshConfig,
+            curPrefs.adhanSettings
+          );
 
-          if (Object.keys(configSync.patch).length > 0) {
-            const nextPrefs = sanitizePreferences({ ...curPrefs, ...configSync.patch });
+          if (Object.keys(configSync.patch).length > 0 || adhanPatchFresh) {
+            const nextPrefs = sanitizePreferences({
+              ...curPrefs,
+              ...configSync.patch,
+              ...(adhanPatchFresh
+                ? {
+                    adhanSettings: normalizeAdhanSettings(
+                      { ...curPrefs.adhanSettings, ...adhanPatchFresh },
+                      curPrefs.notifications
+                    ),
+                  }
+                : {}),
+            });
             const nextSnap: UserAccountSnapshot = {
               ...stateSnapshotRef.current,
               preferences: nextPrefs,
@@ -1334,15 +1361,30 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         if (clampedTheme !== incomingPrefs.appTheme) {
           mergedPatch.appTheme = clampedTheme;
         }
+        const adhanPatchOverlay = resolveRemoteDefaultAdhanPatch(
+          freshServerConfig,
+          incomingPrefs.adhanSettings
+        );
         const keys = Object.keys(mergedPatch) as Array<keyof UserPreferences>;
-        const changed = keys.some((k) => mergedPatch[k] !== incomingPrefs[k]);
+        const changed = keys.some((k) => mergedPatch[k] !== incomingPrefs[k]) || Boolean(adhanPatchOverlay);
         if (!changed) {
           return { snapshot: snap, changed: false };
         }
         return {
           snapshot: {
             ...snap,
-            preferences: sanitizePreferences({ ...incomingPrefs, ...mergedPatch }),
+            preferences: sanitizePreferences({
+              ...incomingPrefs,
+              ...mergedPatch,
+              ...(adhanPatchOverlay
+                ? {
+                    adhanSettings: normalizeAdhanSettings(
+                      { ...incomingPrefs.adhanSettings, ...adhanPatchOverlay },
+                      incomingPrefs.notifications
+                    ),
+                  }
+                : {}),
+            }),
           },
           changed: true,
         };
@@ -2082,6 +2124,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       const nextAdhan: AdhanSettings = {
         ...current,
         ...patch,
+        ...(patch.defaultTrackId !== undefined && patch.defaultTrackIdIsCustom === undefined
+          ? { defaultTrackIdIsCustom: true }
+          : {}),
         perPrayer: patch.perPrayer
           ? { ...current.perPrayer, ...patch.perPrayer }
           : current.perPrayer,
@@ -4067,8 +4112,22 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         clearUserThemeOverride: configSync.clearUserThemeOverride,
       });
 
-      if (Object.keys(configSync.patch).length > 0) {
-        await updatePreferences(configSync.patch);
+      const adhanPatchPublished = resolveRemoteDefaultAdhanPatch(
+        normalized,
+        curPrefs.adhanSettings
+      );
+      if (Object.keys(configSync.patch).length > 0 || adhanPatchPublished) {
+        await updatePreferences({
+          ...configSync.patch,
+          ...(adhanPatchPublished
+            ? {
+                adhanSettings: normalizeAdhanSettings(
+                  { ...curPrefs.adhanSettings, ...adhanPatchPublished },
+                  curPrefs.notifications
+                ),
+              }
+            : {}),
+        });
       }
     },
     [updatePreferences]

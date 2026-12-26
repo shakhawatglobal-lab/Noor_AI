@@ -15,12 +15,20 @@ import {
   ShieldCheck,
   Sliders,
   Sparkles,
+  Square,
   Trash2,
   Upload,
+  Volume2,
 } from 'lucide-react';
 import { LiveContentAdminSection } from './LiveContentAdminSection';
 import { useNoor } from '../../context/NoorContext';
+import {
+  ADHAN_TRACKS,
+  DEFAULT_ADHAN_TRACK_ID,
+  getAdhanTrackById,
+} from '../../data/adhanCatalog';
 import { api } from '../../services/api';
+import { adhanPlayer, type AdhanPlayerState } from '../../services/adhanPlayer';
 import type {
   AdminBootstrapStatus,
   AppConfigOverrideKey,
@@ -41,8 +49,16 @@ import {
   DEFAULT_BRAND_LOGO_ASSET,
   normalizeAppRuntimeConfig,
   resolveBrandMediaUrl,
+  resolveEffectiveDefaultAdhanId,
 } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
+
+function formatTrackDuration(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(totalSec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
 
 type AdminSectionId = 'overview' | 'branding' | 'themes' | 'features' | 'operations' | 'content';
 
@@ -168,8 +184,21 @@ export function AdminControlPanel() {
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [playerState, setPlayerState] = useState<AdhanPlayerState>(() =>
+    adhanPlayer.getState()
+  );
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const unsub = adhanPlayer.subscribe(setPlayerState);
+    return () => {
+      unsub();
+      if (adhanPlayer.getState().kind === 'preview') {
+        adhanPlayer.stop();
+      }
+    };
+  }, []);
 
   const loadFromServer = useCallback(async () => {
     setLoading(true);
@@ -261,13 +290,14 @@ export function AdminControlPanel() {
         published.themes.defaultTheme === 'premium-3d'
           ? 'QALB Premium 3D'
           : 'Classic QALB';
+      const adhanTrack = getAdhanTrackById(resolveEffectiveDefaultAdhanId(published));
       setDraft(published);
       setServerBaseline(published);
       setPresetInput(published.tasbih.targetPresets.join(', '));
       await applyPublishedAppConfig(published);
       setFeedback({
         type: 'success',
-        message: `Save successful — Revision #${published.overrideRevision} saved to server. Active Default Theme: ${themeLabel}.`,
+        message: `Save successful — Revision #${published.overrideRevision} saved to server. Default Theme: ${themeLabel}. Default Adhan: ${adhanTrack.title}.`,
       });
     } catch (err) {
       setFeedback({
@@ -433,6 +463,28 @@ export function AdminControlPanel() {
 
   const enabledFeaturesCount = APP_FEATURE_KEYS.filter((k) => draft.features[k]).length;
   const enabledToolsCount = APP_TOOL_KEYS.filter((k) => draft.tools[k]).length;
+  const savedDefaultAdhanId = resolveEffectiveDefaultAdhanId(serverBaseline);
+  const draftDefaultAdhanId = resolveEffectiveDefaultAdhanId(draft);
+  const savedDefaultAdhanTrack = getAdhanTrackById(savedDefaultAdhanId);
+  const draftDefaultAdhanTrack = getAdhanTrackById(draftDefaultAdhanId);
+  const isPreviewingDraftAdhan =
+    playerState.kind === 'preview' &&
+    playerState.activeTrack?.id === draftDefaultAdhanTrack.id &&
+    (playerState.status === 'playing' || playerState.status === 'loading');
+
+  const handleToggleAdhanPreview = async () => {
+    if (isPreviewingDraftAdhan) {
+      adhanPlayer.stop();
+      return;
+    }
+    await adhanPlayer.playTrack({
+      track: draftDefaultAdhanTrack,
+      volume: 85,
+      muted: false,
+      contextLabel: `Admin Preview · ${draftDefaultAdhanTrack.title}`,
+      kind: 'preview',
+    });
+  };
 
   const navItems: Array<{ id: AdminSectionId; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
@@ -618,6 +670,22 @@ export function AdminControlPanel() {
                       {draft.themes.defaultTheme === 'premium-3d'
                         ? 'Premium 3D'
                         : 'Classic QALB'}
+                    </p>
+                  )}
+                </div>
+                <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-4">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Saved Default Adhan
+                  </p>
+                  <p className="mt-1 text-sm font-bold text-[#092B67] dark:text-white truncate">
+                    {savedDefaultAdhanTrack.title}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {savedDefaultAdhanTrack.reciter}
+                  </p>
+                  {draftDefaultAdhanId !== savedDefaultAdhanId && (
+                    <p className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300 truncate">
+                      Unsaved: {draftDefaultAdhanTrack.title}
                     </p>
                   )}
                 </div>
@@ -978,6 +1046,136 @@ export function AdminControlPanel() {
                       </label>
                     ))}
                   </div>
+                </div>
+              </div>
+
+              {/* Default Adhan Audio Settings */}
+              <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold">Default Adhan Settings</h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Applies as the global default for new users and devices without a personal Adhan preference. Personal user selections are preserved.
+                    </p>
+                    <p className="mt-2 inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/70 dark:bg-emerald-950/25 px-2.5 py-1 text-[11px] font-medium text-emerald-900 dark:text-emerald-200">
+                      <span>
+                        Active global default:{' '}
+                        <strong>{savedDefaultAdhanTrack.title}</strong> ({savedDefaultAdhanTrack.reciter})
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>Rev #{serverBaseline.overrideRevision}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="admin-default-adhan-select" className="block text-xs font-semibold">
+                    Select Global Default Adhan ({ADHAN_TRACKS.length} supported recordings)
+                  </label>
+                  <select
+                    id="admin-default-adhan-select"
+                    value={draftDefaultAdhanId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      if (playerState.kind === 'preview') {
+                        adhanPlayer.stop();
+                      }
+                      setDraft((prev) => ({
+                        ...prev,
+                        defaultAdhanId: nextId,
+                      }));
+                    }}
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm"
+                  >
+                    {ADHAN_TRACKS.map((track) => (
+                      <option key={track.id} value={track.id}>
+                        {track.title} — {track.reciter} ({track.fileSizeLabel} · {formatTrackDuration(track.durationSec)})
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="rounded-xl border border-slate-200/80 dark:border-sky-400/15 bg-slate-50/70 dark:bg-[#081326] p-3 text-xs space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[#092B67] dark:text-white">
+                        {draftDefaultAdhanTrack.title}
+                        {draftDefaultAdhanId === DEFAULT_ADHAN_TRACK_ID ? ' (App default)' : ''}
+                      </span>
+                      <span className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">
+                        {draftDefaultAdhanTrack.id}
+                      </span>
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-300">
+                      {draftDefaultAdhanTrack.style} · {draftDefaultAdhanTrack.locationLabel} · {draftDefaultAdhanTrack.fileSizeLabel} · {formatTrackDuration(draftDefaultAdhanTrack.durationSec)}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      License: {draftDefaultAdhanTrack.licenseName} ·{' '}
+                      <a
+                        href={draftDefaultAdhanTrack.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline hover:text-teal-700 dark:hover:text-teal-300"
+                      >
+                        Source
+                      </a>
+                    </p>
+                    {playerState.kind === 'preview' &&
+                      playerState.activeTrack?.id === draftDefaultAdhanTrack.id &&
+                      playerState.status === 'error' &&
+                      playerState.errorMessage && (
+                        <p className="text-[11px] font-medium text-rose-600 dark:text-rose-300 pt-1">
+                          {playerState.errorMessage}
+                        </p>
+                      )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleAdhanPreview()}
+                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] px-3.5 py-1.5 text-xs font-semibold hover:border-teal-500/40 cursor-pointer whitespace-nowrap"
+                  >
+                    {isPreviewingDraftAdhan ? (
+                      <>
+                        <Square className="h-3.5 w-3.5 fill-current" />
+                        <span>Stop Preview</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>Preview Selected</span>
+                      </>
+                    )}
+                  </button>
+
+                  {draftDefaultAdhanId !== DEFAULT_ADHAN_TRACK_ID && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (playerState.kind === 'preview') {
+                          adhanPlayer.stop();
+                        }
+                        setDraft((prev) => ({
+                          ...prev,
+                          defaultAdhanId: DEFAULT_ADHAN_TRACK_ID,
+                        }));
+                      }}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-sky-400/20 bg-white dark:bg-[#0D1E3A] px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/40 cursor-pointer whitespace-nowrap"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Restore App Default</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void handlePublish()}
+                    disabled={saving || loading || draftDefaultAdhanId === savedDefaultAdhanId}
+                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer whitespace-nowrap sm:ml-auto"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    <span>{saving ? 'Saving...' : 'Save Default Adhan'}</span>
+                  </button>
                 </div>
               </div>
             </div>

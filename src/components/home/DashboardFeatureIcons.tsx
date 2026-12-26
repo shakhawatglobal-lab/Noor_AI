@@ -1,7 +1,22 @@
 import React from 'react';
+import banglaQuran3dIcon from '../../assets/images/bangla_quran_3d_icon_1798237693423.jpg';
 
 export interface DashboardIconProps {
   className?: string;
+}
+
+/** Premium 3D Bangla Quran — Real generated image asset of emerald-gold Quran on wooden Rehal */
+export function BanglaQuran3dIcon({ className = 'h-full w-full' }: DashboardIconProps) {
+  return (
+    <img
+      src={banglaQuran3dIcon}
+      alt=""
+      aria-hidden="true"
+      referrerPolicy="no-referrer"
+      draggable={false}
+      className={`${className} rounded-full object-cover scale-[1.06] select-none`}
+    />
+  );
 }
 
 /** 1. Quran — Open Mushaf on wooden/navy rehal stand with golden ornament */

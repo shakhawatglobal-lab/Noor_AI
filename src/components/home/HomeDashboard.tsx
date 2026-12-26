@@ -43,10 +43,10 @@ import {
 } from '../../utils/prayerEnvironment';
 import {
   AiScholarIconSvg,
+  BanglaQuran3dIcon,
   DuasIconSvg,
   HadithIconSvg,
   LearningIconSvg,
-  MushafPdfIconSvg,
   NearbyMosquesIconSvg,
   QiblaIconSvg,
   QuranIconSvg,
@@ -614,9 +614,10 @@ export function HomeDashboard() {
     },
     {
       id: 'printed-pdf',
-      label: 'Mushaf PDF',
-      gradient: 'from-teal-400 to-cyan-600',
-      icon: MushafPdfIconSvg,
+      label: 'বাংলা কুরআন',
+      gradient: 'from-emerald-700 to-teal-900',
+      icon: BanglaQuran3dIcon,
+      fullBleedIcon: true,
       onClick: () => openPrintedQuran(),
     },
     {
@@ -1448,9 +1449,11 @@ export function HomeDashboard() {
                     className="group flex flex-col items-center gap-1.5 text-center cursor-pointer rounded-xl py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                   >
                     <span
-                      className={`h-12 w-12 rounded-full bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-md transition-transform group-hover:scale-108`}
+                      className={`h-12 w-12 rounded-full bg-gradient-to-br ${item.gradient} flex items-center justify-center shadow-md transition-transform group-hover:scale-108 ${
+                        item.fullBleedIcon ? 'overflow-hidden ring-1 ring-[#D9B664]/45' : ''
+                      }`}
                     >
-                      <Icon className="h-8 w-8" />
+                      <Icon className={item.fullBleedIcon ? 'h-full w-full' : 'h-8 w-8'} />
                     </span>
                     <span className="text-[11px] font-medium text-[#0C1E38] dark:text-sky-100 leading-tight line-clamp-1 max-w-full">
                       {item.label}
