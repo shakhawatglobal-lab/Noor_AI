@@ -1,6 +1,6 @@
 import type { AnnouncementCategory, AppAnnouncement, AppLanguage, LocalizedTextMap } from '../types/noor';
 
-export const CURRENT_APP_VERSION = '3.0.1';
+export const CURRENT_APP_VERSION = '3.0.2';
 export const QALB_REBRANDING_ANNOUNCEMENT_ID = 'qalb-rebranding-v1';
 
 /**

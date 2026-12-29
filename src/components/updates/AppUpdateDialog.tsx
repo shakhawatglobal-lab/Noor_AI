@@ -471,7 +471,7 @@ export function AppUpdateDialog() {
             <div className="rounded-xl border border-slate-200/80 dark:border-sky-400/20 bg-slate-50/80 dark:bg-[#0D2140]/80 px-3 py-2">
               <p className="text-[#5C7896] dark:text-[#98B4D4]">{copy.currentLabel}</p>
               <p className="font-semibold text-[#092B67] dark:text-[#F0F7FF] tabular-nums mt-0.5">
-                v{updateInfo.currentVersionName || '3.0.1'} ({updateInfo.currentVersionCode})
+                v{updateInfo.currentVersionName || '3.0.2'} ({updateInfo.currentVersionCode})
               </p>
             </div>
             <div className="rounded-xl border border-teal-200/80 dark:border-teal-400/25 bg-teal-50/75 dark:bg-teal-950/35 px-3 py-2">
