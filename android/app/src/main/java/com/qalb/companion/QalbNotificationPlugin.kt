@@ -18,6 +18,7 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import org.json.JSONArray
 
 @CapacitorPlugin(
     name = "QalbNotification",
@@ -203,6 +204,54 @@ class QalbNotificationPlugin : Plugin() {
         }
 
         call.resolve(JSObject().apply { put("opened", opened) })
+    }
+
+    @PluginMethod
+    fun scheduleAyatReminders(call: PluginCall) {
+        val alarms = call.getArray("alarms")
+        if (alarms == null) {
+            call.resolve(JSObject().apply {
+                put("ok", false)
+                put("scheduledCount", 0)
+            })
+            return
+        }
+        val jsonArr = JSONArray()
+        for (i in 0 until alarms.length()) {
+            val item = alarms.optJSONObject(i)
+            if (item != null) {
+                jsonArr.put(item)
+            }
+        }
+        val scheduledCount = QalbAyatAlarmReceiver.persistAndSchedule(context.applicationContext, jsonArr)
+        call.resolve(JSObject().apply {
+            put("ok", true)
+            put("scheduledCount", scheduledCount)
+        })
+    }
+
+    @PluginMethod
+    fun cancelAyatReminders(call: PluginCall) {
+        QalbAyatAlarmReceiver.clearPersistedAndCancel(context.applicationContext)
+        call.resolve(JSObject().apply { put("ok", true) })
+    }
+
+    @PluginMethod
+    fun showAyatNotificationNow(call: PluginCall) {
+        val title = call.getString("title") ?: "Ayat of the Day | QALB"
+        val body = call.getString("body") ?: "Tap to read today’s Ayah."
+        val deepLink = call.getString("deepLink") ?: "qalb://quran"
+        val shown = QalbAyatAlarmReceiver.showNotification(
+            context.applicationContext,
+            40199,
+            title,
+            body,
+            deepLink
+        )
+        call.resolve(JSObject().apply {
+            put("ok", shown)
+            put("shown", shown)
+        })
     }
 
     override fun handleOnDestroy() {

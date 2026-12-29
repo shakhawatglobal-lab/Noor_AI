@@ -18,9 +18,12 @@ export interface WebPushMessagePayload {
   body: string;
   tag?: string;
   url?: string;
-  category?: 'prayer' | 'dua' | 'test';
+  category?: 'prayer' | 'dua' | 'ayat' | 'test';
   prayerKey?: string;
   duaCategory?: 'Morning' | 'Evening' | 'Sleep';
+  surahNumber?: number;
+  ayahNumber?: number;
+  verseId?: string;
   timestamp?: number;
 }
 

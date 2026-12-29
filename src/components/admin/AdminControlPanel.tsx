@@ -50,6 +50,8 @@ import {
   normalizeAppRuntimeConfig,
   resolveBrandMediaUrl,
   resolveEffectiveDefaultAdhanId,
+  validateAdminConfigPayload,
+  writeCachedBrandingSnapshot,
 } from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 
@@ -276,14 +278,25 @@ export function AdminControlPanel() {
         .sort((a, b) => a - b)
         .slice(0, 8);
 
-      const nextPayload = normalizeAppRuntimeConfig({
+      const candidatePayload = {
         ...draft,
         tasbih: {
           ...draft.tasbih,
           targetPresets:
             parsedPresets.length > 0 ? parsedPresets : draft.tasbih.targetPresets,
         },
-      });
+      };
+
+      const validation = validateAdminConfigPayload(candidatePayload);
+      if (!validation.valid) {
+        setFeedback({
+          type: 'error',
+          message: `Validation error: ${validation.error}`,
+        });
+        return;
+      }
+
+      const nextPayload = normalizeAppRuntimeConfig(candidatePayload);
 
       const res = await api.admin.saveConfig(nextPayload);
       const published = normalizeAppRuntimeConfig(res.config);
@@ -292,13 +305,14 @@ export function AdminControlPanel() {
           ? 'QALB Premium 3D'
           : 'Classic QALB';
       const adhanTrack = getAdhanTrackById(resolveEffectiveDefaultAdhanId(published));
+      writeCachedBrandingSnapshot(published);
       setDraft(published);
       setServerBaseline(published);
       setPresetInput(published.tasbih.targetPresets.join(', '));
       await applyPublishedAppConfig(published);
       setFeedback({
         type: 'success',
-        message: `Save successful — Revision #${published.overrideRevision} saved to server. Default Theme: ${themeLabel}. Default Adhan: ${adhanTrack.title}.`,
+        message: `Save successful — Revision #${published.overrideRevision} saved to server. Splash credit: "${published.branding.attributionText || '(none)'}". Default Theme: ${themeLabel}. Default Adhan: ${adhanTrack.title}.`,
       });
     } catch (err) {
       setFeedback({
@@ -322,6 +336,7 @@ export function AdminControlPanel() {
     try {
       const res = await api.admin.resetConfig();
       const resetCfg = normalizeAppRuntimeConfig(res.config);
+      writeCachedBrandingSnapshot(resetCfg);
       setDraft(resetCfg);
       setServerBaseline(resetCfg);
       setPresetInput(resetCfg.tasbih.targetPresets.join(', '));
@@ -878,6 +893,12 @@ export function AdminControlPanel() {
                     }
                     className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 text-sm"
                   />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Active saved credit:{' '}
+                    <strong className="text-slate-700 dark:text-slate-200">
+                      {serverBaseline.branding.attributionText || '(empty)'}
+                    </strong>
+                  </p>
                 </label>
               </div>
             </div>
@@ -936,7 +957,7 @@ export function AdminControlPanel() {
                 <div>
                   <h2 className="text-base font-bold">Default Preferences & Rollout Overrides</h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Publishing a new Default App Theme updates Guest Mode and signed-in devices automatically (unless a user selects a personal theme on the same revision).
+                    Default App Theme applies to new installs, clean Guest Mode, and users without a saved theme preference. Existing users keep their chosen theme unless you check Forced Override below.
                   </p>
                   <p className="mt-2 inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/70 dark:bg-emerald-950/25 px-2.5 py-1 text-[11px] font-medium text-emerald-900 dark:text-emerald-200">
                     <span>
@@ -1023,14 +1044,14 @@ export function AdminControlPanel() {
 
                 <div className="pt-2 space-y-2">
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Push defaults to existing devices on this publish:
+                    Forced Override (overwrite existing users&apos; saved preference on this publish):
                   </p>
                   <div className="flex flex-wrap gap-3">
                     {(
                       [
-                        { key: 'appTheme', label: 'Apply App Theme' },
-                        { key: 'theme', label: 'Apply Light/Dark Mode' },
-                        { key: 'language', label: 'Apply Language' },
+                        { key: 'appTheme', label: 'Force App Theme for All Users' },
+                        { key: 'theme', label: 'Force Light/Dark Mode' },
+                        { key: 'language', label: 'Force Language' },
                       ] as const
                     ).map((opt) => (
                       <label

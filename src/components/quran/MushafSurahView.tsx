@@ -68,6 +68,7 @@ interface MushafSurahViewProps {
   jumpAyah: string;
   onJumpAyahChange: (val: string) => void;
   onJumpToAyah: (e: React.FormEvent) => void;
+  highlightedAyahNumber?: number | null;
   t: TranslationBundle;
 }
 
@@ -167,6 +168,7 @@ export function MushafSurahView({
   jumpAyah,
   onJumpAyahChange,
   onJumpToAyah,
+  highlightedAyahNumber = null,
   t,
 }: MushafSurahViewProps) {
   const lang: AppLanguage = preferences.language;
@@ -559,6 +561,8 @@ export function MushafSurahView({
                       readingProgress.ayahNumber === ayah.numberInSurah;
                     const isFocused =
                       focusedPureAyah?.numberInSurah === ayah.numberInSurah;
+                    const isAyatHighlighted =
+                      highlightedAyahNumber === ayah.numberInSurah;
 
                     return (
                       <span
@@ -573,21 +577,23 @@ export function MushafSurahView({
                             setSelectedPureAyahNum(ayah.numberInSurah);
                           }
                         }}
-                        className={`inline rounded-lg px-1 transition-colors cursor-pointer ${
-                          isPlayingThis
-                            ? 'bg-sky-500/15 dark:bg-sky-400/20 text-[#071830] dark:text-white'
-                            : isSavedProgress
-                              ? 'bg-emerald-500/12 dark:bg-emerald-400/18'
-                              : isFocused
-                                ? 'bg-amber-500/10 dark:bg-sky-500/12'
-                                : 'hover:bg-amber-500/8 dark:hover:bg-sky-400/10'
+                        className={`inline rounded-lg px-1 transition-all duration-500 cursor-pointer ${
+                          isAyatHighlighted
+                            ? 'bg-emerald-500/20 dark:bg-[#D4B572]/25 ring-2 ring-emerald-500/55 dark:ring-[#D4B572]/60'
+                            : isPlayingThis
+                              ? 'bg-sky-500/15 dark:bg-sky-400/20 text-[#071830] dark:text-white'
+                              : isSavedProgress
+                                ? 'bg-emerald-500/12 dark:bg-emerald-400/18'
+                                : isFocused
+                                  ? 'bg-amber-500/10 dark:bg-sky-500/12'
+                                  : 'hover:bg-amber-500/8 dark:hover:bg-sky-400/10'
                         }`}
                       >
                         {ayah.arabic}
                         <QuranicAyahMarker
                           ayahNumber={ayah.numberInSurah}
                           size={preferences.quranArabicSize}
-                          highlighted={isPlayingThis || isSavedProgress}
+                          highlighted={isAyatHighlighted || isPlayingThis || isSavedProgress}
                         />
                       </span>
                     );
@@ -689,17 +695,21 @@ export function MushafSurahView({
                   const isCurrentProgress =
                     readingProgress.surahNumber === meta.number &&
                     readingProgress.ayahNumber === ayah.numberInSurah;
+                  const isAyatHighlighted =
+                    highlightedAyahNumber === ayah.numberInSurah;
 
                   return (
                     <section
                       key={ayah.number}
                       id={`mushaf-ayah-${ayah.numberInSurah}`}
-                      className={`py-5 first:pt-1 last:pb-2 rounded-xl transition-colors ${
-                        isPlayingThis
-                          ? 'bg-sky-500/8 dark:bg-sky-400/12 px-3 -mx-3'
-                          : isCurrentProgress
-                            ? 'bg-emerald-500/6 dark:bg-emerald-400/8 px-3 -mx-3'
-                            : ''
+                      className={`py-5 first:pt-1 last:pb-2 rounded-xl transition-all duration-500 ${
+                        isAyatHighlighted
+                          ? 'bg-emerald-500/[0.10] dark:bg-[#D4B572]/[0.14] ring-2 ring-emerald-500/55 dark:ring-[#D4B572]/60 px-3 -mx-3'
+                          : isPlayingThis
+                            ? 'bg-sky-500/8 dark:bg-sky-400/12 px-3 -mx-3'
+                            : isCurrentProgress
+                              ? 'bg-emerald-500/6 dark:bg-emerald-400/8 px-3 -mx-3'
+                              : ''
                       }`}
                     >
                       {/* Arabic Verse + Ornate Mushaf End Marker */}
@@ -711,7 +721,7 @@ export function MushafSurahView({
                         <QuranicAyahMarker
                           ayahNumber={ayah.numberInSurah}
                           size={preferences.quranArabicSize}
-                          highlighted={isPlayingThis || isCurrentProgress}
+                          highlighted={isAyatHighlighted || isPlayingThis || isCurrentProgress}
                         />
                       </p>
 

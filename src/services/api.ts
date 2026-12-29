@@ -947,7 +947,7 @@ export const api = {
         upcomingEvents: Array<{
           dedupeKey: string;
           title: string;
-          category: 'prayer' | 'dua';
+          category: 'prayer' | 'dua' | 'ayat';
           formattedTime: string;
           targetIso: string;
           targetMs: number;
@@ -972,6 +972,8 @@ export const api = {
           evening: { enabled: boolean; time: string };
           night: { enabled: boolean; time: string };
         };
+        ayatReminder?: import('../types/noor').AyatReminderConfig;
+        language?: import('../types/noor').AppLanguage;
       };
     }) =>
       requestJson<{
@@ -983,7 +985,7 @@ export const api = {
         upcomingEvents: Array<{
           dedupeKey: string;
           title: string;
-          category: 'prayer' | 'dua';
+          category: 'prayer' | 'dua' | 'ayat';
           formattedTime: string;
           targetIso: string;
           targetMs: number;
@@ -1006,6 +1008,8 @@ export const api = {
           evening: { enabled: boolean; time: string };
           night: { enabled: boolean; time: string };
         };
+        ayatReminder?: import('../types/noor').AyatReminderConfig;
+        language?: import('../types/noor').AppLanguage;
       };
     }) =>
       requestJson<{

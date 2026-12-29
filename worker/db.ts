@@ -46,7 +46,8 @@ import { normalizeAnnouncementStates } from '../src/utils/updateTracker.ts';
 export const DEFAULT_PREFERENCES: UserPreferences = {
   language: 'en',
   theme: 'light',
-  appTheme: 'classic',
+  appTheme: 'premium-3d',
+  appThemeIsCustom: false,
   location: {
     city: 'Dhaka',
     country: 'Bangladesh',
@@ -150,7 +151,17 @@ function normalizeSnapshot(raw: Partial<UserAccountSnapshot> | null | undefined)
     preferences: {
       ...DEFAULT_PREFERENCES,
       ...(raw?.preferences ?? {}),
-      appTheme: raw?.preferences?.appTheme === 'premium-3d' ? 'premium-3d' : 'classic',
+      appTheme:
+        raw?.preferences?.appTheme === 'classic'
+          ? 'classic'
+          : raw?.preferences?.appTheme === 'premium-3d'
+            ? 'premium-3d'
+            : DEFAULT_PREFERENCES.appTheme,
+      appThemeIsCustom:
+        typeof raw?.preferences?.appThemeIsCustom === 'boolean'
+          ? raw.preferences.appThemeIsCustom
+          : raw?.preferences?.appTheme === 'classic' ||
+            raw?.preferences?.appTheme === 'premium-3d',
       location: {
         ...DEFAULT_PREFERENCES.location,
         ...(raw?.preferences?.location ?? {}),
@@ -1429,16 +1440,12 @@ export async function saveAppRuntimeConfig(
     .bind('active')
     .first<{ payload_json: string; override_revision: number }>();
 
-  let existingDefaultAdhanId: string | undefined;
-  let existingRamadan: AppRuntimeConfig['ramadan'];
+  let existingParsed: Partial<AppRuntimeConfig> = {};
   if (existingRow?.payload_json) {
     try {
       const parsed = JSON.parse(existingRow.payload_json) as Partial<AppRuntimeConfig>;
-      if (typeof parsed.defaultAdhanId === 'string') {
-        existingDefaultAdhanId = parsed.defaultAdhanId;
-      }
-      if (parsed.ramadan && typeof parsed.ramadan === 'object') {
-        existingRamadan = parsed.ramadan;
+      if (parsed && typeof parsed === 'object') {
+        existingParsed = parsed;
       }
     } catch {
       // ignore corrupted historical payload
@@ -1451,15 +1458,48 @@ export async function saveAppRuntimeConfig(
   const nextRevision = prevRevision + 1;
   const now = new Date().toISOString();
   const normalized = normalizeAppRuntimeConfig({
+    ...existingParsed,
     ...incomingObj,
+    branding: {
+      ...(existingParsed.branding ?? {}),
+      ...(incomingObj.branding ?? {}),
+    },
+    themes: {
+      ...(existingParsed.themes ?? {}),
+      ...(incomingObj.themes ?? {}),
+      enabledThemes: {
+        ...(existingParsed.themes?.enabledThemes ?? {}),
+        ...(incomingObj.themes?.enabledThemes ?? {}),
+      },
+    },
+    features: {
+      ...(existingParsed.features ?? {}),
+      ...(incomingObj.features ?? {}),
+    },
+    tools: {
+      ...(existingParsed.tools ?? {}),
+      ...(incomingObj.tools ?? {}),
+    },
+    tasbih: {
+      ...(existingParsed.tasbih ?? {}),
+      ...(incomingObj.tasbih ?? {}),
+      enabledModes: {
+        ...(existingParsed.tasbih?.enabledModes ?? {}),
+        ...(incomingObj.tasbih?.enabledModes ?? {}),
+      },
+    },
+    operations: {
+      ...(existingParsed.operations ?? {}),
+      ...(incomingObj.operations ?? {}),
+    },
     defaultAdhanId:
       incomingObj.defaultAdhanId !== undefined
         ? incomingObj.defaultAdhanId
-        : existingDefaultAdhanId,
+        : existingParsed.defaultAdhanId,
     ramadan:
       incomingObj.ramadan !== undefined
         ? incomingObj.ramadan
-        : existingRamadan,
+        : existingParsed.ramadan,
     overrideRevision: nextRevision,
     updatedAt: now,
     updatedBy,

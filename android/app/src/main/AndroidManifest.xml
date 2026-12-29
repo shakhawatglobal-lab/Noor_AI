@@ -97,5 +97,17 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Dedicated Ayat of the Day scheduled Quran reminder receiver (reschedules on reboot/time change) -->
+        <receiver
+            android:name="com.qalb.companion.QalbAyatAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.qalb.companion.ACTION_SHOW_AYAT_REMINDER" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

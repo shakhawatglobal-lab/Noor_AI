@@ -311,7 +311,8 @@ try {
 export const DEFAULT_PREFERENCES: UserPreferences = {
   language: 'en',
   theme: 'light',
-  appTheme: 'classic',
+  appTheme: 'premium-3d',
+  appThemeIsCustom: false,
   location: {
     city: 'Dhaka',
     country: 'Bangladesh',
@@ -390,7 +391,16 @@ export function getPreferences(): UserPreferences {
     const base: UserPreferences = {
       ...DEFAULT_PREFERENCES,
       ...parsed,
-      appTheme: parsed.appTheme === 'premium-3d' ? 'premium-3d' : 'classic',
+      appTheme:
+        parsed.appTheme === 'classic'
+          ? 'classic'
+          : parsed.appTheme === 'premium-3d'
+            ? 'premium-3d'
+            : DEFAULT_PREFERENCES.appTheme,
+      appThemeIsCustom:
+        typeof parsed.appThemeIsCustom === 'boolean'
+          ? parsed.appThemeIsCustom
+          : parsed.appTheme === 'classic' || parsed.appTheme === 'premium-3d',
       location: {
         ...DEFAULT_PREFERENCES.location,
         ...(parsed.location ?? {}),
@@ -1073,7 +1083,17 @@ export function getUserDataSnapshot(userId: string): {
           parsed.preferences?.adhanSettings,
           notifications
         ),
-        appTheme: parsed.preferences?.appTheme === 'premium-3d' ? 'premium-3d' : 'classic',
+        appTheme:
+          parsed.preferences?.appTheme === 'classic'
+            ? 'classic'
+            : parsed.preferences?.appTheme === 'premium-3d'
+              ? 'premium-3d'
+              : DEFAULT_PREFERENCES.appTheme,
+        appThemeIsCustom:
+          typeof parsed.preferences?.appThemeIsCustom === 'boolean'
+            ? parsed.preferences.appThemeIsCustom
+            : parsed.preferences?.appTheme === 'classic' ||
+              parsed.preferences?.appTheme === 'premium-3d',
       },
       bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
       favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
@@ -1120,7 +1140,17 @@ export function saveUserDataSnapshot(
         snapshot.preferences?.adhanSettings,
         notifications
       ),
-      appTheme: snapshot.preferences?.appTheme === 'premium-3d' ? 'premium-3d' : 'classic',
+      appTheme:
+        snapshot.preferences?.appTheme === 'classic'
+          ? 'classic'
+          : snapshot.preferences?.appTheme === 'premium-3d'
+            ? 'premium-3d'
+            : DEFAULT_PREFERENCES.appTheme,
+      appThemeIsCustom:
+        typeof snapshot.preferences?.appThemeIsCustom === 'boolean'
+          ? snapshot.preferences.appThemeIsCustom
+          : snapshot.preferences?.appTheme === 'classic' ||
+            snapshot.preferences?.appTheme === 'premium-3d',
     },
     bookmarks: Array.isArray(snapshot.bookmarks) ? snapshot.bookmarks.slice(0, 500) : [],
     favorites: Array.isArray(snapshot.favorites) ? snapshot.favorites.slice(0, 500) : [],
@@ -1603,16 +1633,12 @@ export function saveAppRuntimeConfig(nextConfig: unknown, updatedBy: string): Ap
       .prepare('SELECT payload_json, override_revision FROM app_config WHERE id = ?')
       .get('active') as { payload_json: string; override_revision: number } | undefined;
 
-    let existingDefaultAdhanId: string | undefined;
-    let existingRamadan: AppRuntimeConfig['ramadan'];
+    let existingParsed: Partial<AppRuntimeConfig> = {};
     if (existingRow?.payload_json) {
       try {
         const parsed = JSON.parse(existingRow.payload_json) as Partial<AppRuntimeConfig>;
-        if (typeof parsed.defaultAdhanId === 'string') {
-          existingDefaultAdhanId = parsed.defaultAdhanId;
-        }
-        if (parsed.ramadan && typeof parsed.ramadan === 'object') {
-          existingRamadan = parsed.ramadan;
+        if (parsed && typeof parsed === 'object') {
+          existingParsed = parsed;
         }
       } catch {
         // ignore corrupted historical payload
@@ -1625,15 +1651,48 @@ export function saveAppRuntimeConfig(nextConfig: unknown, updatedBy: string): Ap
     const nextRevision = prevRevision + 1;
     const now = new Date().toISOString();
     const normalized = normalizeAppRuntimeConfig({
+      ...existingParsed,
       ...incomingObj,
+      branding: {
+        ...(existingParsed.branding ?? {}),
+        ...(incomingObj.branding ?? {}),
+      },
+      themes: {
+        ...(existingParsed.themes ?? {}),
+        ...(incomingObj.themes ?? {}),
+        enabledThemes: {
+          ...(existingParsed.themes?.enabledThemes ?? {}),
+          ...(incomingObj.themes?.enabledThemes ?? {}),
+        },
+      },
+      features: {
+        ...(existingParsed.features ?? {}),
+        ...(incomingObj.features ?? {}),
+      },
+      tools: {
+        ...(existingParsed.tools ?? {}),
+        ...(incomingObj.tools ?? {}),
+      },
+      tasbih: {
+        ...(existingParsed.tasbih ?? {}),
+        ...(incomingObj.tasbih ?? {}),
+        enabledModes: {
+          ...(existingParsed.tasbih?.enabledModes ?? {}),
+          ...(incomingObj.tasbih?.enabledModes ?? {}),
+        },
+      },
+      operations: {
+        ...(existingParsed.operations ?? {}),
+        ...(incomingObj.operations ?? {}),
+      },
       defaultAdhanId:
         incomingObj.defaultAdhanId !== undefined
           ? incomingObj.defaultAdhanId
-          : existingDefaultAdhanId,
+          : existingParsed.defaultAdhanId,
       ramadan:
         incomingObj.ramadan !== undefined
           ? incomingObj.ramadan
-          : existingRamadan,
+          : existingParsed.ramadan,
       overrideRevision: nextRevision,
       updatedAt: now,
       updatedBy,

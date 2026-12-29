@@ -1,4 +1,6 @@
 import type {
+  AppLanguage,
+  AyatReminderConfig,
   CalculationMethodId,
   DuaRemindersConfig,
   MadhabId,
@@ -7,12 +9,19 @@ import type {
   UserPreferences,
 } from '../src/types/noor.ts';
 import {
+  buildAyatNotificationPayload,
+  isAyatScheduledForWeekday,
+  isMinuteWithinQuietHours,
+  normalizeAyatReminderConfig,
+  selectAyatForDateKey,
+} from '../src/data/ayatOfTheDay.ts';
+import {
   calculatePrayerTimes,
   isValidIanaTimezone,
   resolveLocationTimezone,
 } from './prayers.ts';
 
-export type PushEventCategory = 'prayer_pre5' | 'prayer_exact' | 'dua';
+export type PushEventCategory = 'prayer_pre5' | 'prayer_exact' | 'dua' | 'ayat';
 export type DuaReminderSlotKey = 'morning' | 'evening' | 'night';
 
 export interface NotificationScheduleSettings {
@@ -21,6 +30,8 @@ export interface NotificationScheduleSettings {
   exactPrayerTimeEnabled: boolean;
   prayers: Record<ObligatoryPrayerKey, boolean>;
   duaReminders: DuaRemindersConfig;
+  ayatReminder?: AyatReminderConfig;
+  language?: AppLanguage;
 }
 
 export interface ScheduledPushCandidate {
@@ -33,9 +44,12 @@ export interface ScheduledPushCandidate {
   body: string;
   tag: string;
   urlPath: string;
-  category: 'prayer' | 'dua';
+  category: 'prayer' | 'dua' | 'ayat';
   prayerKey?: ObligatoryPrayerKey;
   duaSlot?: DuaReminderSlotKey;
+  surahNumber?: number;
+  ayahNumber?: number;
+  verseId?: string;
   formattedTime: string;
 }
 
@@ -130,6 +144,11 @@ export function extractScheduleSettingsFromPreferences(
           : perPrayer?.isha?.notificationEnabled ?? true,
     },
     duaReminders: normalizeDuaReminders(n?.duaReminders),
+    ayatReminder: normalizeAyatReminderConfig(n?.ayatReminder),
+    language:
+      prefs?.language === 'bn' || prefs?.language === 'ar' || prefs?.language === 'en'
+        ? prefs.language
+        : 'en',
   };
 }
 
@@ -151,6 +170,11 @@ export function normalizeScheduleSettings(
       isha: typeof prayersRaw?.isha === 'boolean' ? prayersRaw.isha : true,
     },
     duaReminders: normalizeDuaReminders(raw?.duaReminders),
+    ...(raw?.ayatReminder ? { ayatReminder: normalizeAyatReminderConfig(raw.ayatReminder) } : {}),
+    language:
+      raw?.language === 'bn' || raw?.language === 'ar' || raw?.language === 'en'
+        ? raw.language
+        : 'en',
   };
 }
 
@@ -386,6 +410,50 @@ export function generateScheduleCandidates(params: {
         formattedTime: format12Hour(parsed.hour, parsed.minute),
       });
     }
+
+    // Optional Ayat of the Day reminder (opt-in once client syncs ayatReminder settings)
+    const ayatCfg = params.settings.ayatReminder
+      ? normalizeAyatReminderConfig(params.settings.ayatReminder)
+      : null;
+    if (ayatCfg && ayatCfg.enabled) {
+      const parsedAyat = parseHhMm(ayatCfg.time, '08:30');
+      const weekday = new Date(Date.UTC(dayCal.year, dayCal.month - 1, dayCal.day, 12, 0, 0)).getUTCDay();
+      if (
+        isAyatScheduledForWeekday(weekday, ayatCfg) &&
+        !isMinuteWithinQuietHours(parsedAyat.hour, parsedAyat.minute, ayatCfg)
+      ) {
+        const targetMs = zonedLocalDateTimeToUtcMs(
+          dayCal.year,
+          dayCal.month,
+          dayCal.day,
+          parsedAyat.hour,
+          parsedAyat.minute,
+          timezone
+        );
+        const effLang: AppLanguage =
+          ayatCfg.language && ayatCfg.language !== 'app'
+            ? ayatCfg.language
+            : params.settings.language ?? 'en';
+        const verse = selectAyatForDateKey(dayCal.isoDate);
+        const payload = buildAyatNotificationPayload(verse, effLang, dayCal.isoDate);
+        candidates.push({
+          dedupeKey: `${dayCal.isoDate}:ayat_of_day:ayat`,
+          localDate: dayCal.isoDate,
+          itemKey: 'ayat_of_day',
+          eventType: 'ayat',
+          targetMs,
+          title: payload.title,
+          body: payload.body,
+          tag: payload.tag,
+          urlPath: payload.url,
+          category: 'ayat',
+          surahNumber: payload.surahNumber,
+          ayahNumber: payload.ayahNumber,
+          verseId: payload.verseId,
+          formattedTime: format12Hour(parsedAyat.hour, parsedAyat.minute),
+        });
+      }
+    }
   }
 
   candidates.sort((a, b) => a.targetMs - b.targetMs);
@@ -407,7 +475,7 @@ export function evaluateDueAndNextEvent(params: {
   upcomingPreview: Array<{
     dedupeKey: string;
     title: string;
-    category: 'prayer' | 'dua';
+    category: 'prayer' | 'dua' | 'ayat';
     formattedTime: string;
     targetIso: string;
     targetMs: number;
@@ -430,7 +498,7 @@ export function evaluateDueAndNextEvent(params: {
   const upcomingPreview: Array<{
     dedupeKey: string;
     title: string;
-    category: 'prayer' | 'dua';
+    category: 'prayer' | 'dua' | 'ayat';
     formattedTime: string;
     targetIso: string;
     targetMs: number;

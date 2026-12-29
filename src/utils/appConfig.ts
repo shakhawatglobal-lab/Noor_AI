@@ -144,10 +144,10 @@ export function createDefaultAppRuntimeConfig(): AppRuntimeConfig {
       tagline: 'Your Complete Islamic Companion',
       arabicMark: 'قلب · بسم الله',
       logoUrl: DEFAULT_BRAND_LOGO_ASSET,
-      attributionText: 'Developed by SHAKHAWAT HOSSAIN',
+      attributionText: 'Shakhawat Studio',
     },
     themes: {
-      defaultTheme: 'classic',
+      defaultTheme: 'premium-3d',
       defaultColorMode: 'light',
       defaultLanguage: 'en',
       enabledThemes: {
@@ -291,13 +291,17 @@ export function normalizeAppRuntimeConfig(raw: unknown): AppRuntimeConfig {
 
   const safeEnabledThemes: Record<AppThemeId, boolean> =
     !enabledClassic && !enabledPremium
-      ? { classic: true, 'premium-3d': false }
+      ? { classic: false, 'premium-3d': true }
       : { classic: enabledClassic, 'premium-3d': enabledPremium };
 
   let defaultTheme: AppThemeId =
-    src.themes?.defaultTheme === 'premium-3d' ? 'premium-3d' : 'classic';
+    src.themes?.defaultTheme === 'classic'
+      ? 'classic'
+      : src.themes?.defaultTheme === 'premium-3d'
+        ? 'premium-3d'
+        : def.themes.defaultTheme;
   if (!safeEnabledThemes[defaultTheme]) {
-    defaultTheme = safeEnabledThemes.classic ? 'classic' : 'premium-3d';
+    defaultTheme = safeEnabledThemes['premium-3d'] ? 'premium-3d' : 'classic';
   }
 
   const defaultColorMode: ThemeMode =
@@ -506,6 +510,186 @@ export function countEnabledThemes(config: AppRuntimeConfig): number {
 export const CONFIG_REV_STORAGE_KEY = 'qalb_applied_config_rev';
 export const CONFIG_DEFAULT_THEME_STORAGE_KEY = 'qalb_applied_default_theme';
 export const USER_THEME_OVERRIDE_REV_STORAGE_KEY = 'qalb_user_theme_override_rev';
+export const CACHED_BRANDING_STORAGE_KEY = 'qalb_cached_branding_v1';
+
+export interface CachedBrandingSnapshot {
+  appName: string;
+  tagline: string;
+  arabicMark: string;
+  attributionText: string;
+  logoUrl?: string;
+  overrideRevision?: number;
+  updatedAt?: string;
+}
+
+function getBrowserLocalStorage(): {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+} | null {
+  const g = globalThis as {
+    localStorage?: {
+      getItem(key: string): string | null;
+      setItem(key: string, value: string): void;
+    };
+  };
+  return g.localStorage ?? null;
+}
+
+export function readCachedBrandingSnapshot(): CachedBrandingSnapshot | null {
+  const storage = getBrowserLocalStorage();
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(CACHED_BRANDING_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedBrandingSnapshot>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const def = DEFAULT_APP_RUNTIME_CONFIG.branding;
+    return {
+      appName: cleanText(parsed.appName, def.appName, 40),
+      tagline: cleanText(parsed.tagline, def.tagline, 90),
+      arabicMark: cleanText(parsed.arabicMark, def.arabicMark, 48),
+      attributionText: cleanOptionalText(parsed.attributionText ?? def.attributionText, 80),
+      ...(typeof parsed.logoUrl === 'string' ? { logoUrl: normalizeBrandLogoValue(parsed.logoUrl) } : {}),
+      ...(typeof parsed.overrideRevision === 'number' ? { overrideRevision: parsed.overrideRevision } : {}),
+      ...(typeof parsed.updatedAt === 'string' ? { updatedAt: parsed.updatedAt } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedBrandingSnapshot(
+  config: Pick<AppRuntimeConfig, 'branding' | 'overrideRevision' | 'updatedAt'>
+): void {
+  const storage = getBrowserLocalStorage();
+  if (!storage) return;
+  try {
+    const def = DEFAULT_APP_RUNTIME_CONFIG.branding;
+    const payload: CachedBrandingSnapshot = {
+      appName: cleanText(config.branding?.appName, def.appName, 40),
+      tagline: cleanText(config.branding?.tagline, def.tagline, 90),
+      arabicMark: cleanText(config.branding?.arabicMark, def.arabicMark, 48),
+      attributionText: cleanOptionalText(
+        config.branding?.attributionText ?? def.attributionText,
+        80
+      ),
+      logoUrl: normalizeBrandLogoValue(config.branding?.logoUrl),
+      overrideRevision: config.overrideRevision,
+      updatedAt: config.updatedAt,
+    };
+    storage.setItem(CACHED_BRANDING_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota/privacy mode errors
+  }
+}
+
+export function validateAdminConfigPayload(
+  raw: unknown
+): { valid: true } | { valid: false; error: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { valid: false, error: 'Configuration payload must be an object.' };
+  }
+  const src = raw as Record<string, unknown>;
+
+  if (src.branding !== undefined) {
+    if (!src.branding || typeof src.branding !== 'object' || Array.isArray(src.branding)) {
+      return { valid: false, error: 'Invalid branding configuration: must be an object.' };
+    }
+    const b = src.branding as Record<string, unknown>;
+    if (b.appName !== undefined && (typeof b.appName !== 'string' || b.appName.trim().length === 0)) {
+      return { valid: false, error: 'App Name cannot be empty.' };
+    }
+    if (typeof b.appName === 'string' && b.appName.trim().length > 40) {
+      return { valid: false, error: 'App Name must be 40 characters or fewer.' };
+    }
+    if (typeof b.tagline === 'string' && b.tagline.trim().length > 90) {
+      return { valid: false, error: 'Tagline must be 90 characters or fewer.' };
+    }
+    if (typeof b.arabicMark === 'string' && b.arabicMark.trim().length > 48) {
+      return { valid: false, error: 'Arabic mark must be 48 characters or fewer.' };
+    }
+    if (b.attributionText !== undefined && typeof b.attributionText !== 'string') {
+      return { valid: false, error: 'Splash Screen credit must be text.' };
+    }
+    if (typeof b.attributionText === 'string' && b.attributionText.trim().length > 80) {
+      return { valid: false, error: 'Splash Screen credit must be 80 characters or fewer.' };
+    }
+    if (b.logoUrl !== undefined && !isSafeBrandLogoValue(b.logoUrl)) {
+      return { valid: false, error: 'Invalid brand logo URL.' };
+    }
+  }
+
+  if (src.themes !== undefined) {
+    if (!src.themes || typeof src.themes !== 'object' || Array.isArray(src.themes)) {
+      return { valid: false, error: 'Invalid themes configuration: must be an object.' };
+    }
+    const t = src.themes as Record<string, unknown>;
+    if (
+      t.defaultTheme !== undefined &&
+      t.defaultTheme !== 'classic' &&
+      t.defaultTheme !== 'premium-3d'
+    ) {
+      return {
+        valid: false,
+        error: 'Invalid themes.defaultTheme: must be "classic" or "premium-3d".',
+      };
+    }
+    if (
+      t.defaultColorMode !== undefined &&
+      t.defaultColorMode !== 'light' &&
+      t.defaultColorMode !== 'dark'
+    ) {
+      return {
+        valid: false,
+        error: 'Invalid themes.defaultColorMode: must be "light" or "dark".',
+      };
+    }
+    if (
+      t.defaultLanguage !== undefined &&
+      t.defaultLanguage !== 'en' &&
+      t.defaultLanguage !== 'bn' &&
+      t.defaultLanguage !== 'ar'
+    ) {
+      return {
+        valid: false,
+        error: 'Invalid themes.defaultLanguage: must be "en", "bn", or "ar".',
+      };
+    }
+    if (t.enabledThemes !== undefined) {
+      if (!t.enabledThemes || typeof t.enabledThemes !== 'object' || Array.isArray(t.enabledThemes)) {
+        return { valid: false, error: 'Invalid themes.enabledThemes: must be an object.' };
+      }
+      const et = t.enabledThemes as Record<string, unknown>;
+      const classicOn = et.classic === undefined ? true : Boolean(et.classic);
+      const premiumOn = et['premium-3d'] === undefined ? true : Boolean(et['premium-3d']);
+      if (!classicOn && !premiumOn) {
+        return { valid: false, error: 'At least one app theme must remain enabled.' };
+      }
+      if (
+        t.defaultTheme === 'classic' && !classicOn ||
+        t.defaultTheme === 'premium-3d' && !premiumOn
+      ) {
+        return { valid: false, error: 'Default app theme must be enabled.' };
+      }
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(src, 'defaultAdhanId') && src.defaultAdhanId !== undefined) {
+    const adhanCheck = validateDefaultAdhanIdInput(src.defaultAdhanId);
+    if (!adhanCheck.valid) {
+      return { valid: false, error: adhanCheck.error };
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(src, 'ramadan') && src.ramadan !== undefined) {
+    const ramadanCheck = validateRamadanConfigInput(src.ramadan);
+    if (!ramadanCheck.valid) {
+      return { valid: false, error: ramadanCheck.error };
+    }
+  }
+
+  return { valid: true };
+}
 
 export interface ConfigSyncState {
   lastAppliedRev: number;
@@ -516,6 +700,7 @@ export interface ConfigSyncState {
 export interface ConfigPreferencesPatchResult {
   patch: Partial<{
     appTheme: AppThemeId;
+    appThemeIsCustom: boolean;
     theme: ThemeMode;
     language: AppLanguage;
   }>;
@@ -527,15 +712,21 @@ export interface ConfigPreferencesPatchResult {
 
 /**
  * Determines which preference updates should be applied from the saved server AppRuntimeConfig.
- * Ensures a newly published Default Theme applies to both Guest Mode and signed-in users
- * (even when forcedKeys does not explicitly include 'appTheme'), while still allowing a user
- * to pick a personal theme inside Settings for the current config revision until the admin
- * publishes a newer revision or changes the Default Theme.
+ *
+ * Separation between Global Default Theme and Forced Theme Override:
+ * - Forced Override (`forcedKeys` includes 'appTheme' when revision advances, or explicit `forceApplyDefaultTheme`):
+ *   updates all users to the server default theme.
+ * - Non-forced Global Default Theme:
+ *   ONLY applies to users with NO saved personal theme preference (`appThemeIsCustom === false`,
+ *   or missing `appTheme`). Existing users with a saved personal theme (including legacy snapshots
+ *   that already stored `'classic'` or `'premium-3d'`) keep their chosen theme unless Admin
+ *   explicitly checks Forced Override or disables that theme.
  */
 export function resolveConfigPreferencesPatch(
   config: AppRuntimeConfig,
   currentPrefs: {
     appTheme?: AppThemeId;
+    appThemeIsCustom?: boolean;
     theme?: ThemeMode;
     language?: AppLanguage;
   },
@@ -547,21 +738,23 @@ export function resolveConfigPreferencesPatch(
   const serverDefaultTheme = resolveEffectiveAppTheme(config.themes.defaultTheme, config);
   const forcedAppTheme =
     didAdvanceRevision && config.themes.forcedKeys.includes('appTheme');
-  const defaultThemeChangedOrUnapplied =
-    syncState.lastAppliedDefaultTheme !== serverDefaultTheme;
-  const userOverrodeCurrentRev =
-    syncState.userThemeOverrideRev > 0 &&
-    syncState.userThemeOverrideRev >= config.overrideRevision;
+  const hasExplicitSavedTheme =
+    currentPrefs.appThemeIsCustom === true ||
+    (currentPrefs.appThemeIsCustom === undefined &&
+      (currentPrefs.appTheme === 'classic' || currentPrefs.appTheme === 'premium-3d'));
 
   let clearUserThemeOverride = false;
 
   if (options?.forceApplyDefaultTheme || forcedAppTheme) {
     patch.appTheme = serverDefaultTheme;
+    patch.appThemeIsCustom = false;
     clearUserThemeOverride = true;
-  } else if (defaultThemeChangedOrUnapplied && !userOverrodeCurrentRev) {
-    patch.appTheme = serverDefaultTheme;
-    if (syncState.userThemeOverrideRev > 0 && config.overrideRevision > syncState.userThemeOverrideRev) {
-      clearUserThemeOverride = true;
+  } else if (!hasExplicitSavedTheme) {
+    if (currentPrefs.appTheme !== serverDefaultTheme) {
+      patch.appTheme = serverDefaultTheme;
+    }
+    if (currentPrefs.appThemeIsCustom === undefined) {
+      patch.appThemeIsCustom = false;
     }
   }
 

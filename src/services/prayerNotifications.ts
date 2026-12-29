@@ -27,13 +27,84 @@ interface QalbNotificationNativeStatus {
   inFlight?: boolean;
 }
 
+export interface NativeAyatAlarmItem {
+  id: number;
+  triggerAtMs: number;
+  title: string;
+  body: string;
+  deepLink: string;
+  verseId: string;
+  surahNumber: number;
+  ayahNumber: number;
+}
+
 interface QalbNotificationNativePlugin {
   checkPermission(): Promise<QalbNotificationNativeStatus>;
   requestPermission(): Promise<QalbNotificationNativeStatus>;
   openNotificationSettings(): Promise<{ opened?: boolean }>;
+  scheduleAyatReminders?(options: { alarms: NativeAyatAlarmItem[] }): Promise<{
+    ok?: boolean;
+    scheduledCount?: number;
+  }>;
+  cancelAyatReminders?(): Promise<{ ok?: boolean }>;
+  showAyatNotificationNow?(options: {
+    title: string;
+    body: string;
+    deepLink: string;
+    verseId: string;
+    surahNumber: number;
+    ayahNumber: number;
+  }): Promise<{ ok?: boolean; shown?: boolean }>;
 }
 
 const QalbNotificationNative = registerPlugin<QalbNotificationNativePlugin>('QalbNotification');
+
+export async function scheduleNativeAyatAlarms(
+  alarms: NativeAyatAlarmItem[]
+): Promise<{ ok: boolean; scheduledCount: number }> {
+  if (!canUseNativeNotificationPlugin()) return { ok: false, scheduledCount: 0 };
+  if (typeof QalbNotificationNative.scheduleAyatReminders !== 'function') {
+    return { ok: false, scheduledCount: 0 };
+  }
+  try {
+    const res = await QalbNotificationNative.scheduleAyatReminders({ alarms });
+    return {
+      ok: Boolean(res?.ok !== false),
+      scheduledCount: typeof res?.scheduledCount === 'number' ? res.scheduledCount : alarms.length,
+    };
+  } catch {
+    return { ok: false, scheduledCount: 0 };
+  }
+}
+
+export async function cancelNativeAyatAlarms(): Promise<boolean> {
+  if (!canUseNativeNotificationPlugin()) return false;
+  if (typeof QalbNotificationNative.cancelAyatReminders !== 'function') return false;
+  try {
+    const res = await QalbNotificationNative.cancelAyatReminders();
+    return Boolean(res?.ok !== false);
+  } catch {
+    return false;
+  }
+}
+
+export async function showNativeAyatNotificationNow(params: {
+  title: string;
+  body: string;
+  deepLink: string;
+  verseId: string;
+  surahNumber: number;
+  ayahNumber: number;
+}): Promise<boolean> {
+  if (!canUseNativeNotificationPlugin()) return false;
+  if (typeof QalbNotificationNative.showAyatNotificationNow !== 'function') return false;
+  try {
+    const res = await QalbNotificationNative.showAyatNotificationNow(params);
+    return Boolean(res?.shown ?? res?.ok);
+  } catch {
+    return false;
+  }
+}
 
 const DEDUPE_STORAGE_KEY = 'noor_notified_prayers_v1';
 const sessionTriggeredKeys = new Set<string>();
@@ -180,9 +251,12 @@ export async function showNotificationViaServiceWorker(params: {
   body: string;
   tag: string;
   url?: string;
-  category?: 'prayer' | 'dua' | 'test';
+  category?: 'prayer' | 'dua' | 'ayat' | 'test';
   prayerKey?: ObligatoryPrayerKey;
   duaCategory?: 'Morning' | 'Evening' | 'Sleep';
+  surahNumber?: number;
+  ayahNumber?: number;
+  verseId?: string;
 }): Promise<boolean> {
   if (typeof window === 'undefined' || getNotificationPermissionState() !== 'granted') {
     return false;
@@ -204,6 +278,9 @@ export async function showNotificationViaServiceWorker(params: {
           category: params.category ?? 'prayer',
           prayerKey: params.prayerKey,
           duaCategory: params.duaCategory,
+          surahNumber: params.surahNumber,
+          ayahNumber: params.ayahNumber,
+          verseId: params.verseId,
         },
       });
       return true;

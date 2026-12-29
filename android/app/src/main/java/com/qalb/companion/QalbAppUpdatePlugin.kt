@@ -115,10 +115,10 @@ class QalbAppUpdatePlugin : Plugin() {
                 pm.getPackageInfo(pkgName, 0)
             }
             val code = PackageInfoCompat.getLongVersionCode(packageInfo)
-            val name = packageInfo.versionName ?: "1.0.0"
+            val name = packageInfo.versionName ?: "3.0.1"
             InstalledVersionInfo(pkgName, code, name)
         } catch (_: Exception) {
-            InstalledVersionInfo(pkgName, 1L, "1.0.0")
+            InstalledVersionInfo(pkgName, 2L, "3.0.1")
         }
     }
 

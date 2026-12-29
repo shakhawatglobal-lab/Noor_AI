@@ -357,6 +357,9 @@ function buildPayloadFromCandidate(candidate: ScheduledPushCandidate): WebPushMe
     category: candidate.category,
     prayerKey: candidate.prayerKey,
     duaCategory: candidate.duaSlot ? duaCategoryMap[candidate.duaSlot] : undefined,
+    surahNumber: candidate.surahNumber,
+    ayahNumber: candidate.ayahNumber,
+    verseId: candidate.verseId,
     timestamp: candidate.targetMs,
   };
 }

@@ -1,5 +1,9 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNoor } from '../../context/NoorContext';
+import {
+  DEFAULT_APP_RUNTIME_CONFIG,
+  readCachedBrandingSnapshot,
+} from '../../utils/appConfig';
 import { resolvePublicAsset } from '../../utils/assetUrl';
 import {
   preloadHeroAsset,
@@ -197,14 +201,21 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
   const { loadingState, prayerTimes, appConfig } = useNoor();
   const prefersReducedMotion = usePrefersReducedMotion();
 
-  // Snapshot initial branding so async remote config refresh mid-splash never causes jarring text swaps or resets
-  const initialBrandingRef = useRef({
-    brandName: appConfig.branding.appName || 'QALB',
-    brandTagline: appConfig.branding.tagline || 'Your Complete Islamic Companion',
-    brandAttribution:
-      appConfig.branding.attributionText || 'Developed by SHAKHAWAT HOSSAIN',
-  });
-  const { brandName, brandTagline, brandAttribution } = initialBrandingRef.current;
+  // Use cached public branding for frame-1 accuracy and reactively update when remote/IndexedDB config hydrates
+  const cachedBranding = useMemo(() => readCachedBrandingSnapshot(), []);
+  const hasHydratedConfig =
+    appConfig.updatedAt !== DEFAULT_APP_RUNTIME_CONFIG.updatedAt ||
+    appConfig.overrideRevision > DEFAULT_APP_RUNTIME_CONFIG.overrideRevision;
+  const activeBranding = hasHydratedConfig
+    ? appConfig.branding
+    : cachedBranding ?? appConfig.branding;
+
+  const brandName = activeBranding.appName || 'QALB';
+  const brandTagline = activeBranding.tagline || 'Your Complete Islamic Companion';
+  const brandAttribution =
+    activeBranding.attributionText !== undefined && activeBranding.attributionText !== null
+      ? activeBranding.attributionText
+      : 'Shakhawat Studio';
 
   const [logoSrc, setLogoSrc] = useState<string>(() =>
     resolvePublicAsset(OFFICIAL_LOGO_ASSET)

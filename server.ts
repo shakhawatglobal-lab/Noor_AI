@@ -6,10 +6,7 @@ import http from 'http';
 import path from 'path';
 import { Readable } from 'stream';
 import { createServer as createViteServer, type Plugin } from 'vite';
-import {
-  validateDefaultAdhanIdInput,
-  validateRamadanConfigInput,
-} from './src/utils/appConfig.ts';
+import { validateAdminConfigPayload } from './src/utils/appConfig.ts';
 import {
   clearSessionCookie,
   createGoogleAuthorizationUrl,
@@ -716,7 +713,7 @@ async function startServer() {
 
   // Public Runtime Configuration & Branding Media
   app.get('/api/config', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const manifest = getLiveContentManifest();
     res.json({
       config: {
@@ -795,6 +792,7 @@ async function startServer() {
   app.get('/api/admin/status', (req, res) => {
     const admin = requireAdmin(req, res);
     if (!admin) return;
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({
       admin,
       bootstrapStatus: getAdminBootstrapStatus(),
@@ -805,6 +803,7 @@ async function startServer() {
   app.get('/api/admin/config', (req, res) => {
     const admin = requireAdmin(req, res);
     if (!admin) return;
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({ config: getAppRuntimeConfig() });
   });
 
@@ -817,22 +816,13 @@ async function startServer() {
         res.status(400).json({ error: 'Configuration payload is required.' });
         return;
       }
-      const rawCfg = payload as Record<string, unknown>;
-      if (Object.prototype.hasOwnProperty.call(rawCfg, 'defaultAdhanId') && rawCfg.defaultAdhanId !== undefined) {
-        const adhanCheck = validateDefaultAdhanIdInput(rawCfg.defaultAdhanId);
-        if (!adhanCheck.valid) {
-          res.status(400).json({ error: adhanCheck.error });
-          return;
-        }
-      }
-      if (Object.prototype.hasOwnProperty.call(rawCfg, 'ramadan') && rawCfg.ramadan !== undefined) {
-        const ramadanCheck = validateRamadanConfigInput(rawCfg.ramadan);
-        if (!ramadanCheck.valid) {
-          res.status(400).json({ error: ramadanCheck.error });
-          return;
-        }
+      const configCheck = validateAdminConfigPayload(payload);
+      if (!configCheck.valid) {
+        res.status(400).json({ error: configCheck.error });
+        return;
       }
       const saved = saveAppRuntimeConfig(payload, admin.email);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.json({ config: saved });
     } catch (err) {
       res.status(400).json({
@@ -845,6 +835,7 @@ async function startServer() {
     const admin = requireAdminMutation(req, res);
     if (!admin) return;
     const config = resetAppRuntimeConfig(admin.email);
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({ config });
   });
 

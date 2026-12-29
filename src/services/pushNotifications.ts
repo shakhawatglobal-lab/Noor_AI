@@ -1,3 +1,4 @@
+import { normalizeAyatReminderConfig } from '../data/ayatOfTheDay';
 import type { UserPreferences } from '../types/noor';
 import { api } from './api';
 import {
@@ -47,7 +48,7 @@ export interface PushSubscriptionStatusView {
   upcomingEvents: Array<{
     dedupeKey: string;
     title: string;
-    category: 'prayer' | 'dua';
+    category: 'prayer' | 'dua' | 'ayat';
     formattedTime: string;
     targetIso: string;
     targetMs: number;
@@ -200,6 +201,8 @@ export function buildPushScheduleSettingsPayload(preferences: UserPreferences) {
         time: dua.night?.time || '21:00',
       },
     },
+    ayatReminder: normalizeAyatReminderConfig(n.ayatReminder),
+    language: preferences.language,
   };
 }
 

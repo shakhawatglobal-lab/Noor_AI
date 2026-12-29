@@ -126,10 +126,26 @@ export interface DuaRemindersConfig {
   night: DuaReminderSlot;
 }
 
+export type AyatReminderFrequency = 'daily' | 'few_per_week';
+export type AyatReminderPeriod = 'morning' | 'afternoon' | 'evening' | 'custom';
+
+export interface AyatReminderConfig {
+  enabled: boolean;
+  frequency: AyatReminderFrequency;
+  period: AyatReminderPeriod;
+  time: string; // HH:MM in 24-hour local time
+  daysOfWeek?: number[]; // 0=Sun..6=Sat for 'few_per_week'
+  language?: AppLanguage | 'app';
+  quietHoursEnabled?: boolean;
+  quietHoursStart?: string; // HH:MM 24-hour local time
+  quietHoursEnd?: string; // HH:MM 24-hour local time
+}
+
 export interface UserPreferences {
   language: AppLanguage;
   theme: ThemeMode;
   appTheme?: AppThemeId;
+  appThemeIsCustom?: boolean;
   heroAnimationEnabled?: boolean;
   location: UserLocation;
   locationAutoMode?: boolean;
@@ -148,6 +164,7 @@ export interface UserPreferences {
     prePrayerReminderEnabled?: boolean;
     exactPrayerTimeEnabled?: boolean;
     duaReminders?: DuaRemindersConfig;
+    ayatReminder?: AyatReminderConfig;
     adhanAudio?: 'silent' | 'chime';
   };
   adhanSettings?: AdhanSettings;

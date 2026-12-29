@@ -25,10 +25,7 @@ import {
 } from '../src/data/libraryValidation.ts';
 import { SURAHS_META } from '../src/data/surahs.ts';
 import { PRINTED_QURAN_PROXY_ALLOWLIST } from '../src/data/printedQuranEditions.ts';
-import {
-  validateDefaultAdhanIdInput,
-  validateRamadanConfigInput,
-} from '../src/utils/appConfig.ts';
+import { validateAdminConfigPayload } from '../src/utils/appConfig.ts';
 import type {
   AIChatMessage,
   AuthMergeStrategy,
@@ -994,18 +991,9 @@ async function routeRequest(
       if (!body.config || typeof body.config !== 'object') {
         return jsonResponse({ error: 'Configuration payload is required.' }, 400);
       }
-      const rawCfg = body.config as Record<string, unknown>;
-      if (Object.prototype.hasOwnProperty.call(rawCfg, 'defaultAdhanId') && rawCfg.defaultAdhanId !== undefined) {
-        const adhanCheck = validateDefaultAdhanIdInput(rawCfg.defaultAdhanId);
-        if (!adhanCheck.valid) {
-          return jsonResponse({ error: adhanCheck.error }, 400);
-        }
-      }
-      if (Object.prototype.hasOwnProperty.call(rawCfg, 'ramadan') && rawCfg.ramadan !== undefined) {
-        const ramadanCheck = validateRamadanConfigInput(rawCfg.ramadan);
-        if (!ramadanCheck.valid) {
-          return jsonResponse({ error: ramadanCheck.error }, 400);
-        }
+      const configCheck = validateAdminConfigPayload(body.config);
+      if (!configCheck.valid) {
+        return jsonResponse({ error: configCheck.error }, 400);
       }
       const saved = await saveAppRuntimeConfig(env.DB, body.config, check.user.email);
       return jsonResponse({ config: saved }, 200, {
@@ -1955,10 +1943,18 @@ async function routeRequest(
       }
       const rawAdj = payload?.hijriAdjustment;
       const hijriAdjustment: -1 | 0 | 1 = rawAdj === -1 || rawAdj === 1 ? rawAdj : 0;
-      const appTheme = payload?.appTheme === 'premium-3d' ? 'premium-3d' : 'classic';
+      const appTheme =
+        payload?.appTheme === 'classic'
+          ? 'classic'
+          : 'premium-3d';
+      const appThemeIsCustom =
+        typeof payload?.appThemeIsCustom === 'boolean'
+          ? payload.appThemeIsCustom
+          : payload?.appTheme === 'classic' || payload?.appTheme === 'premium-3d';
       const normalizedPayload: UserPreferences = {
         ...payload,
         appTheme,
+        appThemeIsCustom,
         hijriAdjustment,
         adhanSettings: normalizeAdhanSettings(payload?.adhanSettings, payload?.notifications),
       };
@@ -3256,7 +3252,7 @@ async function routeRequest(
       let upcomingEvents: Array<{
         dedupeKey: string;
         title: string;
-        category: 'prayer' | 'dua';
+        category: 'prayer' | 'dua' | 'ayat';
         formattedTime: string;
         targetIso: string;
         targetMs: number;

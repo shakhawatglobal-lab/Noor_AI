@@ -24,7 +24,13 @@ export const QalbWidgetBridgeNative =
   registerPlugin<QalbWidgetBridgeNativePlugin>('QalbWidgetBridge');
 
 export type QalbDeepLinkTarget =
-  | { tab: MainTab; tool?: ToolId }
+  | {
+      tab: MainTab;
+      tool?: ToolId;
+      surahNumber?: number;
+      ayahNumber?: number;
+      verseId?: string;
+    }
   | null;
 
 let lastSyncedFingerprint: string | null = null;
@@ -146,11 +152,31 @@ export function parseQalbDeepLink(rawUrl: string | null | undefined): QalbDeepLi
         : trimmed;
     const url = new URL(normalized);
 
+    const parsePositiveInt = (raw: string | null | undefined): number | undefined => {
+      if (!raw) return undefined;
+      const n = Math.floor(Number(raw));
+      return Number.isFinite(n) && n >= 1 ? n : undefined;
+    };
+
     if (url.protocol === 'qalb:') {
       const host = url.hostname.toLowerCase();
       const path = url.pathname.replace(/^\/+/, '').toLowerCase();
       if (host === 'oauth-callback' || path === 'oauth-callback') {
         return null;
+      }
+      if (host === 'quran' || path === 'quran' || path.startsWith('quran/')) {
+        const pathParts = path.split('/').filter(Boolean);
+        const pathSurah =
+          host === 'quran' ? parsePositiveInt(pathParts[0]) : parsePositiveInt(pathParts[1]);
+        const pathAyah =
+          host === 'quran' ? parsePositiveInt(pathParts[1]) : parsePositiveInt(pathParts[2]);
+        const surahNumber = parsePositiveInt(url.searchParams.get('surah')) ?? pathSurah;
+        const ayahNumber = parsePositiveInt(url.searchParams.get('ayah')) ?? pathAyah;
+        const verseId = url.searchParams.get('verseId') || undefined;
+        if (surahNumber && surahNumber <= 114) {
+          return { tab: 'quran', surahNumber, ayahNumber, verseId };
+        }
+        return { tab: 'quran' };
       }
       if (host === 'prayer-times' || path === 'prayer-times' || path === 'tools/prayer-times') {
         return { tab: 'tools', tool: 'prayer-times' };
@@ -169,6 +195,20 @@ export function parseQalbDeepLink(rawUrl: string | null | undefined): QalbDeepLi
 
     const tabParam = url.searchParams.get('tab');
     const toolParam = url.searchParams.get('tool');
+    const surahParam = parsePositiveInt(url.searchParams.get('surah'));
+    const ayahParam = parsePositiveInt(url.searchParams.get('ayah'));
+    const verseIdParam = url.searchParams.get('verseId') || undefined;
+    if ((tabParam === 'quran' || surahParam) && surahParam && surahParam <= 114) {
+      return {
+        tab: 'quran',
+        surahNumber: surahParam,
+        ayahNumber: ayahParam,
+        verseId: verseIdParam,
+      };
+    }
+    if (tabParam === 'quran') {
+      return { tab: 'quran' };
+    }
     if (toolParam === 'prayer-times') {
       return { tab: 'tools', tool: 'prayer-times' };
     }
@@ -179,6 +219,14 @@ export function parseQalbDeepLink(rawUrl: string | null | undefined): QalbDeepLi
       return { tab: 'home' };
     }
   } catch {
+    const quranMatch = /surah=(\d{1,3})(?:&ayah=(\d{1,3}))?/i.exec(trimmed);
+    if (quranMatch) {
+      const s = Number(quranMatch[1]);
+      const a = quranMatch[2] ? Number(quranMatch[2]) : undefined;
+      if (s >= 1 && s <= 114) {
+        return { tab: 'quran', surahNumber: s, ayahNumber: a };
+      }
+    }
     if (trimmed.includes('prayer-times')) {
       return { tab: 'tools', tool: 'prayer-times' };
     }

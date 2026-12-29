@@ -182,6 +182,9 @@ self.addEventListener('push', (event) => {
           category: typeof data.category === 'string' ? data.category : 'prayer',
           prayerKey: typeof data.prayerKey === 'string' ? data.prayerKey : undefined,
           duaCategory: typeof data.duaCategory === 'string' ? data.duaCategory : undefined,
+          surahNumber: typeof data.surahNumber === 'number' ? data.surahNumber : undefined,
+          ayahNumber: typeof data.ayahNumber === 'number' ? data.ayahNumber : undefined,
+          verseId: typeof data.verseId === 'string' ? data.verseId : undefined,
         },
       });
     })()

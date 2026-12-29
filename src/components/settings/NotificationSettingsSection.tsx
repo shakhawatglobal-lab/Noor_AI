@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   Bell,
   BellOff,
   BellRing,
+  BookOpen,
   Check,
   Clock,
   Moon,
@@ -16,10 +17,32 @@ import {
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import { normalizeAdhanSettings } from '../../data/adhanCatalog';
+import {
+  AYAT_REMINDER_PERIOD_TIMES,
+  isMinuteWithinQuietHours,
+  normalizeAyatReminderConfig,
+} from '../../data/ayatOfTheDay';
+import { sendAyatReminderPreviewNotification } from '../../services/ayatReminderService';
 import { openDeviceNotificationSettings } from '../../services/prayerNotifications';
 import { DEFAULT_CLIENT_DUA_REMINDERS } from '../../services/pushNotifications';
-import type { DuaRemindersConfig, ObligatoryPrayerKey } from '../../types/noor';
+import type {
+  AppLanguage,
+  AyatReminderConfig,
+  AyatReminderPeriod,
+  DuaRemindersConfig,
+  ObligatoryPrayerKey,
+} from '../../types/noor';
 import { SurfaceCard } from '../ui/CommonUI';
+
+const WEEKDAY_CHIPS: Array<{ day: number; label: string }> = [
+  { day: 0, label: 'Sun' },
+  { day: 1, label: 'Mon' },
+  { day: 2, label: 'Tue' },
+  { day: 3, label: 'Wed' },
+  { day: 4, label: 'Thu' },
+  { day: 5, label: 'Fri' },
+  { day: 6, label: 'Sat' },
+];
 
 const PRAYER_NAMES: Array<{ key: ObligatoryPrayerKey; label: string }> = [
   { key: 'fajr', label: 'Fajr' },
@@ -43,7 +66,17 @@ export function NotificationSettingsSection() {
     enableWebPush,
     disableWebPush,
     sendTestNotification,
+    openSurahAyah,
   } = useNoor();
+
+  const [ayatPreviewBusy, setAyatPreviewBusy] = useState(false);
+  const [ayatPreviewResult, setAyatPreviewResult] = useState<{
+    message: string;
+    surahNumber: number;
+    ayahNumber: number;
+    surahLabel: string;
+    tone: 'ok' | 'warn';
+  } | null>(null);
 
   const adhan = normalizeAdhanSettings(preferences.adhanSettings, preferences.notifications);
   const notifs = preferences.notifications;
@@ -56,6 +89,13 @@ export function NotificationSettingsSection() {
       ? notifs.exactPrayerTimeEnabled
       : true;
   const duaReminders: DuaRemindersConfig = notifs.duaReminders ?? DEFAULT_CLIENT_DUA_REMINDERS;
+  const ayatReminder: AyatReminderConfig = normalizeAyatReminderConfig(notifs.ayatReminder);
+  const [ayatHour, ayatMinute] = ayatReminder.time.split(':').map(Number);
+  const ayatBlockedByQuietHours =
+    ayatReminder.enabled &&
+    Number.isFinite(ayatHour) &&
+    Number.isFinite(ayatMinute) &&
+    isMinuteWithinQuietHours(ayatHour, ayatMinute, ayatReminder);
 
   const isMasterEnabled = Boolean(notifs.browserEnabled) && notificationPermission === 'granted';
   const isBackgroundPushActive = Boolean(isMasterEnabled && pushStatus?.subscribed);
@@ -76,6 +116,44 @@ export function NotificationSettingsSection() {
         },
       },
     });
+  };
+
+  const updateAyatReminder = (patch: Partial<AyatReminderConfig>) => {
+    const next = normalizeAyatReminderConfig({ ...ayatReminder, ...patch });
+    void updatePreferences({
+      notifications: {
+        ...notifs,
+        ayatReminder: next,
+      },
+    });
+  };
+
+  const toggleAyatDay = (day: number) => {
+    const current = ayatReminder.daysOfWeek ?? [1, 3, 5];
+    const hasDay = current.includes(day);
+    if (hasDay && current.length <= 1) return;
+    const nextDays = hasDay ? current.filter((d) => d !== day) : [...current, day].sort((a, b) => a - b);
+    updateAyatReminder({ daysOfWeek: nextDays });
+  };
+
+  const handleAyatPreview = async () => {
+    setAyatPreviewBusy(true);
+    try {
+      const res = await sendAyatReminderPreviewNotification(preferences);
+      setAyatPreviewResult({
+        message: res.ok
+          ? `Preview sent: ${res.payload.surahLabel}`
+          : res.reason === 'permission_required'
+            ? `Notifications not allowed yet. You can still open ${res.payload.surahLabel} below.`
+            : `Could not display system alert. Ready to open ${res.payload.surahLabel}.`,
+        surahNumber: res.payload.surahNumber,
+        ayahNumber: res.payload.ayahNumber,
+        surahLabel: res.payload.surahLabel,
+        tone: res.ok ? 'ok' : 'warn',
+      });
+    } finally {
+      setAyatPreviewBusy(false);
+    }
   };
 
   return (
@@ -469,6 +547,224 @@ export function NotificationSettingsSection() {
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* Ayat of the Day (Compact Quran Reminder Controls) */}
+      <div className="space-y-3 pt-2 border-t border-sky-200/60 dark:border-sky-400/15">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-[#0C1E38] dark:text-[#F0F7FF] inline-flex items-center gap-1.5">
+              <BookOpen className="h-3.5 w-3.5 text-emerald-500" />
+              <span>Ayat of the Day Reminder</span>
+            </p>
+            <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
+              Verified daily Quran verse; tapping opens the exact Surah &amp; Ayah in QALB
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-pressed={ayatReminder.enabled}
+            onClick={() => updateAyatReminder({ enabled: !ayatReminder.enabled })}
+            className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+              ayatReminder.enabled
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm'
+                : 'border border-sky-300/60 dark:border-sky-400/25 text-[#496584] dark:text-[#98B4D4]'
+            }`}
+          >
+            {ayatReminder.enabled ? 'On' : 'Off'}
+          </button>
+        </div>
+
+        <div className={`rounded-xl border border-sky-300/45 dark:border-sky-400/20 p-3 space-y-3 bg-white/60 dark:bg-[#09152B] ${ayatReminder.enabled ? '' : 'opacity-65'}`}>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <label className="space-y-1 text-[11px] text-[#496584] dark:text-[#98B4D4]">
+              <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">Frequency</span>
+              <select
+                value={ayatReminder.frequency}
+                disabled={!ayatReminder.enabled}
+                onChange={(e) =>
+                  updateAyatReminder({
+                    frequency: e.target.value === 'few_per_week' ? 'few_per_week' : 'daily',
+                  })
+                }
+                className="w-full min-h-[36px] rounded-lg border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+              >
+                <option value="daily">Once daily</option>
+                <option value="few_per_week">Few times a week</option>
+              </select>
+            </label>
+
+            <label className="space-y-1 text-[11px] text-[#496584] dark:text-[#98B4D4]">
+              <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">Preferred time</span>
+              <select
+                value={ayatReminder.period}
+                disabled={!ayatReminder.enabled}
+                onChange={(e) => {
+                  const nextPeriod = e.target.value as AyatReminderPeriod;
+                  updateAyatReminder({
+                    period: nextPeriod,
+                    ...(nextPeriod !== 'custom'
+                      ? { time: AYAT_REMINDER_PERIOD_TIMES[nextPeriod] }
+                      : {}),
+                  });
+                }}
+                className="w-full min-h-[36px] rounded-lg border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+              >
+                <option value="morning">Morning (08:30)</option>
+                <option value="afternoon">Afternoon (14:30)</option>
+                <option value="evening">Evening (19:30)</option>
+                <option value="custom">Custom time</option>
+              </select>
+            </label>
+
+            <label className="space-y-1 text-[11px] text-[#496584] dark:text-[#98B4D4]">
+              <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">Language</span>
+              <select
+                value={ayatReminder.language}
+                disabled={!ayatReminder.enabled}
+                onChange={(e) =>
+                  updateAyatReminder({ language: e.target.value as AppLanguage | 'app' })
+                }
+                className="w-full min-h-[36px] rounded-lg border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] px-2.5 text-xs text-[#0C1E38] dark:text-[#F0F7FF]"
+              >
+                <option value="app">Follow app language</option>
+                <option value="en">English</option>
+                <option value="bn">বাংলা</option>
+                <option value="ar">العربية</option>
+              </select>
+            </label>
+          </div>
+
+          {ayatReminder.frequency === 'few_per_week' && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {WEEKDAY_CHIPS.map((wd) => {
+                const selected = (ayatReminder.daysOfWeek ?? [1, 3, 5]).includes(wd.day);
+                return (
+                  <button
+                    key={wd.day}
+                    type="button"
+                    disabled={!ayatReminder.enabled}
+                    aria-pressed={selected}
+                    onClick={() => toggleAyatDay(wd.day)}
+                    className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50 ${
+                      selected
+                        ? 'bg-emerald-500/15 border border-emerald-500/45 text-emerald-800 dark:text-emerald-200'
+                        : 'border border-sky-300/45 dark:border-sky-400/20 text-[#496584] dark:text-[#98B4D4]'
+                    }`}
+                  >
+                    {wd.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-sky-200/50 dark:border-sky-400/10">
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#496584] dark:text-[#98B4D4]">
+              <label className="inline-flex items-center gap-1.5">
+                <span>Time</span>
+                <input
+                  type="time"
+                  value={ayatReminder.time}
+                  disabled={!ayatReminder.enabled}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      updateAyatReminder({ period: 'custom', time: e.target.value });
+                    }
+                  }}
+                  className="rounded-lg border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] px-2 py-1 text-xs font-mono-num text-[#0C1E38] dark:text-[#F0F7FF] disabled:opacity-50"
+                />
+              </label>
+
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ayatReminder.quietHoursEnabled}
+                  disabled={!ayatReminder.enabled}
+                  onChange={(e) => updateAyatReminder({ quietHoursEnabled: e.target.checked })}
+                  className="accent-emerald-600"
+                />
+                <span>Quiet hours</span>
+              </label>
+
+              {ayatReminder.quietHoursEnabled && (
+                <div className="inline-flex items-center gap-1">
+                  <input
+                    type="time"
+                    aria-label="Quiet hours start"
+                    value={ayatReminder.quietHoursStart}
+                    disabled={!ayatReminder.enabled}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        updateAyatReminder({ quietHoursStart: e.target.value });
+                      }
+                    }}
+                    className="rounded-lg border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] px-1.5 py-0.5 text-[11px] font-mono-num text-[#0C1E38] dark:text-[#F0F7FF]"
+                  />
+                  <span>–</span>
+                  <input
+                    type="time"
+                    aria-label="Quiet hours end"
+                    value={ayatReminder.quietHoursEnd}
+                    disabled={!ayatReminder.enabled}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        updateAyatReminder({ quietHoursEnd: e.target.value });
+                      }
+                    }}
+                    className="rounded-lg border border-sky-300/60 dark:border-sky-400/25 bg-white dark:bg-[#0D1E3A] px-1.5 py-0.5 text-[11px] font-mono-num text-[#0C1E38] dark:text-[#F0F7FF]"
+                  />
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={ayatPreviewBusy}
+              onClick={() => void handleAyatPreview()}
+              className="min-h-[34px] px-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-emerald-500/15 disabled:opacity-60"
+            >
+              <Send className="h-3 w-3" />
+              <span>{ayatPreviewBusy ? 'Sending…' : 'Preview Ayat'}</span>
+            </button>
+          </div>
+
+          {ayatBlockedByQuietHours && (
+            <p className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Selected time ({ayatReminder.time}) is inside quiet hours ({ayatReminder.quietHoursStart}–{ayatReminder.quietHoursEnd}); reminders are paused until you adjust the time.
+              </span>
+            </p>
+          )}
+
+          {ayatPreviewResult && (
+            <div
+              className={`rounded-lg border px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+                ayatPreviewResult.tone === 'ok'
+                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                  : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+              }`}
+            >
+              <span>{ayatPreviewResult.message}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  openSurahAyah(ayatPreviewResult.surahNumber, ayatPreviewResult.ayahNumber)
+                }
+                className="font-semibold underline underline-offset-2 cursor-pointer whitespace-nowrap"
+              >
+                Open Verse
+              </button>
+            </div>
+          )}
+
+          <p className="text-[10.5px] text-[#5B7490] dark:text-[#86A3C2]">
+            {pushPlatform.isNativeApp
+              ? 'Android APK schedules native background alarms automatically (separate from prayer/Adhan alerts).'
+              : 'Web/PWA uses Web Push when enabled for closed-app delivery, and local timers while QALB is open.'}
+          </p>
         </div>
       </div>
 

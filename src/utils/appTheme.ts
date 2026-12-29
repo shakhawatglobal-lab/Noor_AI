@@ -9,10 +9,12 @@ export interface AppThemeDefinition {
   accentSwatch: [string, string, string];
 }
 
-export const DEFAULT_APP_THEME: AppThemeId = 'classic';
+export const DEFAULT_APP_THEME: AppThemeId = 'premium-3d';
 
 export function normalizeAppTheme(value: unknown): AppThemeId {
-  return value === 'premium-3d' ? 'premium-3d' : 'classic';
+  if (value === 'classic') return 'classic';
+  if (value === 'premium-3d') return 'premium-3d';
+  return DEFAULT_APP_THEME;
 }
 
 export const APP_THEMES: AppThemeDefinition[] = [
@@ -24,9 +26,9 @@ export const APP_THEMES: AppThemeDefinition[] = [
       ar: 'قلب الكلاسيكي',
     },
     badge: {
-      en: 'Original Default',
-      bn: 'মূল ডিজাইন',
-      ar: 'الافتراضي الأصلي',
+      en: 'Classic Design',
+      bn: 'ক্লাসিক ডিজাইন',
+      ar: 'التصميم الكلاسيكي',
     },
     tagline: {
       en: 'Clean sanctuary & deep sapphire aesthetic',
@@ -48,9 +50,9 @@ export const APP_THEMES: AppThemeDefinition[] = [
       ar: 'قلب بريميوم ثلاثي الأبعاد',
     },
     badge: {
-      en: 'New · 3D Glass',
-      bn: 'নতুন · 3D গ্লাস',
-      ar: 'جديد · زجاج 3D',
+      en: 'Default · 3D Glass',
+      bn: 'ডিফল্ট · 3D গ্লাস',
+      ar: 'الافتراضي · زجاج 3D',
     },
     tagline: {
       en: 'Layered frosted glass, living mosque & 3D depth',
@@ -67,5 +69,9 @@ export const APP_THEMES: AppThemeDefinition[] = [
 ];
 
 export function getAppThemeDefinition(id: AppThemeId): AppThemeDefinition {
-  return APP_THEMES.find((item) => item.id === id) ?? APP_THEMES[0];
+  return (
+    APP_THEMES.find((item) => item.id === id) ??
+    APP_THEMES.find((item) => item.id === DEFAULT_APP_THEME) ??
+    APP_THEMES[0]
+  );
 }

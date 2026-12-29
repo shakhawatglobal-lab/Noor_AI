@@ -66,6 +66,8 @@ const PrintedQuranGallery = lazy(() =>
 export function QuranModule() {
   const {
     selectedSurahToOpen,
+    requestedAyahToOpen,
+    clearRequestedAyahToOpen,
     quranSubView,
     setQuranSubView,
     openNobleQuran,
@@ -106,6 +108,12 @@ export function QuranModule() {
   const [sharedAyahId, setSharedAyahId] = useState<string | null>(null);
   const [openAyahMenuId, setOpenAyahMenuId] = useState<number | null>(null);
   const [topNavConfirmWrap, setTopNavConfirmWrap] = useState<'start' | 'end' | null>(null);
+  const [highlightedAyah, setHighlightedAyah] = useState<{
+    surahNumber: number;
+    ayahNumber: number;
+  } | null>(null);
+  const highlightClearTimerRef = useRef<number | null>(null);
+  const lastHandledAyahTokenRef = useRef<number | null>(null);
 
   useEffect(() => {
     setOpenAyahMenuId(null);
@@ -215,9 +223,64 @@ export function QuranModule() {
     preferences.quranReadingMode === 'mushaf' ? 'mushaf' : 'verse';
   const lastRestoredKeyRef = useRef<string | null>(null);
 
+  // Clear any pending highlight fade timer on unmount
+  useEffect(() => {
+    return () => {
+      if (highlightClearTimerRef.current !== null) {
+        window.clearTimeout(highlightClearTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Scroll to and temporarily highlight an exact Ayah requested by an Ayat of the Day notification
+  // without overwriting saved readingProgress or bookmarks.
+  useEffect(() => {
+    if (!requestedAyahToOpen || !surahDetail || loadingSurah) return;
+    if (requestedAyahToOpen.surahNumber !== surahDetail.meta.number) return;
+    if (lastHandledAyahTokenRef.current === requestedAyahToOpen.token) return;
+
+    lastHandledAyahTokenRef.current = requestedAyahToOpen.token;
+    lastRestoredKeyRef.current = `${surahDetail.meta.number}:${readingMode}`;
+
+    const targetSurah = requestedAyahToOpen.surahNumber;
+    const targetAyah = requestedAyahToOpen.ayahNumber;
+    const targetId =
+      readingMode === 'mushaf' ? `mushaf-ayah-${targetAyah}` : `ayah-${targetAyah}`;
+
+    setHighlightedAyah({ surahNumber: targetSurah, ayahNumber: targetAyah });
+    if (highlightClearTimerRef.current !== null) {
+      window.clearTimeout(highlightClearTimerRef.current);
+    }
+    highlightClearTimerRef.current = window.setTimeout(() => {
+      setHighlightedAyah((cur) =>
+        cur && cur.surahNumber === targetSurah && cur.ayahNumber === targetAyah ? null : cur
+      );
+      highlightClearTimerRef.current = null;
+    }, 6500);
+
+    const scrollTimer = window.setTimeout(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      clearRequestedAyahToOpen();
+    }, 110);
+
+    return () => window.clearTimeout(scrollTimer);
+  }, [
+    requestedAyahToOpen,
+    surahDetail,
+    loadingSurah,
+    readingMode,
+    clearRequestedAyahToOpen,
+  ]);
+
   // Restore saved last reading position when Surah finishes loading or reading mode toggles
   useEffect(() => {
     if (!surahDetail || loadingSurah) return;
+    if (requestedAyahToOpen?.surahNumber === surahDetail.meta.number) {
+      return;
+    }
     if (
       readingProgress.surahNumber !== surahDetail.meta.number ||
       readingProgress.ayahNumber <= 1
@@ -243,6 +306,7 @@ export function QuranModule() {
     surahDetail,
     loadingSurah,
     readingMode,
+    requestedAyahToOpen,
     readingProgress.surahNumber,
     readingProgress.ayahNumber,
   ]);
@@ -1178,6 +1242,11 @@ export function QuranModule() {
             jumpAyah={jumpAyah}
             onJumpAyahChange={setJumpAyah}
             onJumpToAyah={handleJumpToAyah}
+            highlightedAyahNumber={
+              highlightedAyah && highlightedAyah.surahNumber === meta.number
+                ? highlightedAyah.ayahNumber
+                : null
+            }
             t={t}
           />
         ) : (
@@ -1314,6 +1383,9 @@ export function QuranModule() {
                       const isCurrentProgress =
                         readingProgress.surahNumber === surahDetail.meta.number &&
                         readingProgress.ayahNumber === ayah.numberInSurah;
+                      const isAyatHighlighted =
+                        highlightedAyah?.surahNumber === surahDetail.meta.number &&
+                        highlightedAyah?.ayahNumber === ayah.numberInSurah;
                       const isShared =
                         sharedAyahId ===
                         `${surahDetail.meta.number}:${ayah.numberInSurah}`;
@@ -1326,12 +1398,14 @@ export function QuranModule() {
                           aria-label={`Ayah ${surahDetail.meta.number}:${ayah.numberInSurah}`}
                           className={`${
                             isCompact ? 'py-5 space-y-3' : 'py-7 sm:py-8 space-y-4'
-                          } first:pt-2 last:pb-3 rounded-2xl transition-colors ${
-                            isPlayingThis
-                              ? 'bg-[#0F5C56]/[0.06] dark:bg-[#6CBDB4]/[0.08] px-3 -mx-3'
-                              : isCurrentProgress
-                                ? 'bg-[#B5944E]/[0.07] dark:bg-[#D4B572]/[0.07] px-3 -mx-3'
-                                : ''
+                          } first:pt-2 last:pb-3 rounded-2xl transition-all duration-500 ${
+                            isAyatHighlighted
+                              ? 'bg-emerald-500/[0.09] dark:bg-emerald-400/[0.12] ring-2 ring-emerald-500/55 dark:ring-[#D4B572]/60 px-3 -mx-3'
+                              : isPlayingThis
+                                ? 'bg-[#0F5C56]/[0.06] dark:bg-[#6CBDB4]/[0.08] px-3 -mx-3'
+                                : isCurrentProgress
+                                  ? 'bg-[#B5944E]/[0.07] dark:bg-[#D4B572]/[0.07] px-3 -mx-3'
+                                  : ''
                           }`}
                         >
                           {/* Top Row: Ayah Badge + Bookmark, Audio Play, More Options */}
@@ -1339,20 +1413,30 @@ export function QuranModule() {
                             <div className="flex items-center gap-2 min-w-0">
                               <span
                                 className={`inline-flex items-center justify-center min-w-[30px] h-[30px] px-2 rounded-lg border font-mono-num text-xs font-semibold tabular-nums ${
-                                  isPlayingThis
-                                    ? 'border-[#0F5C56]/40 bg-[#0F5C56]/10 text-[#0F5C56] dark:border-[#6CBDB4]/40 dark:bg-[#6CBDB4]/15 dark:text-[#8ED1C6]'
-                                    : isCurrentProgress
-                                      ? 'border-[#B5944E]/45 bg-[#B5944E]/12 text-[#8C6D2C] dark:border-[#D4B572]/45 dark:bg-[#D4B572]/14 dark:text-[#E6C987]'
-                                      : 'border-[#0F5C56]/16 dark:border-[#D4B572]/22 bg-[#F5F0E4]/70 dark:bg-[#13232A]/70 text-[#2E524E] dark:text-[#C5D6D2]'
+                                  isAyatHighlighted
+                                    ? 'border-emerald-500/60 bg-emerald-500/18 text-emerald-800 dark:border-[#D4B572]/60 dark:bg-[#D4B572]/20 dark:text-[#F4DEAA]'
+                                    : isPlayingThis
+                                      ? 'border-[#0F5C56]/40 bg-[#0F5C56]/10 text-[#0F5C56] dark:border-[#6CBDB4]/40 dark:bg-[#6CBDB4]/15 dark:text-[#8ED1C6]'
+                                      : isCurrentProgress
+                                        ? 'border-[#B5944E]/45 bg-[#B5944E]/12 text-[#8C6D2C] dark:border-[#D4B572]/45 dark:bg-[#D4B572]/14 dark:text-[#E6C987]'
+                                        : 'border-[#0F5C56]/16 dark:border-[#D4B572]/22 bg-[#F5F0E4]/70 dark:bg-[#13232A]/70 text-[#2E524E] dark:text-[#C5D6D2]'
                                 }`}
                               >
                                 {ayah.numberInSurah}
                               </span>
-                              {isCurrentProgress && (
+                              {isAyatHighlighted ? (
+                                <span className="text-[11px] font-semibold text-emerald-700 dark:text-[#E6C987] whitespace-nowrap">
+                                  {preferences.language === 'bn'
+                                    ? 'আজকের আয়াত'
+                                    : preferences.language === 'ar'
+                                      ? 'آية اليوم'
+                                      : 'Ayat of the Day'}
+                                </span>
+                              ) : isCurrentProgress ? (
                                 <span className="text-[11px] font-medium text-[#8C6D2C] dark:text-[#D4B572] whitespace-nowrap">
                                   Last read
                                 </span>
-                              )}
+                              ) : null}
                             </div>
 
                             <div className="flex items-center gap-0.5 shrink-0">

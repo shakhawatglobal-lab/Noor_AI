@@ -14,9 +14,11 @@ import {
 import {
   APP_ANNOUNCEMENTS,
 } from '../data/appUpdates';
+import { SURAHS_META } from '../data/surahs';
 import { VERIFIED_TASBIH_PRESETS } from '../data/tasbihPresets';
 import { api, ApiError, getApiOrigin, setApiAuthToken } from '../services/api';
 import { adhanPlayer, type AdhanPlayerState } from '../services/adhanPlayer';
+import { scheduleAyatOfTheDayReminders } from '../services/ayatReminderService';
 import {
   checkLocationPermission,
   getDeviceCoordinates,
@@ -99,9 +101,10 @@ import {
   resolveConfigPreferencesPatch,
   resolveEffectiveAppTheme,
   resolveRemoteDefaultAdhanPatch,
+  writeCachedBrandingSnapshot,
   type ConfigSyncState,
 } from '../utils/appConfig';
-import { normalizeAppTheme } from '../utils/appTheme';
+import { DEFAULT_APP_THEME, normalizeAppTheme } from '../utils/appTheme';
 
 function readConfigSyncState(): ConfigSyncState {
   const empty: ConfigSyncState = {
@@ -255,9 +258,18 @@ function getInitialDeepLinkState(): {
   tool: ToolId;
   duaCategory: DeepLinkDuaCategory | null;
   settingsSection: SettingsDeepLinkSection | null;
+  surahNumber: number | null;
+  ayahNumber: number | null;
 } {
   if (typeof window === 'undefined') {
-    return { tab: 'home', tool: 'overview', duaCategory: null, settingsSection: null };
+    return {
+      tab: 'home',
+      tool: 'overview',
+      duaCategory: null,
+      settingsSection: null,
+      surahNumber: null,
+      ayahNumber: null,
+    };
   }
   const params = new URLSearchParams(window.location.search);
   const rawTab = params.get('tab') as MainTab | null;
@@ -268,6 +280,19 @@ function getInitialDeepLinkState(): {
     params.get('deepLink') ?? window.location.href
   );
 
+  const rawSurahNum = Number(params.get('surah') ?? rawWidgetLink?.surahNumber ?? 0);
+  const surahMeta =
+    Number.isInteger(rawSurahNum) && rawSurahNum >= 1 && rawSurahNum <= 114
+      ? SURAHS_META.find((s) => s.number === rawSurahNum)
+      : undefined;
+  const surahNumber = surahMeta ? surahMeta.number : null;
+
+  const rawAyahNum = Number(params.get('ayah') ?? rawWidgetLink?.ayahNumber ?? 0);
+  const ayahNumber =
+    surahMeta && Number.isInteger(rawAyahNum) && rawAyahNum >= 1 && rawAyahNum <= surahMeta.ayahCount
+      ? rawAyahNum
+      : null;
+
   const tool: ToolId =
     rawTool && VALID_TOOLS.has(rawTool)
       ? rawTool
@@ -277,18 +302,20 @@ function getInitialDeepLinkState(): {
   const tab: MainTab =
     rawTab && VALID_TABS.has(rawTab)
       ? rawTab
-      : rawTool && VALID_TOOLS.has(rawTool)
-        ? 'tools'
-        : rawWidgetLink?.tab && VALID_TABS.has(rawWidgetLink.tab)
-          ? rawWidgetLink.tab
-          : 'home';
+      : surahNumber !== null
+        ? 'quran'
+        : rawTool && VALID_TOOLS.has(rawTool)
+          ? 'tools'
+          : rawWidgetLink?.tab && VALID_TABS.has(rawWidgetLink.tab)
+            ? rawWidgetLink.tab
+            : 'home';
   const duaCategory: DeepLinkDuaCategory | null =
     rawCategory === 'Morning' || rawCategory === 'Evening' || rawCategory === 'Sleep'
       ? rawCategory
       : null;
   const settingsSection: SettingsDeepLinkSection | null =
     rawSection && VALID_SETTINGS_SECTIONS.has(rawSection) ? rawSection : null;
-  return { tab, tool, duaCategory, settingsSection };
+  return { tab, tool, duaCategory, settingsSection, surahNumber, ayahNumber };
 }
 
 function getAnnouncementSessionStorageKey(scope: string): string {
@@ -328,7 +355,8 @@ function writeSessionDeferredId(scope: string, announcementId: string): Set<stri
 const FALLBACK_PREFS: UserPreferences = {
   language: 'en',
   theme: 'dark',
-  appTheme: 'classic',
+  appTheme: DEFAULT_APP_THEME,
+  appThemeIsCustom: false,
   heroAnimationEnabled: true,
   location: {
     city: 'Dhaka',
@@ -449,10 +477,19 @@ function sanitizePreferences(raw?: Partial<UserPreferences>): UserPreferences {
     },
     mergedLocation
   );
+  const rawAppTheme = raw?.appTheme;
+  const hasExplicitRawTheme = rawAppTheme === 'classic' || rawAppTheme === 'premium-3d';
+  const resolvedAppThemeIsCustom =
+    typeof raw?.appThemeIsCustom === 'boolean'
+      ? raw.appThemeIsCustom
+      : hasExplicitRawTheme
+        ? true
+        : false;
   return {
     ...FALLBACK_PREFS,
     ...(raw ?? {}),
-    appTheme: normalizeAppTheme(raw?.appTheme),
+    appTheme: hasExplicitRawTheme ? rawAppTheme : DEFAULT_APP_THEME,
+    appThemeIsCustom: resolvedAppThemeIsCustom,
     heroAnimationEnabled: raw?.heroAnimationEnabled !== false,
     locationAutoMode: raw?.locationAutoMode !== false,
     quranReadingMode: raw?.quranReadingMode === 'mushaf' ? 'mushaf' : 'verse',
@@ -557,6 +594,9 @@ interface NoorContextValue {
   openPrintedQuran: () => void;
   selectedSurahToOpen: number | null;
   openSurah: (surahNumber: number) => void;
+  requestedAyahToOpen: { surahNumber: number; ayahNumber: number; token: number } | null;
+  openSurahAyah: (surahNumber: number, ayahNumber?: number | null) => void;
+  clearRequestedAyahToOpen: () => void;
   prefilledAiPrompt: string;
   askAiWithPrompt: (prompt: string) => void;
   clearPrefilledAiPrompt: () => void;
@@ -775,7 +815,23 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   const [requestedSettingsSection, setRequestedSettingsSection] =
     useState<SettingsDeepLinkSection | null>(() => initialDeepLink.settingsSection);
   const [quranSubView, setQuranSubView] = useState<QuranSubView>('digital');
-  const [selectedSurahToOpen, setSelectedSurahToOpen] = useState<number | null>(null);
+  const [selectedSurahToOpen, setSelectedSurahToOpen] = useState<number | null>(
+    () => initialDeepLink.surahNumber
+  );
+  const [requestedAyahToOpen, setRequestedAyahToOpen] = useState<{
+    surahNumber: number;
+    ayahNumber: number;
+    token: number;
+  } | null>(() =>
+    initialDeepLink.surahNumber && initialDeepLink.ayahNumber
+      ? {
+          surahNumber: initialDeepLink.surahNumber,
+          ayahNumber: initialDeepLink.ayahNumber,
+          token: 1,
+        }
+      : null
+  );
+  const ayahOpenTokenRef = useRef<number>(1);
   const [prefilledAiPrompt, setPrefilledAiPrompt] = useState('');
 
   const [loadingState, setLoadingState] = useState(true);
@@ -1153,6 +1209,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       const hydratedConfig = normalizeAppRuntimeConfig(storedConfig ?? DEFAULT_APP_RUNTIME_CONFIG);
       appConfigRef.current = hydratedConfig;
       setAppConfig(hydratedConfig);
+      if (storedConfig) {
+        writeCachedBrandingSnapshot(hydratedConfig);
+      }
 
       if (storedLastGps && Number.isFinite(storedLastGps.latitude) && Number.isFinite(storedLastGps.longitude)) {
         lastGpsFallbackRef.current = storedLastGps;
@@ -1245,6 +1304,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             preferences: sanitizePreferences({
               ...FALLBACK_PREFS,
               appTheme: resolveEffectiveAppTheme(hydratedConfig.themes.defaultTheme, hydratedConfig),
+              appThemeIsCustom: false,
               theme: hydratedConfig.themes.defaultColorMode,
               language: hydratedConfig.themes.defaultLanguage,
               location: lastGpsFallbackRef.current ?? FALLBACK_PREFS.location,
@@ -1263,6 +1323,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
             preferences: sanitizePreferences({
               ...FALLBACK_PREFS,
               appTheme: resolveEffectiveAppTheme(hydratedConfig.themes.defaultTheme, hydratedConfig),
+              appThemeIsCustom: false,
               theme: hydratedConfig.themes.defaultColorMode,
               language: hydratedConfig.themes.defaultLanguage,
               location: lastGpsFallbackRef.current ?? FALLBACK_PREFS.location,
@@ -1300,6 +1361,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           freshServerConfig = freshConfig;
           appConfigRef.current = freshConfig;
           setAppConfig(freshConfig);
+          writeCachedBrandingSnapshot(freshConfig);
           void offlineDb.saveAppConfig(freshConfig);
 
           const curPrefs = stateSnapshotRef.current.preferences;
@@ -1356,13 +1418,23 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           return { snapshot: snap, changed: false };
         }
         const incomingPrefs = sanitizePreferences(snap.preferences);
-        const mergedPatch: Partial<UserPreferences> = { ...pendingConfigPrefsPatch };
-        const clampedTheme = resolveEffectiveAppTheme(
-          mergedPatch.appTheme ?? incomingPrefs.appTheme,
-          freshServerConfig
+        const overlayPatchResult = resolveConfigPreferencesPatch(
+          freshServerConfig,
+          incomingPrefs,
+          readConfigSyncState()
         );
-        if (clampedTheme !== incomingPrefs.appTheme) {
-          mergedPatch.appTheme = clampedTheme;
+        const mergedPatch: Partial<UserPreferences> = { ...overlayPatchResult.patch };
+        if (
+          pendingConfigPrefsPatch.theme !== undefined &&
+          freshServerConfig.themes.forcedKeys.includes('theme')
+        ) {
+          mergedPatch.theme = pendingConfigPrefsPatch.theme;
+        }
+        if (
+          pendingConfigPrefsPatch.language !== undefined &&
+          freshServerConfig.themes.forcedKeys.includes('language')
+        ) {
+          mergedPatch.language = pendingConfigPrefsPatch.language;
         }
         const adhanPatchOverlay = resolveRemoteDefaultAdhanPatch(
           freshServerConfig,
@@ -1724,6 +1796,20 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     prayerTimes?.locationDate,
   ]);
 
+  // Schedule Ayat of the Day reminders (native Android AlarmManager or web/PWA timer)
+  useEffect(() => {
+    const res = scheduleAyatOfTheDayReminders({ preferences });
+    return () => {
+      res.cleanup();
+    };
+  }, [
+    preferences.notifications.ayatReminder,
+    preferences.notifications.browserEnabled,
+    preferences.language,
+    preferences.location.timezone,
+    notificationPermission,
+  ]);
+
   // Synchronize QALB's canonical prayer widget payload (IndexedDB + iOS App Group / Android SharedPreferences)
   useEffect(() => {
     if (loadingState) return;
@@ -1749,15 +1835,48 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     preferences.theme,
   ]);
 
-  // Listen for native widget deep links (qalb://home, qalb://prayer-times)
+  const openSurahAyah = useCallback((surahNumber: number, ayahNumber?: number | null) => {
+    const surahMeta = SURAHS_META.find((s) => s.number === Math.floor(surahNumber));
+    if (!surahMeta) return;
+    const validAyah =
+      typeof ayahNumber === 'number' &&
+      Number.isInteger(ayahNumber) &&
+      ayahNumber >= 1 &&
+      ayahNumber <= surahMeta.ayahCount
+        ? ayahNumber
+        : null;
+    setQuranSubView('digital');
+    setSelectedSurahToOpen(surahMeta.number);
+    if (validAyah !== null) {
+      ayahOpenTokenRef.current += 1;
+      setRequestedAyahToOpen({
+        surahNumber: surahMeta.number,
+        ayahNumber: validAyah,
+        token: ayahOpenTokenRef.current,
+      });
+    } else {
+      setRequestedAyahToOpen(null);
+    }
+    setActiveTab('quran');
+  }, []);
+
+  const clearRequestedAyahToOpen = useCallback(() => {
+    setRequestedAyahToOpen(null);
+  }, []);
+
+  // Listen for native widget & Ayat notification deep links (qalb://home, qalb://prayer-times, qalb://quran?surah=2&ayah=255)
   useEffect(() => {
     return subscribeNativeWidgetDeepLinks((target) => {
+      if (target.tab === 'quran' && target.surahNumber) {
+        openSurahAyah(target.surahNumber, target.ayahNumber ?? null);
+        return;
+      }
       setActiveTab(target.tab);
       if (target.tool && VALID_TOOLS.has(target.tool)) {
         setActiveTool(target.tool);
       }
     });
-  }, []);
+  }, [openSurahAyah]);
 
   const updatePreferences = useCallback(
     async (patch: Partial<UserPreferences>) => {
@@ -2223,6 +2342,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
               url?: string;
               category?: string;
               duaCategory?: DeepLinkDuaCategory;
+              surahNumber?: number;
+              ayahNumber?: number;
+              verseId?: string;
             };
           }
         | undefined;
@@ -2230,6 +2352,24 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
       if (payload.type === 'NOOR_NOTIFICATION_NAVIGATE') {
         const data = payload.data ?? {};
+        if (data.category === 'ayat' || typeof data.surahNumber === 'number') {
+          const parsedUrl = typeof data.url === 'string' ? parseQalbDeepLink(data.url) : null;
+          const surahNum =
+            typeof data.surahNumber === 'number' ? data.surahNumber : parsedUrl?.surahNumber;
+          const ayahNum =
+            typeof data.ayahNumber === 'number' ? data.ayahNumber : parsedUrl?.ayahNumber;
+          if (typeof surahNum === 'number' && surahNum >= 1 && surahNum <= 114) {
+            openSurahAyah(surahNum, ayahNum ?? null);
+            return;
+          }
+        }
+        if (typeof data.url === 'string') {
+          const parsedUrl = parseQalbDeepLink(data.url);
+          if (parsedUrl?.tab === 'quran' && parsedUrl.surahNumber) {
+            openSurahAyah(parsedUrl.surahNumber, parsedUrl.ayahNumber ?? null);
+            return;
+          }
+        }
         if (data.duaCategory === 'Morning' || data.duaCategory === 'Evening' || data.duaCategory === 'Sleep') {
           setActiveTab('tools');
           setActiveTool('dua');
@@ -2261,7 +2401,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     return () => {
       navigator.serviceWorker.removeEventListener('message', handleSwMessage);
     };
-  }, [refreshPushStatus]);
+  }, [refreshPushStatus, openSurahAyah]);
 
   const enableWebPush = useCallback(async () => {
     setPushLoading(true);
@@ -2540,6 +2680,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       });
       await updatePreferences({
         appTheme: effective,
+        appThemeIsCustom: true,
       });
     },
     [updatePreferences]
@@ -2555,6 +2696,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     });
     void updatePreferences({
       appTheme: next,
+      appThemeIsCustom: true,
     });
   }, [updatePreferences]);
 
@@ -3591,6 +3733,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
           preferences: sanitizePreferences({
             ...FALLBACK_PREFS,
             appTheme: resolveEffectiveAppTheme(activeCfg.themes.defaultTheme, activeCfg),
+            appThemeIsCustom: false,
             theme: activeCfg.themes.defaultColorMode,
             language: activeCfg.themes.defaultLanguage,
           }),
@@ -3899,11 +4042,13 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
   const openNobleQuran = useCallback(() => {
     setSelectedSurahToOpen(null);
+    setRequestedAyahToOpen(null);
     setQuranSubView('digital');
     setActiveTab('quran');
   }, []);
 
   const openSurah = useCallback((surahNumber: number) => {
+    setRequestedAyahToOpen(null);
     setQuranSubView('digital');
     setSelectedSurahToOpen(surahNumber);
     setActiveTab('quran');
@@ -3911,6 +4056,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
   const openPrintedQuran = useCallback(() => {
     setSelectedSurahToOpen(null);
+    setRequestedAyahToOpen(null);
     setQuranSubView('printed');
     setActiveTab('quran');
   }, []);
@@ -4152,23 +4298,17 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
 
   const applyPublishedAppConfig = useCallback(
     async (nextConfig: AppRuntimeConfig) => {
-      const prevConfig = appConfigRef.current;
       const normalized = normalizeAppRuntimeConfig(nextConfig);
       appConfigRef.current = normalized;
       setAppConfig(normalized);
+      writeCachedBrandingSnapshot(normalized);
       await offlineDb.saveAppConfig(normalized);
 
       const curPrefs = stateSnapshotRef.current.preferences;
-      const defaultThemeChanged =
-        prevConfig.themes.defaultTheme !== normalized.themes.defaultTheme;
       const configSync = resolveConfigPreferencesPatch(
         normalized,
         curPrefs,
-        readConfigSyncState(),
-        {
-          forceApplyDefaultTheme:
-            defaultThemeChanged || normalized.themes.forcedKeys.includes('appTheme'),
-        }
+        readConfigSyncState()
       );
 
       writeConfigSyncState({
@@ -4271,6 +4411,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       openPrintedQuran,
       selectedSurahToOpen,
       openSurah,
+      requestedAyahToOpen,
+      openSurahAyah,
+      clearRequestedAyahToOpen,
       prefilledAiPrompt,
       askAiWithPrompt,
       clearPrefilledAiPrompt,
@@ -4403,6 +4546,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       openPrintedQuran,
       selectedSurahToOpen,
       openSurah,
+      requestedAyahToOpen,
+      openSurahAyah,
+      clearRequestedAyahToOpen,
       prefilledAiPrompt,
       askAiWithPrompt,
       clearPrefilledAiPrompt,
