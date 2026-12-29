@@ -33,9 +33,12 @@ import {
 } from '../services/offlineQuran';
 import {
   getNotificationPermissionState,
+  getRealNotificationPermissionState,
   schedulePrayerNotifications,
   type BrowserNotificationSupport,
 } from '../services/prayerNotifications';
+import { scheduleRamadanNotifications } from '../services/ramadanNotifications';
+import { subscribeRamadanSettings } from '../services/ramadanStorage';
 import {
   DEFAULT_CLIENT_DUA_REMINDERS,
   disableWebPushNotifications,
@@ -1698,6 +1701,29 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     };
   }, [prayerTimes, preferences.notifications, preferences.adhanSettings]);
 
+  // Schedule deduplicated foreground Ramadan notifications & re-sync on settings change
+  useEffect(() => {
+    let current = scheduleRamadanNotifications({
+      preferences,
+      adminRamadan: appConfig.ramadan,
+    });
+    const unsubscribe = subscribeRamadanSettings(() => {
+      current.cleanup();
+      current = scheduleRamadanNotifications({
+        preferences,
+        adminRamadan: appConfig.ramadan,
+      });
+    }, appConfig.ramadan?.defaultImsakMinutesBeforeFajr ?? 10);
+    return () => {
+      unsubscribe();
+      current.cleanup();
+    };
+  }, [
+    preferences,
+    appConfig.ramadan,
+    prayerTimes?.locationDate,
+  ]);
+
   // Synchronize QALB's canonical prayer widget payload (IndexedDB + iOS App Group / Android SharedPreferences)
   useEffect(() => {
     if (loadingState) return;
@@ -2152,8 +2178,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshPushStatus = useCallback(async () => {
+    const realPermission = await getRealNotificationPermissionState();
+    setNotificationPermission(realPermission);
     setPushPlatform(getPushPlatformDiagnostics());
-    setNotificationPermission(getNotificationPermissionState());
     if (!isOnline) return;
     try {
       const nextStatus = await fetchPushNotificationStatus();
@@ -2167,6 +2194,24 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     if (loadingState) return;
     void refreshPushStatus();
   }, [loadingState, authUser?.id, refreshPushStatus]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const syncPermissionOnResume = () => {
+      if (document.visibilityState === 'visible') {
+        void getRealNotificationPermissionState().then((perm) => {
+          setNotificationPermission(perm);
+          setPushPlatform(getPushPlatformDiagnostics());
+        });
+      }
+    };
+    window.addEventListener('focus', syncPermissionOnResume);
+    document.addEventListener('visibilitychange', syncPermissionOnResume);
+    return () => {
+      window.removeEventListener('focus', syncPermissionOnResume);
+      document.removeEventListener('visibilitychange', syncPermissionOnResume);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -2255,14 +2300,24 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         setPushMessage('Web Push on iPhone/iPad requires iOS / iPadOS 16.4 or newer.');
       } else if (result.reason === 'permission_denied') {
         setPushMessage(
-          'Notification permission is blocked in your browser/OS settings. Allow notifications for this site to receive alerts.'
+          'Notifications are blocked. Enable them in your device settings.'
         );
+      } else if (result.reason === 'native_unavailable') {
+        setPushMessage(
+          'Native notification permission requires an updated QALB Android build.'
+        );
+      } else if (result.reason === 'native_no_background_scheduler') {
+        setPushMessage(
+          'Device permission granted. Closed-app background Adhan scheduling is not configured in the Android app yet.'
+        );
+      } else if (result.reason === 'unsupported_browser') {
+        setPushMessage('Notifications are not supported in this browser.');
       } else if (result.reason === 'vapid_unconfigured') {
         setPushMessage(
           'Notification permission granted for open-app alerts. Backend VAPID keys are not configured yet for closed-app background push.'
         );
       } else if (result.reason === 'permission_dismissed') {
-        setPushMessage('Notification permission request was dismissed.');
+        setPushMessage('Notification permission was not enabled.');
       } else {
         setPushMessage('Notification permission enabled; background push registration unavailable in this browser.');
       }
@@ -2419,14 +2474,24 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         setPushMessage('Web Push on iPhone/iPad requires iOS / iPadOS 16.4 or newer.');
       } else if (result.reason === 'permission_denied') {
         setPushMessage(
-          'Notification permission is blocked in your browser/OS settings. Allow notifications for this site to receive alerts.'
+          'Notifications are blocked. Enable them in your device settings.'
         );
+      } else if (result.reason === 'native_unavailable') {
+        setPushMessage(
+          'Native notification permission requires an updated QALB Android build.'
+        );
+      } else if (result.reason === 'native_no_background_scheduler') {
+        setPushMessage(
+          'Device permission granted. Closed-app background Adhan scheduling is not configured in the Android app yet.'
+        );
+      } else if (result.reason === 'unsupported_browser') {
+        setPushMessage('Notifications are not supported in this browser.');
       } else if (result.reason === 'vapid_unconfigured') {
         setPushMessage(
           'Browser permission granted for open-app alerts. Closed-app background push requires backend VAPID keys.'
         );
       } else if (result.reason === 'permission_dismissed') {
-        setPushMessage('Notification permission prompt was dismissed.');
+        setPushMessage('Notification permission was not enabled.');
       } else if (result.permission === 'granted') {
         setPushMessage(
           'Browser notifications enabled for open-app prayer & Dua alerts; background push registration unavailable in this browser.'

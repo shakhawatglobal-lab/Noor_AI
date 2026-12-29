@@ -76,6 +76,7 @@ import {
 } from './DashboardFeatureIcons';
 import { PrayerCircularRing } from './PrayerCircularRing';
 import { PremiumPrayerIconOrb } from './PremiumPrayerIcons';
+import { RamadanHomeCountdownCard } from './RamadanHomeCountdownCard';
 import { UserAvatar } from '../profile/UserAvatar';
 
 interface TimelinePrayerItem {
@@ -1673,6 +1674,13 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
             <p className="w-full text-xs text-rose-600 dark:text-rose-300">{prayerLogError}</p>
           )}
         </section>
+
+        {/* 4.5 COMPACT THEME-ADAPTIVE RAMADAN COUNTDOWN CARD */}
+        <RamadanHomeCountdownCard
+          now={now}
+          lang={lang}
+          onExplore={() => openTool('ramadan')}
+        />
 
         {/* 5. HIJRI CALENDAR BANNER */}
         <button

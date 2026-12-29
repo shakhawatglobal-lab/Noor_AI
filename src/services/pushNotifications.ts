@@ -1,7 +1,10 @@
 import type { UserPreferences } from '../types/noor';
 import { api } from './api';
 import {
+  canOpenDeviceNotificationSettings,
+  canUseNativeNotificationPlugin,
   getNotificationPermissionState,
+  getRealNotificationPermissionState,
   requestPrayerNotificationPermission,
   showNotificationViaServiceWorker,
   type BrowserNotificationSupport,
@@ -11,15 +14,19 @@ import { getActiveServiceWorkerRegistration, isNativeCapacitorApp } from './pwa'
 export interface PushPlatformDiagnostics {
   isIos: boolean;
   isAndroid: boolean;
+  isNativeApp: boolean;
   isStandalone: boolean;
   iosVersion: number | null;
   supportsNotificationApi: boolean;
   supportsServiceWorker: boolean;
   supportsPushManager: boolean;
   canUseWebPush: boolean;
+  canOpenSettings: boolean;
   permission: BrowserNotificationSupport;
   readinessCode:
     | 'ready'
+    | 'native_ready'
+    | 'native_unavailable'
     | 'ios_needs_home_screen'
     | 'ios_too_old'
     | 'unsupported_browser'
@@ -67,12 +74,14 @@ export function getPushPlatformDiagnostics(): PushPlatformDiagnostics {
     return {
       isIos: false,
       isAndroid: false,
+      isNativeApp: false,
       isStandalone: false,
       iosVersion: null,
       supportsNotificationApi: false,
       supportsServiceWorker: false,
       supportsPushManager: false,
       canUseWebPush: false,
+      canOpenSettings: false,
       permission: 'unsupported',
       readinessCode: 'unsupported_browser',
     };
@@ -80,6 +89,8 @@ export function getPushPlatformDiagnostics(): PushPlatformDiagnostics {
 
   const ua = navigator.userAgent || '';
   const isNativeApp = isNativeCapacitorApp();
+  const hasNativePlugin = canUseNativeNotificationPlugin();
+  const canOpenSettings = canOpenDeviceNotificationSettings();
   const isIos =
     (/iPad|iPhone|iPod/.test(ua) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) &&
@@ -91,14 +102,20 @@ export function getPushPlatformDiagnostics(): PushPlatformDiagnostics {
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
   const iosVersion = isIos ? parseIosMajorMinorVersion(ua) : null;
 
-  const supportsNotificationApi = 'Notification' in window;
+  const supportsNotificationApi = hasNativePlugin || (!isNativeApp && 'Notification' in window);
   const supportsServiceWorker = !isNativeApp && 'serviceWorker' in navigator;
   const supportsPushManager = !isNativeApp && 'PushManager' in window;
   const permission = getNotificationPermissionState();
 
   let readinessCode: PushPlatformDiagnostics['readinessCode'] = 'ready';
   if (isNativeApp) {
-    readinessCode = 'unsupported_browser';
+    if (!hasNativePlugin) {
+      readinessCode = 'native_unavailable';
+    } else if (permission === 'denied') {
+      readinessCode = 'permission_denied';
+    } else {
+      readinessCode = 'native_ready';
+    }
   } else if (isIos && !isStandalone) {
     readinessCode = 'ios_needs_home_screen';
   } else if (isIos && iosVersion !== null && iosVersion < 16.4) {
@@ -112,6 +129,7 @@ export function getPushPlatformDiagnostics(): PushPlatformDiagnostics {
   return {
     isIos,
     isAndroid,
+    isNativeApp,
     isStandalone,
     iosVersion,
     supportsNotificationApi,
@@ -123,6 +141,7 @@ export function getPushPlatformDiagnostics(): PushPlatformDiagnostics {
       supportsServiceWorker &&
       supportsPushManager &&
       (!isIos || isStandalone),
+    canOpenSettings,
     permission,
     readinessCode,
   };
@@ -254,13 +273,36 @@ export async function enableWebPushNotifications(preferences: UserPreferences): 
       reason: 'ios_too_old',
     };
   }
+  if (diag.readinessCode === 'native_unavailable') {
+    return {
+      permission: 'unsupported',
+      subscribedToServer: false,
+      reason: 'native_unavailable',
+    };
+  }
 
   const permission = await requestPrayerNotificationPermission();
   if (permission !== 'granted') {
+    const resolvedReason =
+      permission === 'denied'
+        ? 'permission_denied'
+        : permission === 'unsupported'
+          ? diag.isNativeApp
+            ? 'native_unavailable'
+            : 'unsupported_browser'
+          : 'permission_dismissed';
     return {
       permission,
       subscribedToServer: false,
-      reason: permission === 'denied' ? 'permission_denied' : 'permission_dismissed',
+      reason: resolvedReason,
+    };
+  }
+
+  if (diag.isNativeApp) {
+    return {
+      permission,
+      subscribedToServer: false,
+      reason: 'native_no_background_scheduler',
     };
   }
 
@@ -398,11 +440,16 @@ export async function sendTestPushOrLocalNotification(): Promise<{
   mode: 'web_push' | 'local_sw' | 'failed';
   message: string;
 }> {
-  const permission = getNotificationPermissionState();
+  const permission = await getRealNotificationPermissionState();
   if (permission !== 'granted') {
     return {
       mode: 'failed',
-      message: 'Notification permission is not granted yet. Tap Enable Notifications first.',
+      message:
+        permission === 'denied'
+          ? 'Notifications are blocked. Enable them in your device settings.'
+          : permission === 'unsupported'
+            ? 'Notifications are not available on this device or browser yet.'
+            : 'Notification permission is not granted yet. Tap Enable Notifications first.',
     };
   }
 

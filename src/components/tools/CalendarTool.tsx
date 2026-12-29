@@ -169,7 +169,7 @@ function MiniMoonGlyph({ phaseFraction }: { phaseFraction: number }) {
 }
 
 export function CalendarTool() {
-  const { preferences, updatePreferences } = useNoor();
+  const { preferences, updatePreferences, openTool, isToolEnabled } = useNoor();
   const language = preferences.language;
   const isRtl = language === 'ar';
   const t = COPY[language] ?? COPY.en;
@@ -312,6 +312,39 @@ export function CalendarTool() {
           </button>
         }
       />
+
+      {isToolEnabled('ramadan') && (
+        <button
+          type="button"
+          onClick={() => openTool('ramadan')}
+          className="noor-card noor-card-interactive w-full px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer min-h-[56px]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500/15 to-emerald-500/15 dark:from-cyan-400/20 dark:to-amber-400/15 border border-sky-300/40 dark:border-sky-400/25 flex items-center justify-center shrink-0">
+              <Moon className="h-4 w-4 text-emerald-700 dark:text-amber-300" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#0C1E38] dark:text-[#F0F7FF] truncate">
+                {language === 'bn'
+                  ? 'রমজান সেন্টার ও সময়সূচি'
+                  : language === 'ar'
+                    ? 'مركز رمضان والجدول'
+                    : 'Ramadan Center'}
+              </p>
+              <p className="text-xs text-[#496584] dark:text-[#98B4D4] truncate">
+                {language === 'bn'
+                  ? 'সাহরি, ইফতার, তারাবি ও আমল'
+                  : language === 'ar'
+                    ? 'السحور والإفطار والتراويح'
+                    : 'Sehri, Iftar, Taraweeh & checklist'}
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-bold text-[#0284C7] dark:text-cyan-300 shrink-0">
+            {isRtl ? '←' : '→'}
+          </span>
+        </button>
+      )}
 
       {/* Today Hero Card + Hijri Adjustment Controls */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

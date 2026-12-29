@@ -6,7 +6,10 @@ import http from 'http';
 import path from 'path';
 import { Readable } from 'stream';
 import { createServer as createViteServer, type Plugin } from 'vite';
-import { validateDefaultAdhanIdInput } from './src/utils/appConfig.ts';
+import {
+  validateDefaultAdhanIdInput,
+  validateRamadanConfigInput,
+} from './src/utils/appConfig.ts';
 import {
   clearSessionCookie,
   createGoogleAuthorizationUrl,
@@ -819,6 +822,13 @@ async function startServer() {
         const adhanCheck = validateDefaultAdhanIdInput(rawCfg.defaultAdhanId);
         if (!adhanCheck.valid) {
           res.status(400).json({ error: adhanCheck.error });
+          return;
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(rawCfg, 'ramadan') && rawCfg.ramadan !== undefined) {
+        const ramadanCheck = validateRamadanConfigInput(rawCfg.ramadan);
+        if (!ramadanCheck.valid) {
+          res.status(400).json({ error: ramadanCheck.error });
           return;
         }
       }

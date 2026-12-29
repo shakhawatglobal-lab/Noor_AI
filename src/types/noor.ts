@@ -12,7 +12,8 @@ export type ToolId =
   | 'tasbih'
   | 'quiz'
   | 'zakat'
-  | 'calendar';
+  | 'calendar'
+  | 'ramadan';
 
 export type AppLanguage = 'en' | 'bn' | 'ar';
 export type ThemeMode = 'light' | 'dark';
@@ -708,6 +709,19 @@ export interface AdminLiveContentStatus {
   storageBackend: 'd1-chunked' | 'sqlite-chunked';
 }
 
+export interface AppRamadanConfig {
+  /** Optional official YYYY-MM-DD start date (1 Ramadan) set by Admin / moon sighting */
+  officialStartDate?: string;
+  /** True when officialStartDate is officially confirmed; false = expected */
+  isConfirmed: boolean;
+  /** Ramadan length (29 or 30 days) once confirmed */
+  lengthDays: 29 | 30;
+  /** Optional short moon-sighting/source note */
+  note?: string;
+  /** Default Imsak precaution minutes before Fajr (0..30) */
+  defaultImsakMinutesBeforeFajr: number;
+}
+
 export interface AppRuntimeConfig {
   version: number;
   overrideRevision: number;
@@ -720,6 +734,7 @@ export interface AppRuntimeConfig {
   tasbih: AppTasbihConfig;
   operations: AppOperationsConfig;
   defaultAdhanId?: string;
+  ramadan?: AppRamadanConfig;
   contentVersions?: AppContentVersionsConfig;
 }
 

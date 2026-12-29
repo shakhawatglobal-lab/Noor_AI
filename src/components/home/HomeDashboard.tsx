@@ -61,6 +61,7 @@ import {
 } from './DynamicMosqueScene';
 import { PrayerCircularRing } from './PrayerCircularRing';
 import { Premium3DHomeDashboard } from './Premium3DHomeDashboard';
+import { RamadanHomeCountdownCard } from './RamadanHomeCountdownCard';
 import { UserAvatar } from '../profile/UserAvatar';
 import { useHeroAnimationState } from '../../utils/heroSceneTransition';
 import { HeroDiagnosticsOverlay } from './HeroDiagnosticsOverlay';
@@ -1435,6 +1436,12 @@ export function HomeDashboard() {
               )}
             </div>
           )}
+
+          <RamadanHomeCountdownCard
+            now={now}
+            lang={lang}
+            onExplore={() => openTool('ramadan')}
+          />
 
           {/* 3. COLORFUL CIRCULAR ICON GRID CARD (Reference Match) */}
           <section aria-label={t.home.dailyTools} className="noor-card p-4 sm:p-5">

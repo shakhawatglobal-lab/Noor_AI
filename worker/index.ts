@@ -25,7 +25,10 @@ import {
 } from '../src/data/libraryValidation.ts';
 import { SURAHS_META } from '../src/data/surahs.ts';
 import { PRINTED_QURAN_PROXY_ALLOWLIST } from '../src/data/printedQuranEditions.ts';
-import { validateDefaultAdhanIdInput } from '../src/utils/appConfig.ts';
+import {
+  validateDefaultAdhanIdInput,
+  validateRamadanConfigInput,
+} from '../src/utils/appConfig.ts';
 import type {
   AIChatMessage,
   AuthMergeStrategy,
@@ -996,6 +999,12 @@ async function routeRequest(
         const adhanCheck = validateDefaultAdhanIdInput(rawCfg.defaultAdhanId);
         if (!adhanCheck.valid) {
           return jsonResponse({ error: adhanCheck.error }, 400);
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(rawCfg, 'ramadan') && rawCfg.ramadan !== undefined) {
+        const ramadanCheck = validateRamadanConfigInput(rawCfg.ramadan);
+        if (!ramadanCheck.valid) {
+          return jsonResponse({ error: ramadanCheck.error }, 400);
         }
       }
       const saved = await saveAppRuntimeConfig(env.DB, body.config, check.user.email);

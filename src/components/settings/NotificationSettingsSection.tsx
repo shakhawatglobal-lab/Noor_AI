@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import { normalizeAdhanSettings } from '../../data/adhanCatalog';
+import { openDeviceNotificationSettings } from '../../services/prayerNotifications';
 import { DEFAULT_CLIENT_DUA_REMINDERS } from '../../services/pushNotifications';
 import type { DuaRemindersConfig, ObligatoryPrayerKey } from '../../types/noor';
 import { SurfaceCard } from '../ui/CommonUI';
@@ -121,18 +122,26 @@ export function NotificationSettingsSection() {
                 {isBackgroundPushActive
                   ? 'Push Subscribed'
                   : isMasterEnabled
-                    ? 'Browser Permission Granted'
+                    ? pushPlatform.isNativeApp
+                      ? 'Permission Granted'
+                      : 'Browser Permission Granted'
                     : 'Paused'}
               </span>
             </div>
             <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
               Permission: <strong className="capitalize">{notificationPermission}</strong>
               {' · '}
-              {pushStatus?.serverConfigured
-                ? isBackgroundPushActive
-                  ? `Cloud schedule synced (${pushStatus.timezone || preferences.location.timezone || 'Local'})`
-                  : 'Server push ready — tap Enable to register this device'
-                : 'Open-app Service Worker alerts ready (server VAPID keys pending for closed-app push)'}
+              {pushPlatform.isNativeApp
+                ? pushPlatform.readinessCode === 'native_unavailable'
+                  ? 'Update QALB Android build to manage device notification permission'
+                  : notificationPermission === 'granted'
+                    ? 'Closed-app background Adhan scheduling is not configured in the Android app yet'
+                    : 'Enable device permission for prayer alerts'
+                : pushStatus?.serverConfigured
+                  ? isBackgroundPushActive
+                    ? `Cloud schedule synced (${pushStatus.timezone || preferences.location.timezone || 'Local'})`
+                    : 'Server push ready — tap Enable to register this device'
+                  : 'Open-app Service Worker alerts ready (server VAPID keys pending for closed-app push)'}
             </p>
           </div>
 
@@ -216,11 +225,24 @@ export function NotificationSettingsSection() {
       )}
 
       {pushPlatform.readinessCode === 'permission_denied' && (
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-800 dark:text-rose-200 flex items-start gap-2">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>
-            Notifications are currently blocked by your browser or device settings. Open site permissions in Chrome/Safari/OS Settings, set Notifications to <strong>Allow</strong>, and tap <strong>Refresh</strong>.
-          </span>
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-800 dark:text-rose-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>
+              {pushPlatform.canOpenSettings
+                ? 'Notifications are blocked. Enable them in your device settings.'
+                : 'Notifications are blocked. Enable them in your browser site settings, then tap Refresh.'}
+            </span>
+          </div>
+          {pushPlatform.canOpenSettings && (
+            <button
+              type="button"
+              onClick={() => void openDeviceNotificationSettings()}
+              className="min-h-[34px] px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+            >
+              Open Settings
+            </button>
+          )}
         </div>
       )}
 

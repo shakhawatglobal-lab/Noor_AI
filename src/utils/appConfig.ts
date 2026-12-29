@@ -4,6 +4,7 @@ import type {
   AppConfigToolKey,
   AppFeatureKey,
   AppLanguage,
+  AppRamadanConfig,
   AppRuntimeConfig,
   AppTasbihMode,
   AppThemeId,
@@ -86,6 +87,7 @@ export const APP_TOOL_KEYS: AppConfigToolKey[] = [
   'quiz',
   'zakat',
   'calendar',
+  'ramadan',
 ];
 
 const ALLOWED_TABS = new Set<MainTab>([
@@ -108,6 +110,7 @@ const ALLOWED_TOOLS = new Set<ToolId>([
   'quiz',
   'zakat',
   'calendar',
+  'ramadan',
 ]);
 
 const ALLOWED_SETTINGS_SECTIONS = new Set<SettingsDeepLinkSection>([
@@ -173,6 +176,7 @@ export function createDefaultAppRuntimeConfig(): AppRuntimeConfig {
       quiz: true,
       zakat: true,
       calendar: true,
+      ramadan: true,
     },
     tasbih: {
       enabledModes: {
@@ -193,6 +197,11 @@ export function createDefaultAppRuntimeConfig(): AppRuntimeConfig {
       bannerId: 'banner-1',
     },
     defaultAdhanId: DEFAULT_ADHAN_ID,
+    ramadan: {
+      isConfirmed: false,
+      lengthDays: 30,
+      defaultImsakMinutesBeforeFajr: 10,
+    },
   };
 }
 
@@ -403,6 +412,7 @@ export function normalizeAppRuntimeConfig(raw: unknown): AppRuntimeConfig {
       bannerId: cleanText(src.operations?.bannerId, 'banner-1', 64),
     },
     defaultAdhanId: resolveEffectiveDefaultAdhanId(src),
+    ramadan: normalizeRamadanConfig(src.ramadan),
     ...(src.contentVersions && typeof src.contentVersions === 'object'
       ? {
           contentVersions: {
@@ -618,3 +628,83 @@ export function resolveRemoteDefaultAdhanPatch(
     defaultTrackIdIsCustom: false,
   };
 }
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoCalendarDate(raw: string): boolean {
+  if (!ISO_DATE_RE.test(raw)) return false;
+  const [y, m, d] = raw.split('-').map(Number);
+  if (!y || y < 2020 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+export function normalizeRamadanConfig(raw: unknown): AppRamadanConfig {
+  const def: AppRamadanConfig = {
+    isConfirmed: false,
+    lengthDays: 30,
+    defaultImsakMinutesBeforeFajr: 10,
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const src = raw as Partial<AppRamadanConfig>;
+  const officialStartDate =
+    typeof src.officialStartDate === 'string' &&
+    isValidIsoCalendarDate(src.officialStartDate.trim())
+      ? src.officialStartDate.trim()
+      : undefined;
+  const lengthDays: 29 | 30 = src.lengthDays === 29 ? 29 : 30;
+  const rawImsak = Math.floor(Number(src.defaultImsakMinutesBeforeFajr));
+  const defaultImsakMinutesBeforeFajr = Number.isFinite(rawImsak)
+    ? Math.max(0, Math.min(30, rawImsak))
+    : 10;
+  const note =
+    typeof src.note === 'string'
+      ? src.note.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 180)
+      : '';
+
+  return {
+    ...(officialStartDate ? { officialStartDate } : {}),
+    isConfirmed: Boolean(officialStartDate && src.isConfirmed),
+    lengthDays,
+    ...(note ? { note } : {}),
+    defaultImsakMinutesBeforeFajr,
+  };
+}
+
+export function validateRamadanConfigInput(
+  raw: unknown
+): { valid: true; value: AppRamadanConfig } | { valid: false; error: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { valid: false, error: 'Invalid ramadan config: must be an object.' };
+  }
+  const src = raw as Record<string, unknown>;
+  if (src.officialStartDate !== undefined && src.officialStartDate !== null && src.officialStartDate !== '') {
+    if (typeof src.officialStartDate !== 'string' || !isValidIsoCalendarDate(src.officialStartDate.trim())) {
+      return {
+        valid: false,
+        error: 'Invalid ramadan.officialStartDate: expected valid YYYY-MM-DD date.',
+      };
+    }
+  }
+  if (src.lengthDays !== undefined && src.lengthDays !== 29 && src.lengthDays !== 30) {
+    return {
+      valid: false,
+      error: 'Invalid ramadan.lengthDays: must be 29 or 30.',
+    };
+  }
+  if (src.defaultImsakMinutesBeforeFajr !== undefined) {
+    const mins = Number(src.defaultImsakMinutesBeforeFajr);
+    if (!Number.isFinite(mins) || mins < 0 || mins > 30) {
+      return {
+        valid: false,
+        error: 'Invalid ramadan.defaultImsakMinutesBeforeFajr: must be between 0 and 30.',
+      };
+    }
+  }
+  return { valid: true, value: normalizeRamadanConfig(raw) };
+}
+

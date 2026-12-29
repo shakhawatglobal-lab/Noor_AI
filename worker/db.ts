@@ -1430,11 +1430,15 @@ export async function saveAppRuntimeConfig(
     .first<{ payload_json: string; override_revision: number }>();
 
   let existingDefaultAdhanId: string | undefined;
+  let existingRamadan: AppRuntimeConfig['ramadan'];
   if (existingRow?.payload_json) {
     try {
       const parsed = JSON.parse(existingRow.payload_json) as Partial<AppRuntimeConfig>;
       if (typeof parsed.defaultAdhanId === 'string') {
         existingDefaultAdhanId = parsed.defaultAdhanId;
+      }
+      if (parsed.ramadan && typeof parsed.ramadan === 'object') {
+        existingRamadan = parsed.ramadan;
       }
     } catch {
       // ignore corrupted historical payload
@@ -1452,6 +1456,10 @@ export async function saveAppRuntimeConfig(
       incomingObj.defaultAdhanId !== undefined
         ? incomingObj.defaultAdhanId
         : existingDefaultAdhanId,
+    ramadan:
+      incomingObj.ramadan !== undefined
+        ? incomingObj.ramadan
+        : existingRamadan,
     overrideRevision: nextRevision,
     updatedAt: now,
     updatedBy,

@@ -83,6 +83,7 @@ const TOOL_LABELS: Record<AppConfigToolKey, { title: string; subtitle: string }>
   quiz: { title: 'Islamic Quiz', subtitle: 'Topic & difficulty assessments' },
   zakat: { title: 'Zakat Calculator', subtitle: 'Nisab & annual wealth obligation calculator' },
   calendar: { title: 'Hijri Calendar', subtitle: 'Lunar dates & Islamic milestones' },
+  ramadan: { title: 'Ramadan Center', subtitle: 'Countdown, Sehri/Iftar timetable & tracker' },
 };
 
 function ToggleSwitch({
@@ -1496,6 +1497,7 @@ export function AdminControlPanel() {
                     <option value="tool:qibla">Tool · Qibla Compass</option>
                     <option value="tool:dua">Tool · Duas</option>
                     <option value="tool:hadith">Tool · Hadith</option>
+                    <option value="tool:ramadan">Tool · Ramadan Center</option>
                     <option value="settings:appearance">Settings · App Theme</option>
                     <option value="settings:whats-new">Settings · What’s New</option>
                   </select>
@@ -1521,6 +1523,163 @@ export function AdminControlPanel() {
                 >
                   Re-show to users who dismissed
                 </button>
+              </div>
+            </div>
+          )}
+
+          {section === 'operations' && (
+            <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold">Ramadan Official Start Date & Timetable</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Leave start date blank to use automatic Umm al-Qura baseline. Once moon sighting is officially confirmed, set the exact YYYY-MM-DD date and 29 or 30 days.
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={Boolean(draft.ramadan?.isConfirmed && draft.ramadan?.officialStartDate)}
+                  disabled={!draft.ramadan?.officialStartDate}
+                  onChange={(val) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      ramadan: {
+                        isConfirmed: val,
+                        lengthDays: prev.ramadan?.lengthDays === 29 ? 29 : 30,
+                        defaultImsakMinutesBeforeFajr:
+                          prev.ramadan?.defaultImsakMinutesBeforeFajr ?? 10,
+                        officialStartDate: prev.ramadan?.officialStartDate,
+                        note: prev.ramadan?.note,
+                      },
+                    }))
+                  }
+                  label="Mark Ramadan start date as officially confirmed"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Official 1 Ramadan Date</span>
+                  <input
+                    type="date"
+                    value={draft.ramadan?.officialStartDate ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
+                      setDraft((prev) => ({
+                        ...prev,
+                        ramadan: {
+                          officialStartDate: val || undefined,
+                          isConfirmed: val ? Boolean(prev.ramadan?.isConfirmed) : false,
+                          lengthDays: prev.ramadan?.lengthDays === 29 ? 29 : 30,
+                          defaultImsakMinutesBeforeFajr:
+                            prev.ramadan?.defaultImsakMinutesBeforeFajr ?? 10,
+                          note: prev.ramadan?.note,
+                        },
+                      }));
+                    }}
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm font-mono-num"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Ramadan Length (Days)</span>
+                  <select
+                    value={draft.ramadan?.lengthDays === 29 ? 29 : 30}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        ramadan: {
+                          officialStartDate: prev.ramadan?.officialStartDate,
+                          isConfirmed: Boolean(prev.ramadan?.isConfirmed),
+                          lengthDays: Number(e.target.value) === 29 ? 29 : 30,
+                          defaultImsakMinutesBeforeFajr:
+                            prev.ramadan?.defaultImsakMinutesBeforeFajr ?? 10,
+                          note: prev.ramadan?.note,
+                        },
+                      }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm"
+                  >
+                    <option value={30}>30 Days</option>
+                    <option value={29}>29 Days</option>
+                  </select>
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Default Imsak Offset (min)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={draft.ramadan?.defaultImsakMinutesBeforeFajr ?? 10}
+                    onChange={(e) => {
+                      const n = Math.max(0, Math.min(30, Math.floor(Number(e.target.value) || 0)));
+                      setDraft((prev) => ({
+                        ...prev,
+                        ramadan: {
+                          officialStartDate: prev.ramadan?.officialStartDate,
+                          isConfirmed: Boolean(prev.ramadan?.isConfirmed),
+                          lengthDays: prev.ramadan?.lengthDays === 29 ? 29 : 30,
+                          defaultImsakMinutesBeforeFajr: n,
+                          note: prev.ramadan?.note,
+                        },
+                      }));
+                    }}
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm font-mono-num"
+                  />
+                </label>
+              </div>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold">Moon Sighting / Source Note (Optional)</span>
+                <input
+                  type="text"
+                  maxLength={180}
+                  value={draft.ramadan?.note ?? ''}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      ramadan: {
+                        officialStartDate: prev.ramadan?.officialStartDate,
+                        isConfirmed: Boolean(prev.ramadan?.isConfirmed),
+                        lengthDays: prev.ramadan?.lengthDays === 29 ? 29 : 30,
+                        defaultImsakMinutesBeforeFajr:
+                          prev.ramadan?.defaultImsakMinutesBeforeFajr ?? 10,
+                        note: e.target.value,
+                      },
+                    }))
+                  }
+                  placeholder="e.g. Official announcement subject to local crescent sighting."
+                  className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 text-sm"
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-sky-400/10">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {draft.ramadan?.officialStartDate
+                    ? draft.ramadan.isConfirmed
+                      ? `Confirmed: ${draft.ramadan.officialStartDate} (${draft.ramadan.lengthDays} days)`
+                      : `Expected override: ${draft.ramadan.officialStartDate} (${draft.ramadan.lengthDays} days)`
+                    : 'Using automatic Umm al-Qura baseline calculation.'}
+                </p>
+                {draft.ramadan?.officialStartDate && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        ramadan: {
+                          isConfirmed: false,
+                          lengthDays: 30,
+                          defaultImsakMinutesBeforeFajr:
+                            prev.ramadan?.defaultImsakMinutesBeforeFajr ?? 10,
+                        },
+                      }))
+                    }
+                    className="min-h-[34px] rounded-xl border border-slate-200 dark:border-sky-400/20 px-3 text-xs font-semibold cursor-pointer"
+                  >
+                    Clear to Umm al-Qura Auto
+                  </button>
+                )}
               </div>
             </div>
           )}

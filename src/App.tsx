@@ -52,8 +52,17 @@ const InstallCenterPage = lazy(() =>
 );
 
 function NoorContent() {
-  const { activeTab, loadingState, preferences, setActiveTab, authUser, adminPanelOpen, appConfig } =
-    useNoor();
+  const {
+    activeTab,
+    activeTool,
+    loadingState,
+    preferences,
+    setActiveTab,
+    openTool,
+    authUser,
+    adminPanelOpen,
+    appConfig,
+  } = useNoor();
   const [isInstallRoute, setIsInstallRoute] = useState<boolean>(() =>
     isInstallRouteActive()
   );
@@ -68,6 +77,48 @@ function NoorContent() {
   useEffect(() => {
     initPwaServiceWorker();
   }, []);
+
+  // Sync browser / Android WebView status bar theme-color with active app theme & dark mode
+  useEffect(() => {
+    const isDark = preferences.theme === 'dark';
+    const isPremium3D = preferences.appTheme === 'premium-3d';
+    const color = isDark
+      ? isPremium3D
+        ? '#050E21'
+        : '#071022'
+      : isPremium3D
+        ? '#E8F4FD'
+        : '#F3F8FD';
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      document.head.appendChild(meta);
+    }
+    meta.content = color;
+  }, [preferences.theme, preferences.appTheme]);
+
+  // Android hardware/gesture Back button bridge (called from MainActivity.kt)
+  useEffect(() => {
+    const w = window as Window & { __qalbHandleBack?: () => boolean };
+    w.__qalbHandleBack = () => {
+      const backEvent = new CustomEvent('qalb:back', { cancelable: true });
+      const notCancelled = window.dispatchEvent(backEvent);
+      if (!notCancelled) return true;
+      if (activeTab === 'tools' && activeTool !== 'overview') {
+        openTool('overview');
+        return true;
+      }
+      if (activeTab !== 'home') {
+        setActiveTab('home');
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete w.__qalbHandleBack;
+    };
+  }, [activeTab, activeTool, openTool, setActiveTab]);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -132,51 +183,53 @@ function NoorContent() {
   return (
     <>
       <NavigationShell>
-        {activeTab === 'home' && (
-          <ErrorBoundary onReset={() => setActiveTab('home')}>
-            <HomeDashboard />
-          </ErrorBoundary>
-        )}
-        {activeTab === 'quran' && (
-          <ErrorBoundary onReset={() => setActiveTab('home')}>
-            <Suspense fallback={<LoadingState message="Opening Quran..." />}>
-              <QuranModule />
-            </Suspense>
-          </ErrorBoundary>
-        )}
-        {activeTab === 'assistant' && (
-          <ErrorBoundary
-            title={t.assistant.crashFallbackTitle}
-            description={t.assistant.crashFallbackBody}
-            resetLabel={t.assistant.resetView}
-            onReset={() => setActiveTab('assistant')}
-          >
-            <Suspense fallback={<LoadingState message="Opening AI Scholar..." />}>
-              <AIAssistantModule />
-            </Suspense>
-          </ErrorBoundary>
-        )}
-        {activeTab === 'tools' && (
-          <ErrorBoundary onReset={() => setActiveTab('home')}>
-            <Suspense fallback={<LoadingState message="Opening tools..." />}>
-              <IslamicToolsHub />
-            </Suspense>
-          </ErrorBoundary>
-        )}
-        {activeTab === 'profile' && (
-          <ErrorBoundary onReset={() => setActiveTab('home')}>
-            <Suspense fallback={<LoadingState message="Opening profile..." />}>
-              <ProfileModule />
-            </Suspense>
-          </ErrorBoundary>
-        )}
-        {activeTab === 'settings' && (
-          <ErrorBoundary onReset={() => setActiveTab('home')}>
-            <Suspense fallback={<LoadingState message="Opening settings..." />}>
-              <SettingsModule />
-            </Suspense>
-          </ErrorBoundary>
-        )}
+        <div key={activeTab} className="qalb-screen-enter">
+          {activeTab === 'home' && (
+            <ErrorBoundary onReset={() => setActiveTab('home')}>
+              <HomeDashboard />
+            </ErrorBoundary>
+          )}
+          {activeTab === 'quran' && (
+            <ErrorBoundary onReset={() => setActiveTab('home')}>
+              <Suspense fallback={<LoadingState message="Opening Quran..." />}>
+                <QuranModule />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {activeTab === 'assistant' && (
+            <ErrorBoundary
+              title={t.assistant.crashFallbackTitle}
+              description={t.assistant.crashFallbackBody}
+              resetLabel={t.assistant.resetView}
+              onReset={() => setActiveTab('assistant')}
+            >
+              <Suspense fallback={<LoadingState message="Opening AI Scholar..." />}>
+                <AIAssistantModule />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {activeTab === 'tools' && (
+            <ErrorBoundary onReset={() => setActiveTab('home')}>
+              <Suspense fallback={<LoadingState message="Opening tools..." />}>
+                <IslamicToolsHub />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {activeTab === 'profile' && (
+            <ErrorBoundary onReset={() => setActiveTab('home')}>
+              <Suspense fallback={<LoadingState message="Opening profile..." />}>
+                <ProfileModule />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+          {activeTab === 'settings' && (
+            <ErrorBoundary onReset={() => setActiveTab('home')}>
+              <Suspense fallback={<LoadingState message="Opening settings..." />}>
+                <SettingsModule />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+        </div>
         <NotificationOnboardingModal />
         <WhatsNewModal />
         <AppUpdateDialog />

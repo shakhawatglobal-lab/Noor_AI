@@ -1,3 +1,4 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
   DEFAULT_ADHAN_TRACK_ID,
   getAdhanTrackById,
@@ -10,7 +11,7 @@ import type {
   UserPreferences,
 } from '../types/noor';
 import { adhanPlayer } from './adhanPlayer';
-import { getActiveServiceWorkerRegistration } from './pwa';
+import { getActiveServiceWorkerRegistration, isNativeCapacitorApp } from './pwa';
 
 export type BrowserNotificationSupport =
   | 'granted'
@@ -18,30 +19,160 @@ export type BrowserNotificationSupport =
   | 'default'
   | 'unsupported';
 
+interface QalbNotificationNativeStatus {
+  permission?: string;
+  areNotificationsEnabled?: boolean;
+  canOpenSettings?: boolean;
+  sdkInt?: number;
+  inFlight?: boolean;
+}
+
+interface QalbNotificationNativePlugin {
+  checkPermission(): Promise<QalbNotificationNativeStatus>;
+  requestPermission(): Promise<QalbNotificationNativeStatus>;
+  openNotificationSettings(): Promise<{ opened?: boolean }>;
+}
+
+const QalbNotificationNative = registerPlugin<QalbNotificationNativePlugin>('QalbNotification');
+
 const DEDUPE_STORAGE_KEY = 'noor_notified_prayers_v1';
 const sessionTriggeredKeys = new Set<string>();
+let cachedNativePermission: BrowserNotificationSupport | null = null;
+let inFlightPermissionRequest: Promise<BrowserNotificationSupport> | null = null;
 
 export const NOTIFICATION_PLATFORM_LIMITATION =
   'On Android Chrome & Android installed PWA, background prayer & Dua notifications arrive even when QALB is closed via Web Push. On iPhone/iPad (iOS 16.4+), Web Push requires adding QALB to your Home Screen first (Share → Add to Home Screen) and opening it from the Home Screen icon. Full spoken Adhan audio playback is only allowed by mobile browsers while QALB is open.';
 
-export function getNotificationPermissionState(): BrowserNotificationSupport {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    return 'unsupported';
+function normalizePermissionValue(value: unknown): BrowserNotificationSupport {
+  if (value === 'granted' || value === 'denied' || value === 'default') {
+    return value;
   }
-  return Notification.permission;
+  return 'unsupported';
 }
 
-export async function requestPrayerNotificationPermission(): Promise<BrowserNotificationSupport> {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
+export function canUseNativeNotificationPlugin(): boolean {
+  if (typeof window === 'undefined' || !isNativeCapacitorApp()) return false;
+  try {
+    return Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('QalbNotification');
+  } catch {
+    return false;
+  }
+}
+
+export function canOpenDeviceNotificationSettings(): boolean {
+  return canUseNativeNotificationPlugin();
+}
+
+export async function openDeviceNotificationSettings(): Promise<boolean> {
+  if (!canUseNativeNotificationPlugin()) return false;
+  try {
+    const res = await QalbNotificationNative.openNotificationSettings();
+    return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
+export function getNotificationPermissionState(): BrowserNotificationSupport {
+  if (typeof window === 'undefined') return 'unsupported';
+  if (canUseNativeNotificationPlugin()) {
+    return cachedNativePermission ?? 'default';
+  }
+  if (isNativeCapacitorApp()) {
+    // Older native Android APK without QalbNotification plugin: do not rely on unreliable WebView Notification API
     return 'unsupported';
   }
-  if (Notification.permission === 'granted') return 'granted';
-  try {
-    const res = await Notification.requestPermission();
-    return res;
-  } catch {
-    return Notification.permission;
+  if (!('Notification' in window)) {
+    return 'unsupported';
   }
+  return normalizePermissionValue(Notification.permission);
+}
+
+export async function getRealNotificationPermissionState(): Promise<BrowserNotificationSupport> {
+  if (typeof window === 'undefined') return 'unsupported';
+  if (canUseNativeNotificationPlugin()) {
+    try {
+      const status = await QalbNotificationNative.checkPermission();
+      const normalized = normalizePermissionValue(status?.permission);
+      cachedNativePermission = normalized;
+      return normalized;
+    } catch {
+      return cachedNativePermission ?? 'unsupported';
+    }
+  }
+  if (isNativeCapacitorApp()) {
+    return 'unsupported';
+  }
+  if (!('Notification' in window)) {
+    return 'unsupported';
+  }
+  return normalizePermissionValue(Notification.permission);
+}
+
+export function requestPrayerNotificationPermission(): Promise<BrowserNotificationSupport> {
+  if (inFlightPermissionRequest) {
+    return inFlightPermissionRequest;
+  }
+
+  if (typeof window === 'undefined') {
+    return Promise.resolve('unsupported');
+  }
+
+  if (canUseNativeNotificationPlugin()) {
+    const promise = (async (): Promise<BrowserNotificationSupport> => {
+      try {
+        const res = await QalbNotificationNative.requestPermission();
+        const normalized = normalizePermissionValue(res?.permission);
+        cachedNativePermission = normalized;
+        return normalized;
+      } catch {
+        return getRealNotificationPermissionState();
+      } finally {
+        inFlightPermissionRequest = null;
+      }
+    })();
+    inFlightPermissionRequest = promise;
+    return promise;
+  }
+
+  if (isNativeCapacitorApp()) {
+    return Promise.resolve('unsupported');
+  }
+
+  if (!('Notification' in window)) {
+    return Promise.resolve('unsupported');
+  }
+
+  const current = normalizePermissionValue(Notification.permission);
+  if (current === 'granted' || current === 'denied') {
+    return Promise.resolve(current);
+  }
+
+  // Invoke Notification.requestPermission() synchronously to preserve user gesture activation
+  const promise = new Promise<BrowserNotificationSupport>((resolve) => {
+    let settled = false;
+    const finish = (value: unknown) => {
+      if (settled) return;
+      settled = true;
+      inFlightPermissionRequest = null;
+      const normalized = normalizePermissionValue(value);
+      resolve(normalized === 'unsupported' ? normalizePermissionValue(Notification.permission) : normalized);
+    };
+
+    try {
+      const result = Notification.requestPermission((cbPermission) => {
+        finish(cbPermission);
+      });
+      if (result && typeof result.then === 'function') {
+        result.then(finish).catch(() => finish(Notification.permission));
+      }
+    } catch {
+      finish(Notification.permission);
+    }
+  });
+
+  inFlightPermissionRequest = promise;
+  return promise;
 }
 
 export async function showNotificationViaServiceWorker(params: {
