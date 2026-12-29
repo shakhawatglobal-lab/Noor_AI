@@ -22,9 +22,15 @@ function isPrimarilyArabic(text: string): boolean {
   return arabicCount >= 6 && arabicCount > latinMatches.length + bengaliMatches.length;
 }
 
+function isPrimarilyBengali(text: string): boolean {
+  const bengaliMatches = text.match(/[\u0980-\u09FF]/g) ?? [];
+  const latinMatches = text.match(/[A-Za-z]/g) ?? [];
+  const arabicMatches = text.match(/[\u0600-\u06FF]/g) ?? [];
+  return bengaliMatches.length >= 4 && bengaliMatches.length >= latinMatches.length && bengaliMatches.length >= arabicMatches.length;
+}
+
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
-  // Matches: [label](url), **bold**, *italic*, ~~strike~~, `code`, bare https:// URLs
   const pattern =
     /(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|`([^`]+)`|\*([^*\n]+)\*|(https?:\/\/[^\s<>"')]+))/g;
 
@@ -45,20 +51,20 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
           href={match[3]}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-[#0B6862] dark:text-[#66D8C7] underline decoration-[#0B6862]/40 dark:decoration-[#66D8C7]/40 underline-offset-2 hover:decoration-[#0B6862] dark:hover:decoration-[#66D8C7] break-words"
+          className="text-[var(--ai-accent-text)] underline underline-offset-2 decoration-current/40 hover:decoration-current break-words"
         >
           {match[2]}
         </a>
       );
     } else if (match[4] || match[5]) {
       nodes.push(
-        <strong key={key} className="font-semibold text-[#0F2A28] dark:text-[#F4FAF8]">
+        <strong key={key} className="font-semibold text-[var(--ai-text)]">
           {match[4] ?? match[5]}
         </strong>
       );
     } else if (match[6]) {
       nodes.push(
-        <del key={key} className="opacity-75">
+        <del key={key} className="opacity-70">
           {match[6]}
         </del>
       );
@@ -66,7 +72,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(
         <code
           key={key}
-          className="rounded-md bg-[#EFE9DA] dark:bg-[#13322D] px-1.5 py-0.5 font-mono text-[0.86em] text-[#0B4F4A] dark:text-[#A3E8DC]"
+          className="rounded-md bg-[var(--ai-surface-muted)] px-1.5 py-0.5 font-mono text-[0.86em] text-[var(--ai-heading)]"
         >
           {match[7]}
         </code>
@@ -86,7 +92,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
             href={cleanUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[#0B6862] dark:text-[#66D8C7] underline decoration-[#0B6862]/40 dark:decoration-[#66D8C7]/40 underline-offset-2 hover:decoration-[#0B6862] dark:hover:decoration-[#66D8C7] break-all"
+            className="text-[var(--ai-accent-text)] underline underline-offset-2 decoration-current/40 hover:decoration-current break-all"
           >
             {cleanUrl}
           </a>
@@ -140,7 +146,6 @@ function parseMarkdownBlocks(raw: string): Block[] {
       continue;
     }
 
-    // Fenced code block
     if (trimmed.startsWith('```')) {
       const lang = trimmed.slice(3).trim();
       const codeLines: string[] = [];
@@ -154,14 +159,12 @@ function parseMarkdownBlocks(raw: string): Block[] {
       continue;
     }
 
-    // Horizontal rule
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       blocks.push({ type: 'hr' });
       i += 1;
       continue;
     }
 
-    // Heading
     const headingMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
     if (headingMatch) {
       blocks.push({
@@ -173,7 +176,6 @@ function parseMarkdownBlocks(raw: string): Block[] {
       continue;
     }
 
-    // Markdown table
     if (
       trimmed.includes('|') &&
       i + 1 < lines.length &&
@@ -190,7 +192,6 @@ function parseMarkdownBlocks(raw: string): Block[] {
       continue;
     }
 
-    // Blockquote
     if (trimmed.startsWith('>')) {
       const quoteLines: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith('>')) {
@@ -201,7 +202,6 @@ function parseMarkdownBlocks(raw: string): Block[] {
       continue;
     }
 
-    // Unordered list
     if (/^[-*•]\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
@@ -212,7 +212,6 @@ function parseMarkdownBlocks(raw: string): Block[] {
       continue;
     }
 
-    // Ordered list
     if (/^\d+[.)]\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
@@ -223,7 +222,6 @@ function parseMarkdownBlocks(raw: string): Block[] {
       continue;
     }
 
-    // Paragraph (consume consecutive non-block lines)
     const paraLines: string[] = [];
     while (i < lines.length) {
       const cur = lines[i].trim();
@@ -256,14 +254,14 @@ export function MarkdownMessage({ content, isStreaming = false }: MarkdownMessag
   }
 
   return (
-    <div className="space-y-3.5 text-[15.5px] leading-[1.78] text-[#17302D] dark:text-[#EAF3F0] break-words">
+    <div className="space-y-3.5 text-[15.5px] leading-[1.72] text-[var(--ai-text)] break-words">
       {blocks.map((block, idx) => {
         const isLast = idx === blocks.length - 1;
         const cursor =
           isStreaming && isLast ? (
             <span
               aria-hidden="true"
-              className="inline-block w-[3px] h-[1.05em] ml-1 align-[-0.15em] rounded-full bg-[#0D9488] dark:bg-[#5CD0BF] animate-pulse"
+              className="inline-block w-[3px] h-[1.05em] ms-1 align-[-0.15em] rounded-full bg-[var(--ai-accent)] qalb-thinking-dot"
             />
           ) : null;
 
@@ -271,25 +269,26 @@ export function MarkdownMessage({ content, isStreaming = false }: MarkdownMessag
           return (
             <hr
               key={idx}
-              className="my-4 border-t border-[#E3DCC8] dark:border-[#1E423B]"
+              className="my-4 border-t border-[var(--ai-border)]"
             />
           );
         }
 
         if (block.type === 'heading') {
           const arabic = isPrimarilyArabic(block.text);
+          const bengali = !arabic && isPrimarilyBengali(block.text);
           const sizeClass =
             block.level === 1
-              ? 'text-lg font-bold'
+              ? 'text-[18px] font-semibold'
               : block.level === 2
-                ? 'text-[16.5px] font-bold'
+                ? 'text-[16.5px] font-semibold'
                 : 'text-[15.5px] font-semibold';
           return (
             <h3
               key={idx}
               dir={arabic ? 'rtl' : 'auto'}
-              className={`pt-1.5 text-[#0B4F4A] dark:text-[#7CE0D1] tracking-tight ${sizeClass} ${
-                arabic ? 'font-arabic text-xl text-right' : ''
+              className={`pt-2 text-[var(--ai-heading)] tracking-tight ${sizeClass} ${
+                arabic ? 'font-arabic text-xl text-right' : bengali ? 'font-bengali' : ''
               }`}
             >
               {renderInline(block.text, `h-${idx}`)}
@@ -302,7 +301,7 @@ export function MarkdownMessage({ content, isStreaming = false }: MarkdownMessag
           return (
             <pre
               key={idx}
-              className="overflow-x-auto rounded-xl border border-[#E3DCC8] dark:border-[#1E423B] bg-[#F5F0E3] dark:bg-[#0B201D] px-4 py-3 text-[13px] leading-relaxed font-mono text-[#13322E] dark:text-[#DCECE7]"
+              className="overflow-x-auto rounded-xl border border-[var(--ai-border)] bg-[var(--ai-surface-muted)] px-4 py-3 text-[13px] leading-relaxed font-mono text-[var(--ai-text)]"
             >
               <code>
                 {block.code}
@@ -315,12 +314,17 @@ export function MarkdownMessage({ content, isStreaming = false }: MarkdownMessag
         if (block.type === 'blockquote') {
           const joined = block.lines.join('\n');
           const arabic = isPrimarilyArabic(joined);
+          const bengali = !arabic && isPrimarilyBengali(joined);
           return (
             <blockquote
               key={idx}
               dir={arabic ? 'rtl' : 'auto'}
-              className={`rounded-2xl border border-[#E2D6B8] dark:border-[#20453E] bg-[#FAF6EB]/85 dark:bg-[#0D2521]/75 px-4 py-3 text-[#1A3935] dark:text-[#E8F2EE] whitespace-pre-line ${
-                arabic ? 'font-arabic text-[1.28rem] leading-[2.05] text-right' : 'text-[15px] leading-[1.75]'
+              className={`rounded-2xl border border-[var(--ai-border)] bg-[var(--ai-surface-muted)] px-4 py-3 text-[var(--ai-text)] whitespace-pre-line ${
+                arabic
+                  ? 'font-arabic text-[1.28rem] leading-[2.05] text-right'
+                  : bengali
+                    ? 'font-bengali text-[15px] leading-[1.82]'
+                    : 'text-[15px] leading-[1.72]'
               }`}
             >
               {renderInline(joined, `bq-${idx}`)}
@@ -334,16 +338,23 @@ export function MarkdownMessage({ content, isStreaming = false }: MarkdownMessag
             <ul
               key={idx}
               dir="auto"
-              className="list-disc ps-5 space-y-1.5 marker:text-[#0D9488] dark:marker:text-[#5CD0BF]"
+              className="list-disc ps-5 space-y-2 marker:text-[var(--ai-accent-text)]"
             >
               {block.items.map((item, itemIdx) => {
                 const arabic = isPrimarilyArabic(item);
+                const bengali = !arabic && isPrimarilyBengali(item);
                 const isLastItem = isLast && itemIdx === block.items.length - 1;
                 return (
                   <li
                     key={itemIdx}
                     dir={arabic ? 'rtl' : 'auto'}
-                    className={arabic ? 'font-arabic text-[1.2rem] leading-[1.95]' : ''}
+                    className={
+                      arabic
+                        ? 'font-arabic text-[1.2rem] leading-[1.95]'
+                        : bengali
+                          ? 'font-bengali leading-[1.82]'
+                          : ''
+                    }
                   >
                     {renderInline(item, `ul-${idx}-${itemIdx}`)}
                     {isLastItem ? cursor : null}
@@ -359,16 +370,23 @@ export function MarkdownMessage({ content, isStreaming = false }: MarkdownMessag
             <ol
               key={idx}
               dir="auto"
-              className="list-decimal ps-5 space-y-1.5 marker:font-semibold marker:text-[#0B6862] dark:marker:text-[#66D8C7]"
+              className="list-decimal ps-5 space-y-2 marker:font-semibold marker:text-[var(--ai-accent-text)]"
             >
               {block.items.map((item, itemIdx) => {
                 const arabic = isPrimarilyArabic(item);
+                const bengali = !arabic && isPrimarilyBengali(item);
                 const isLastItem = isLast && itemIdx === block.items.length - 1;
                 return (
                   <li
                     key={itemIdx}
                     dir={arabic ? 'rtl' : 'auto'}
-                    className={arabic ? 'font-arabic text-[1.2rem] leading-[1.95]' : ''}
+                    className={
+                      arabic
+                        ? 'font-arabic text-[1.2rem] leading-[1.95]'
+                        : bengali
+                          ? 'font-bengali leading-[1.82]'
+                          : ''
+                    }
                   >
                     {renderInline(item, `ol-${idx}-${itemIdx}`)}
                     {isLastItem ? cursor : null}
@@ -383,31 +401,28 @@ export function MarkdownMessage({ content, isStreaming = false }: MarkdownMessag
           return (
             <div
               key={idx}
-              className="overflow-x-auto rounded-xl border border-[#E3DCC8] dark:border-[#1E423B]"
+              className="overflow-x-auto rounded-xl border border-[var(--ai-border)] bg-[var(--ai-surface)]"
             >
-              <table className="w-full text-sm text-start border-collapse">
-                <thead className="bg-[#F5F0E3] dark:bg-[#0D2824] text-[#0B4F4A] dark:text-[#A3E8DC]">
+              <table className="w-full text-[13.5px] text-start border-collapse">
+                <thead className="bg-[var(--ai-surface-muted)] text-[var(--ai-heading)]">
                   <tr>
                     {block.headers.map((header, hIdx) => (
                       <th
                         key={hIdx}
-                        className="px-3.5 py-2.5 text-start font-semibold border-b border-[#E3DCC8] dark:border-[#1E423B]"
+                        className="px-3.5 py-2.5 text-start font-semibold border-b border-[var(--ai-border)] whitespace-nowrap"
                       >
                         {renderInline(header, `th-${idx}-${hIdx}`)}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EAE4D3] dark:divide-[#1A3832]">
+                <tbody className="divide-y divide-[var(--ai-border)]">
                   {block.rows.map((row, rIdx) => (
-                    <tr
-                      key={rIdx}
-                      className="bg-white/60 dark:bg-[#081A17]/40"
-                    >
+                    <tr key={rIdx}>
                       {row.map((cell, cIdx) => (
                         <td
                           key={cIdx}
-                          className="px-3.5 py-2.5 align-top leading-relaxed"
+                          className="px-3.5 py-2.5 align-top leading-relaxed text-[var(--ai-text)] tabular-nums"
                         >
                           {renderInline(cell, `td-${idx}-${rIdx}-${cIdx}`)}
                         </td>
@@ -421,12 +436,17 @@ export function MarkdownMessage({ content, isStreaming = false }: MarkdownMessag
         }
 
         const arabic = isPrimarilyArabic(block.text);
+        const bengali = !arabic && isPrimarilyBengali(block.text);
         return (
           <p
             key={idx}
             dir={arabic ? 'rtl' : 'auto'}
             className={`whitespace-pre-line ${
-              arabic ? 'font-arabic text-[1.32rem] leading-[2.05] text-right' : ''
+              arabic
+                ? 'font-arabic text-[1.32rem] leading-[2.05] text-right'
+                : bengali
+                  ? 'font-bengali leading-[1.82]'
+                  : ''
             }`}
           >
             {renderInline(block.text, `p-${idx}`)}

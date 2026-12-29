@@ -31,7 +31,7 @@ function formatVerificationLabel(status?: CitationVerificationStatus): {
     };
   }
   return {
-    label: 'Unverified / Invalid Reference',
+    label: 'Unverified Reference',
     toneClass: 'text-rose-700 dark:text-rose-300',
   };
 }
@@ -82,22 +82,22 @@ export function CollapsibleReferences({
   }
 
   return (
-    <div className="pt-1">
+    <div className="pt-0.5">
       <button
         type="button"
         aria-expanded={expanded}
         aria-controls={panelId}
         data-testid="toggle-references-btn"
         onClick={() => setExpanded((prev) => !prev)}
-        className="group inline-flex min-h-[34px] items-center gap-2 rounded-full border border-[#E3DCC8] dark:border-[#1E423B] bg-[#FAF6EC]/85 dark:bg-[#0D2521]/75 hover:border-[#0D9488]/45 dark:hover:border-[#5CD0BF]/45 px-3 py-1 text-xs font-medium text-[#2A534E] dark:text-[#AED5CD] transition-colors cursor-pointer whitespace-nowrap"
+        className="group inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2 -ms-2 text-[12px] font-medium text-[var(--ai-text-muted)] hover:text-[var(--ai-text)] hover:bg-[var(--ai-hover)] transition-colors cursor-pointer whitespace-nowrap"
       >
-        <BookOpen aria-hidden="true" className="h-3.5 w-3.5 text-[#0B6862] dark:text-[#66D8C7]" />
+        <BookOpen aria-hidden="true" className="h-3.5 w-3.5 text-[var(--ai-accent-text)] shrink-0" />
         <span className="tabular-nums">
           Sources &amp; References ({totalCount})
         </span>
         <ChevronDown
           aria-hidden="true"
-          className={`h-3.5 w-3.5 text-[#5C7A75] dark:text-[#86AFA8] transition-transform duration-200 ${
+          className={`h-3.5 w-3.5 text-[var(--ai-text-subtle)] transition-transform duration-200 ${
             expanded ? 'rotate-180' : 'rotate-0'
           }`}
         />
@@ -106,28 +106,28 @@ export function CollapsibleReferences({
       <div
         id={panelId}
         aria-hidden={!expanded}
-        className={`grid transition-[grid-template-rows,opacity,margin] duration-250 ease-out ${
+        className={`grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out ${
           expanded
-            ? 'grid-rows-[1fr] opacity-100 mt-3'
+            ? 'grid-rows-[1fr] opacity-100 mt-2'
             : 'grid-rows-[0fr] opacity-0 mt-0 pointer-events-none'
         }`}
       >
         <div className="overflow-hidden">
-          <div className="rounded-xl border border-[#E3DCC8] dark:border-[#1E423B] bg-[#FAF7EF]/90 dark:bg-[#0A1E1B]/85 px-4 py-3.5 space-y-4 text-xs">
+          <div className="rounded-xl border border-[var(--ai-border)] bg-[var(--ai-surface)] px-3.5 py-3 space-y-3.5 text-xs">
             {/* Quran Citations */}
             {validQuran.length > 0 && (
-              <div className="space-y-2.5">
-                <p className="text-[11.5px] font-semibold text-[#0B4F4A] dark:text-[#66D8C7]">
+              <div className="space-y-2">
+                <p className="text-[11.5px] font-semibold text-[var(--ai-accent-text)]">
                   Quran References
                 </p>
-                <div className="divide-y divide-[#E7E0CE] dark:divide-[#193832]">
+                <div className="divide-y divide-[var(--ai-border)]">
                   {validQuran.map((ref, idx) => {
                     const vMeta = formatVerificationLabel(ref.verificationStatus);
                     const safeUrl = extractSafeUrl(ref);
                     return (
-                      <div key={idx} className="py-2.5 first:pt-0 last:pb-0 space-y-1.5">
+                      <div key={idx} className="py-2 first:pt-0 last:pb-0 space-y-1.5">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="font-semibold text-[#132E2A] dark:text-[#EEF7F4]">
+                          <span className="font-semibold text-[var(--ai-text)]">
                             {ref.surahAndAyah || 'Quran Reference'}
                           </span>
                           <span className={`text-[11px] font-medium ${vMeta.toneClass}`}>
@@ -137,30 +137,30 @@ export function CollapsibleReferences({
                         {ref.arabicText && (
                           <p
                             dir="rtl"
-                            className="font-arabic text-lg leading-[1.95] text-[#132E2A] dark:text-[#F0F7F4] text-right pt-0.5"
+                            className="font-arabic text-[1.15rem] leading-[1.95] text-[var(--ai-text)] text-right pt-0.5"
                           >
                             {ref.arabicText}
                           </p>
                         )}
                         {ref.translationText && (
-                          <p className="text-[12.5px] leading-relaxed text-[#2F4E4A] dark:text-[#C4DDD6]">
+                          <p className="text-[12.5px] leading-relaxed text-[var(--ai-text-muted)]">
                             “{ref.translationText}”
                           </p>
                         )}
                         {ref.summary && (
-                          <p className="text-[12px] leading-relaxed text-[#526D69] dark:text-[#98B9B2]">
+                          <p className="text-[12px] leading-relaxed text-[var(--ai-text-muted)]">
                             {ref.summary}
                           </p>
                         )}
                         {(ref.sourceTitle || safeUrl) && (
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5C7873] dark:text-[#8FB0A9]">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--ai-text-subtle)]">
                             {ref.sourceTitle && <span>Source: {ref.sourceTitle}</span>}
                             {safeUrl && (
                               <a
                                 href={safeUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[#0B6862] dark:text-[#66D8C7] hover:underline"
+                                className="inline-flex items-center gap-1 text-[var(--ai-accent-text)] hover:underline"
                               >
                                 <span>Open reference</span>
                                 <ExternalLink className="h-3 w-3" />
@@ -178,23 +178,21 @@ export function CollapsibleReferences({
             {/* Hadith References */}
             {validHadith.length > 0 && (
               <div
-                className={`space-y-2.5 ${
-                  validQuran.length > 0
-                    ? 'pt-3 border-t border-[#E3DCC8] dark:border-[#1E423B]'
-                    : ''
+                className={`space-y-2 ${
+                  validQuran.length > 0 ? 'pt-3 border-t border-[var(--ai-border)]' : ''
                 }`}
               >
-                <p className="text-[11.5px] font-semibold text-[#8C6B1F] dark:text-[#DFB860]">
+                <p className="text-[11.5px] font-semibold text-amber-700 dark:text-amber-300">
                   Hadith References
                 </p>
-                <div className="divide-y divide-[#E7E0CE] dark:divide-[#193832]">
+                <div className="divide-y divide-[var(--ai-border)]">
                   {validHadith.map((ref, idx) => {
                     const vMeta = formatVerificationLabel(ref.verificationStatus);
                     const safeUrl = extractSafeUrl(ref);
                     return (
-                      <div key={idx} className="py-2.5 first:pt-0 last:pb-0 space-y-1.5">
+                      <div key={idx} className="py-2 first:pt-0 last:pb-0 space-y-1.5">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="font-semibold text-[#132E2A] dark:text-[#EEF7F4]">
+                          <span className="font-semibold text-[var(--ai-text)]">
                             {ref.collectionAndNumber || 'Hadith Reference'}
                           </span>
                           <span className={`text-[11px] font-medium ${vMeta.toneClass}`}>
@@ -202,32 +200,32 @@ export function CollapsibleReferences({
                           </span>
                         </div>
                         {ref.narrator && (
-                          <p className="text-[11.5px] text-[#5C7873] dark:text-[#8FB0A9]">
+                          <p className="text-[11.5px] text-[var(--ai-text-subtle)]">
                             Narrated by {ref.narrator}
                           </p>
                         )}
                         {ref.arabicText && (
                           <p
                             dir="rtl"
-                            className="font-arabic text-base leading-[1.9] text-[#132E2A] dark:text-[#F0F7F4] text-right pt-0.5"
+                            className="font-arabic text-base leading-[1.9] text-[var(--ai-text)] text-right pt-0.5"
                           >
                             {ref.arabicText}
                           </p>
                         )}
                         {ref.summary && (
-                          <p className="text-[12px] leading-relaxed text-[#2F4E4A] dark:text-[#C4DDD6]">
+                          <p className="text-[12px] leading-relaxed text-[var(--ai-text-muted)]">
                             {ref.summary}
                           </p>
                         )}
                         {(ref.sourceTitle || safeUrl) && (
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5C7873] dark:text-[#8FB0A9]">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--ai-text-subtle)]">
                             {ref.sourceTitle && <span>Source: {ref.sourceTitle}</span>}
                             {safeUrl && (
                               <a
                                 href={safeUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[#0B6862] dark:text-[#66D8C7] hover:underline"
+                                className="inline-flex items-center gap-1 text-[var(--ai-accent-text)] hover:underline"
                               >
                                 <span>Open reference</span>
                                 <ExternalLink className="h-3 w-3" />
@@ -242,16 +240,16 @@ export function CollapsibleReferences({
               </div>
             )}
 
-            {/* Scholarly / Consulted Knowledge Sources */}
+            {/* Consulted Sources */}
             {validSources.length > 0 && (
               <div
-                className={`space-y-2 ${
+                className={`space-y-1.5 ${
                   validQuran.length > 0 || validHadith.length > 0
-                    ? 'pt-3 border-t border-[#E3DCC8] dark:border-[#1E423B]'
+                    ? 'pt-3 border-t border-[var(--ai-border)]'
                     : ''
                 }`}
               >
-                <p className="text-[11.5px] font-semibold text-[#4C6864] dark:text-[#9AB9B2]">
+                <p className="text-[11.5px] font-semibold text-[var(--ai-text-muted)]">
                   Consulted Sources
                 </p>
                 <ul className="space-y-1.5">
@@ -260,7 +258,7 @@ export function CollapsibleReferences({
                     return (
                       <li
                         key={src.sourceId || idx}
-                        className="flex flex-wrap items-baseline justify-between gap-2 text-[12px] text-[#2B4945] dark:text-[#C3DCD5]"
+                        className="flex flex-wrap items-baseline justify-between gap-2 text-[12px] text-[var(--ai-text-muted)]"
                       >
                         <span className="inline-flex items-center gap-1.5 min-w-0">
                           {safeUrl ? (
@@ -268,7 +266,7 @@ export function CollapsibleReferences({
                               href={safeUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-[#0B6862] dark:text-[#66D8C7] hover:underline"
+                              className="inline-flex items-center gap-1 text-[var(--ai-accent-text)] hover:underline"
                             >
                               <span>{src.title}</span>
                               <ExternalLink className="h-3 w-3 shrink-0" />
@@ -277,7 +275,7 @@ export function CollapsibleReferences({
                             <span>{src.title}</span>
                           )}
                         </span>
-                        <span className="text-[11px] text-[#5C7873] dark:text-[#8FB0A9] shrink-0">
+                        <span className="text-[11px] text-[var(--ai-text-subtle)] shrink-0">
                           {formatSourceStatusLabel(src.verificationStatus)}
                         </span>
                       </li>

@@ -183,7 +183,14 @@ function NoorContent() {
   return (
     <>
       <NavigationShell>
-        <div key={activeTab} className="qalb-screen-enter">
+        <div
+          key={activeTab}
+          className={
+            activeTab === 'assistant'
+              ? 'qalb-screen-enter flex-1 min-h-0 w-full flex flex-col'
+              : 'qalb-screen-enter'
+          }
+        >
           {activeTab === 'home' && (
             <ErrorBoundary onReset={() => setActiveTab('home')}>
               <HomeDashboard />

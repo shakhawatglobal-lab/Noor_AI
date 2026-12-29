@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -79,6 +79,52 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
   const isPremium3D = preferences.appTheme === 'premium-3d';
   const isHomeTab = activeTab === 'home';
   const isAssistantTab = activeTab === 'assistant';
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isAssistantTab) {
+      setKeyboardOpen(false);
+      return;
+    }
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const baselineHeight = { current: window.innerHeight };
+    const handleViewportChange = () => {
+      if (window.innerWidth >= 1024) {
+        setKeyboardOpen(false);
+        return;
+      }
+      const maxH = Math.max(baselineHeight.current, window.innerHeight);
+      baselineHeight.current = maxH;
+      const isOpen = maxH - vv.height > 140;
+      setKeyboardOpen(isOpen);
+      document.documentElement.dataset.qalbKeyboardOpen = isOpen ? '1' : '0';
+    };
+    const handleFocusIn = (e: FocusEvent) => {
+      if (window.innerWidth >= 1024) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) {
+        handleViewportChange();
+      }
+    };
+    const handleFocusOut = () => {
+      window.setTimeout(handleViewportChange, 120);
+    };
+    vv.addEventListener('resize', handleViewportChange);
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('focusin', handleFocusIn);
+    window.addEventListener('focusout', handleFocusOut);
+    handleViewportChange();
+    return () => {
+      vv.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('focusin', handleFocusIn);
+      window.removeEventListener('focusout', handleFocusOut);
+      delete document.documentElement.dataset.qalbKeyboardOpen;
+      setKeyboardOpen(false);
+    };
+  }, [isAssistantTab]);
+
   const ops = appConfig.operations;
   const showOpsBanner =
     isOperationsBannerVisible &&
@@ -289,13 +335,15 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
 
-      {/* Mobile Bottom Quick Navigation */}
+      {/* Mobile Bottom Quick Navigation (hidden while soft keyboard is open in AI Scholar) */}
       <nav
         aria-label="Mobile bottom navigation"
         className={
-          isPremium3D
-            ? 'lg:hidden fixed bottom-0 left-0 right-0 z-40 noor-p3d-bottom-nav rounded-t-[24px] pb-safe px-safe'
-            : 'lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#09162D]/95 backdrop-blur-xl border-t border-sky-200/80 dark:border-sky-400/20 pb-safe px-safe shadow-[0_-10px_32px_-14px_rgba(2,132,199,0.28)]'
+          keyboardOpen && isAssistantTab
+            ? 'hidden'
+            : isPremium3D
+              ? 'lg:hidden fixed bottom-0 left-0 right-0 z-40 noor-p3d-bottom-nav rounded-t-[24px] pb-safe px-safe'
+              : 'lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#09162D]/95 backdrop-blur-xl border-t border-sky-200/80 dark:border-sky-400/20 pb-safe px-safe shadow-[0_-10px_32px_-14px_rgba(2,132,199,0.28)]'
         }
       >
         <div className={`grid ${mobileGridColsClass} h-[68px] items-center max-w-lg mx-auto px-1.5`}>

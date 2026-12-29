@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
-  Bookmark,
   BookOpen,
+  Bookmark,
   Check,
   Copy,
   Globe,
@@ -14,12 +14,12 @@ import {
   MicOff,
   MoreHorizontal,
   Pause,
+  Pencil,
   Play,
   RefreshCw,
   RotateCcw,
   Settings,
   Share2,
-  SlidersHorizontal,
   Square,
   SquarePen,
   Trash2,
@@ -42,11 +42,58 @@ import { copyToClipboard, shareIslamicText } from '../../utils/shareUtils';
 import { CollapsibleReferences } from './CollapsibleReferences';
 import { MarkdownMessage } from './MarkdownMessage';
 
-const SUGGESTED_QUESTIONS = [
-  'What is the significance of Ayat al-Kursi (2:255)?',
-  'নামাজে খুশু বা মনোযোগ বাড়ানোর কুরআন ও সুন্নাহ ভিত্তিক উপায় কী?',
-  'How do the four Sunni Madhabs differ on Raf al-Yadayn?',
-  'ما هي آداب الدعاء وأوقات الإجابة المأثورة؟',
+interface PromptStarter {
+  id: string;
+  label: string;
+  prompts: Record<AppLanguage, string>;
+}
+
+const PROMPT_STARTERS: ReadonlyArray<PromptStarter> = [
+  {
+    id: 'ayah',
+    label: 'Explain an Ayah',
+    prompts: {
+      en: 'Can you explain the meaning and context of Ayat al-Kursi (Surah Al-Baqarah 2:255)?',
+      bn: 'আয়াতুল কুরসি (সূরা আল-বাকারা ২:২৫৫)-এর অর্থ ও তাৎপর্য সহজভাবে ব্যাখ্যা করুন।',
+      ar: 'هل يمكنك شرح معنى آية الكرسي (سورة البقرة ٢:٢٥٥) وفضلها؟',
+    },
+  },
+  {
+    id: 'question',
+    label: 'Ask an Islamic question',
+    prompts: {
+      en: 'What are the core etiquettes of making Dua and the best times it is answered according to the Quran and Sunnah?',
+      bn: 'কুরআন ও সুন্নাহ অনুযায়ী দোয়া করার আদব এবং দোয়া কবুলের উত্তম সময়গুলো কী কী?',
+      ar: 'ما هي آداب الدعاء وأوقات الإجابة المأثورة في القرآن والسنة؟',
+    },
+  },
+  {
+    id: 'salah',
+    label: 'Learn about Salah',
+    prompts: {
+      en: 'How can I build stronger khushu (focus and presence of heart) in my daily Salah?',
+      bn: 'নামাজে খুশু বা মনোযোগ বাড়ানোর কুরআন ও সুন্নাহ ভিত্তিক উপায় কী কী?',
+      ar: 'كيف أزيد الخشوع وحضور القلب في الصلاة اليومية؟',
+    },
+  },
+  {
+    id: 'hadith',
+    label: 'Understand a Hadith',
+    prompts: {
+      en: 'Please explain the meaning and practical lessons of the Hadith: "Actions are judged by intentions."',
+      bn: '“সকল কাজ নিয়তের ওপর নির্ভরশীল” — এই হাদিসটির অর্থ ও দৈনন্দিন জীবনের শিক্ষা ব্যাখ্যা করুন।',
+      ar: 'اشرح معنى حديث "إنما الأعمال بالنيات" والدروس العملية المستفادة منه.',
+    },
+  },
+  {
+    id: 'ramadan',
+    label: 'Ramadan guidance',
+    prompts: {
+      en: 'How should I prepare spiritually and practically for a meaningful Ramadan?',
+      bn: 'বরকতময় রমজানের জন্য আত্মিক ও বাস্তব প্রস্তুতি কীভাবে নেওয়া উচিত?',
+      ar: 'كيف أستعد روحياً وعملياً لاستقبال شهر رمضان المبارك؟',
+    },
+  },
 ];
 
 const LANGUAGE_OPTIONS: ReadonlyArray<{
@@ -62,7 +109,7 @@ const LANGUAGE_OPTIONS: ReadonlyArray<{
 
 const AUTO_EXPAND_REFS_KEY = 'qalb_ai_auto_expand_refs';
 
-type OpenPopover = 'none' | 'mode' | 'language' | 'more';
+type OpenPopover = 'none' | 'language' | 'more';
 
 function isSyntheticWelcomeMessage(id: string): boolean {
   return id === 'welcome-offline' || id.startsWith('welcome-noor-');
@@ -131,10 +178,14 @@ export function AIAssistantModule() {
   const [isListening, setIsListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingDraft, setEditingDraft] = useState('');
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const editTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef<boolean>(true);
   const forceScrollRef = useRef<boolean>(false);
@@ -172,6 +223,8 @@ export function AIAssistantModule() {
 
   const activeLanguageOption =
     LANGUAGE_OPTIONS.find((opt) => opt.id === aiLanguage) ?? LANGUAGE_OPTIONS[0];
+  const resolvedPromptLang: AppLanguage =
+    aiLanguage === 'auto' ? preferences.language : aiLanguage;
 
   const speechCtor =
     typeof window !== 'undefined'
@@ -199,6 +252,30 @@ export function AIAssistantModule() {
     setIsListening(false);
   }, []);
 
+  // Track mobile soft keyboard state so composer sits cleanly above keyboard without nav gap
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let baselineHeight = window.innerHeight;
+    const updateKeyboardState = () => {
+      if (window.innerWidth >= 1024) {
+        setKeyboardOpen(false);
+        return;
+      }
+      baselineHeight = Math.max(baselineHeight, window.innerHeight);
+      const isOpen = baselineHeight - vv.height > 140;
+      setKeyboardOpen(isOpen);
+    };
+    updateKeyboardState();
+    vv.addEventListener('resize', updateKeyboardState);
+    window.addEventListener('resize', updateKeyboardState);
+    return () => {
+      vv.removeEventListener('resize', updateKeyboardState);
+      window.removeEventListener('resize', updateKeyboardState);
+    };
+  }, []);
+
   useEffect(() => {
     const unsubscribe = aiSpeechController.subscribe(setSpeechState);
     return () => {
@@ -212,9 +289,37 @@ export function AIAssistantModule() {
     };
   }, [stopVoiceDictation]);
 
+  // Android hardware/gesture Back priority: History drawer -> Popover -> Edit mode -> Voice dictation
+  useEffect(() => {
+    const handleBack = (event: Event) => {
+      if (historyOpen) {
+        event.preventDefault();
+        setHistoryOpen(false);
+        return;
+      }
+      if (openPopover !== 'none') {
+        event.preventDefault();
+        setOpenPopover('none');
+        return;
+      }
+      if (editingMsgId !== null) {
+        event.preventDefault();
+        setEditingMsgId(null);
+        setEditingDraft('');
+        return;
+      }
+      if (isListening) {
+        event.preventDefault();
+        stopVoiceDictation();
+      }
+    };
+    window.addEventListener('qalb:back', handleBack);
+    return () => window.removeEventListener('qalb:back', handleBack);
+  }, [historyOpen, openPopover, editingMsgId, isListening, stopVoiceDictation]);
+
   // Close popovers on outside click or Escape key
   useEffect(() => {
-    if (openPopover === 'none' && !historyOpen) return;
+    if (openPopover === 'none' && !historyOpen && editingMsgId === null) return;
 
     const handlePointerDown = (event: MouseEvent) => {
       if (
@@ -228,8 +333,14 @@ export function AIAssistantModule() {
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setOpenPopover('none');
-        setHistoryOpen(false);
+        if (historyOpen) {
+          setHistoryOpen(false);
+        } else if (openPopover !== 'none') {
+          setOpenPopover('none');
+        } else if (editingMsgId !== null) {
+          setEditingMsgId(null);
+          setEditingDraft('');
+        }
       }
     };
 
@@ -239,7 +350,7 @@ export function AIAssistantModule() {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [openPopover, historyOpen]);
+  }, [openPopover, historyOpen, editingMsgId]);
 
   // Auto-resize multiline composer textarea
   useEffect(() => {
@@ -249,6 +360,22 @@ export function AIAssistantModule() {
     const nextHeight = Math.min(Math.max(el.scrollHeight, 40), 144);
     el.style.height = `${nextHeight}px`;
   }, [input]);
+
+  // Focus and auto-resize inline edit textarea when editing a user message
+  useEffect(() => {
+    if (editingMsgId === null) return;
+    const el = editTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 44), 160)}px`;
+    el.focus();
+  }, [editingMsgId, editingDraft]);
+
+  // Reset inline edit if switching conversations
+  useEffect(() => {
+    setEditingMsgId(null);
+    setEditingDraft('');
+  }, [activeConversationId]);
 
   // Smart scroll tracking — keeps reading position intact when user scrolls up
   const updateScrollState = useCallback(() => {
@@ -352,14 +479,14 @@ export function AIAssistantModule() {
         const errCode = event?.error ?? '';
         if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
           setVoiceNote(
-            'Microphone access was denied. Allow microphone permission in your browser to dictate questions.'
+            'Microphone access was denied. Allow microphone permission to dictate questions.'
           );
         } else if (errCode === 'audio-capture') {
           setVoiceNote('No active microphone found on this device.');
         } else if (errCode === 'no-speech') {
           setVoiceNote('No speech detected. Tap the microphone and speak clearly.');
         } else if (errCode !== 'aborted') {
-          setVoiceNote('Voice dictation stopped. You can tap the microphone again or edit the text.');
+          setVoiceNote('Voice dictation stopped. Tap the microphone again or edit the text.');
         }
         stopVoiceDictation();
       };
@@ -386,6 +513,8 @@ export function AIAssistantModule() {
       setLocalError(null);
       setVoiceNote(null);
       setOpenPopover('none');
+      setEditingMsgId(null);
+      setEditingDraft('');
       setInput('');
       forceScrollRef.current = true;
       isNearBottomRef.current = true;
@@ -433,6 +562,23 @@ export function AIAssistantModule() {
     }
   };
 
+  const handleStartEdit = (id: string, currentText: string) => {
+    setOpenPopover('none');
+    setEditingMsgId(id);
+    setEditingDraft(currentText);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingMsgId(null);
+    setEditingDraft('');
+  };
+
+  const handleSubmitEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDraft.trim()) return;
+    sendQuestion(editingDraft);
+  };
+
   const handleCopy = async (id: string, text: string) => {
     const cleaned = cleanTextForClipboard(text);
     if (!cleaned) return;
@@ -478,8 +624,8 @@ export function AIAssistantModule() {
   };
 
   const handleShare = async (msgContent: string) => {
-    const shareText = `${msgContent}\n\n— Shared from QALB (قلب)`;
-    const res = await shareIslamicText({ title: 'QALB AI Scholar', text: shareText });
+    const shareText = `${cleanTextForClipboard(msgContent)}\n\n— Shared from ${brandName}`;
+    const res = await shareIslamicText({ title: `${brandName} AI Scholar`, text: shareText });
     if (res.ok && res.method === 'clipboard') {
       setShareNote('Answer copied for sharing');
       setTimeout(() => setShareNote(null), 2400);
@@ -499,6 +645,8 @@ export function AIAssistantModule() {
   const handleStartNewConversation = async () => {
     setOpenPopover('none');
     setHistoryOpen(false);
+    setEditingMsgId(null);
+    setEditingDraft('');
     void aiSpeechController.stop();
     if (!isOnline) {
       const reachable = await verifyOnlineConnectivity();
@@ -522,6 +670,8 @@ export function AIAssistantModule() {
 
   const handleClearChat = async () => {
     setOpenPopover('none');
+    setEditingMsgId(null);
+    setEditingDraft('');
     void aiSpeechController.stop();
     if (!isOnline) {
       const reachable = await verifyOnlineConnectivity();
@@ -573,23 +723,22 @@ export function AIAssistantModule() {
     setOpenPopover((prev) => (prev === target ? 'none' : target));
   };
 
-  return (
-    <div className="relative flex flex-col flex-1 min-h-0 w-full bg-[#FDFBF7] dark:bg-[#071614] text-[#17302D] dark:text-[#EAF3F0]">
-      {/* Subtle top atmosphere */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(65%_100%_at_50%_0%,rgba(13,148,136,0.07),transparent_72%)] dark:bg-[radial-gradient(65%_100%_at_50%_0%,rgba(45,212,191,0.08),transparent_72%)]"
-      />
+  const composerPaddingClass = keyboardOpen
+    ? 'pb-[calc(env(safe-area-inset-bottom,0px)+8px)]'
+    : 'pb-[calc(68px+env(safe-area-inset-bottom,0px)+8px)] lg:pb-4';
 
-      {/* Compact Top Toolbar */}
-      <div
+  return (
+    <div className="qalb-ai-shell relative flex flex-col flex-1 min-h-0 w-full">
+      {/* Compact ChatGPT-Style Top Bar */}
+      <header
         ref={toolbarRef}
-        className="relative z-20 shrink-0 pt-safe lg:pt-0 border-b border-[#EAE2CF] dark:border-[#183732] bg-[#FDFBF7]/92 dark:bg-[#071614]/92 backdrop-blur-md"
+        className="relative z-20 shrink-0 pt-safe lg:pt-0 border-b border-[var(--ai-border)] backdrop-blur-md"
+        style={{ backgroundColor: 'var(--ai-bar-bg)' }}
       >
-        <div className="mx-auto max-w-4xl h-[52px] px-3 sm:px-5 flex items-center justify-between gap-2">
-          {/* Left: QALB logo + AI Scholar title */}
-          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
-            <span className="h-7 w-7 rounded-lg bg-[#FDFBF7] border border-[#D9B664]/45 p-0.5 flex items-center justify-center overflow-hidden shrink-0">
+        <div className="mx-auto max-w-4xl h-[50px] px-3 sm:px-5 flex items-center justify-between gap-2">
+          {/* Left: Subtle brand mark + AI Scholar */}
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
+            <span className="h-6 w-6 rounded-md border border-[var(--ai-border)] bg-[var(--ai-surface)] p-0.5 flex items-center justify-center overflow-hidden shrink-0">
               <img
                 src={brandLogoSrc}
                 alt={brandName}
@@ -599,23 +748,23 @@ export function AIAssistantModule() {
                   e.currentTarget.dataset.fallbackApplied = '1';
                   e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
                 }}
-                className="h-full w-full object-cover rounded-[5px]"
+                className="h-full w-full object-cover rounded-[4px]"
               />
             </span>
-            <h1 className="text-[15px] font-semibold tracking-tight text-[#0B4F4A] dark:text-[#E5F4F0] whitespace-nowrap truncate">
+            <h1 className="text-[15px] font-semibold tracking-tight text-[var(--ai-text)] whitespace-nowrap truncate">
               AI Scholar
             </h1>
           </div>
 
-          {/* Right: Compact aligned toolbar controls */}
-          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+          {/* Right: Compact single-line action controls */}
+          <div className="flex items-center gap-0.5 shrink-0">
             <button
               type="button"
               onClick={() => void handleStartNewConversation()}
               aria-label={t.assistant.newChat}
               title={t.assistant.newChat}
               data-testid="ai-new-chat-btn"
-              className="h-10 w-10 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center text-[#355A55] dark:text-[#9AC2BA] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
+              className="h-10 w-10 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center text-[var(--ai-text-muted)] hover:bg-[var(--ai-hover)] hover:text-[var(--ai-text)] transition-colors cursor-pointer"
             >
               <SquarePen className="h-[18px] w-[18px]" />
             </button>
@@ -629,7 +778,7 @@ export function AIAssistantModule() {
               aria-label="Chat history"
               title="Chat history"
               data-testid="ai-history-btn"
-              className="relative h-10 w-10 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center text-[#355A55] dark:text-[#9AC2BA] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
+              className="relative h-10 w-10 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center text-[var(--ai-text-muted)] hover:bg-[var(--ai-hover)] hover:text-[var(--ai-text)] transition-colors cursor-pointer"
             >
               <History className="h-[18px] w-[18px]" />
               {safeConversations.length > 1 && (
@@ -637,76 +786,7 @@ export function AIAssistantModule() {
               )}
             </button>
 
-            {/* AI Mode Popover Trigger */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => togglePopover('mode')}
-                aria-label="AI Scholar mode and display"
-                aria-expanded={openPopover === 'mode'}
-                title="AI Mode"
-                data-testid="ai-mode-btn"
-                className={`h-10 w-10 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                  openPopover === 'mode'
-                    ? 'bg-[#E9E2D0] dark:bg-[#153630] text-[#0B4F4A] dark:text-[#7CE0D1]'
-                    : 'text-[#355A55] dark:text-[#9AC2BA] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2]'
-                }`}
-              >
-                <SlidersHorizontal className="h-[18px] w-[18px]" />
-              </button>
-
-              {openPopover === 'mode' && (
-                <div
-                  role="menu"
-                  aria-label="AI Scholar Mode"
-                  className="absolute end-0 mt-2 w-72 rounded-2xl border border-[#DFD7C2] dark:border-[#1E423B] bg-[#FDFBF7] dark:bg-[#0B1F1C] shadow-[0_18px_40px_-16px_rgba(11,79,74,0.32)] p-3 space-y-3 z-40"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#0B4F4A] dark:text-[#E5F4F0]">
-                        QALB Scholar
-                      </span>
-                      <span className="text-[11px] font-medium text-[#0B6862] dark:text-[#66D8C7]">
-                        Active
-                      </span>
-                    </div>
-                    <p className="text-[12px] leading-relaxed text-[#526F6A] dark:text-[#93B5AE]">
-                      Answers are grounded in verified Quran and Hadith sources with automatic server-side model routing.
-                    </p>
-                  </div>
-
-                  <div className="border-t border-[#EAE2CF] dark:border-[#183732] pt-2.5 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-[#1A3935] dark:text-[#E5F4F0]">
-                        Auto-expand references
-                      </p>
-                      <p className="text-[11px] text-[#5C7A75] dark:text-[#86AFA8]">
-                        {autoExpandRefs ? 'Open by default' : 'Collapsed by default'}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={autoExpandRefs}
-                      onClick={handleToggleAutoExpandRefs}
-                      className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer shrink-0 ${
-                        autoExpandRefs
-                          ? 'bg-[#0B4F4A] dark:bg-[#1E8A7E]'
-                          : 'bg-[#DDD5C1] dark:bg-[#1D403A]'
-                      }`}
-                    >
-                      <span
-                        className={`block h-5 w-5 rounded-full bg-[#FDFBF7] shadow-sm transition-transform duration-200 ${
-                          autoExpandRefs ? 'translate-x-[22px] rtl:-translate-x-[22px]' : 'translate-x-[2px] rtl:-translate-x-[2px]'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Compact Language Dropdown Trigger */}
+            {/* Language Selector Popover */}
             <div className="relative">
               <button
                 type="button"
@@ -715,10 +795,10 @@ export function AIAssistantModule() {
                 aria-expanded={openPopover === 'language'}
                 title={`Language: ${activeLanguageOption.label}`}
                 data-testid="ai-language-btn"
-                className={`h-10 sm:h-9 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`h-10 sm:h-9 px-2 rounded-lg inline-flex items-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   openPopover === 'language'
-                    ? 'bg-[#E9E2D0] dark:bg-[#153630] text-[#0B4F4A] dark:text-[#7CE0D1]'
-                    : 'text-[#355A55] dark:text-[#9AC2BA] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2]'
+                    ? 'bg-[var(--ai-accent-soft)] text-[var(--ai-accent-text)]'
+                    : 'text-[var(--ai-text-muted)] hover:bg-[var(--ai-hover)] hover:text-[var(--ai-text)]'
                 }`}
               >
                 <Globe className="h-[17px] w-[17px] shrink-0" />
@@ -729,7 +809,7 @@ export function AIAssistantModule() {
                 <div
                   role="menu"
                   aria-label="Response language"
-                  className="absolute end-0 mt-2 w-44 rounded-2xl border border-[#DFD7C2] dark:border-[#1E423B] bg-[#FDFBF7] dark:bg-[#0B1F1C] shadow-[0_18px_40px_-16px_rgba(11,79,74,0.32)] p-1.5 z-40"
+                  className="absolute end-0 mt-1.5 w-44 rounded-2xl border border-[var(--ai-border)] bg-[var(--ai-surface)] shadow-xl p-1.5 z-40"
                 >
                   {LANGUAGE_OPTIONS.map((lang) => {
                     const selected = aiLanguage === lang.id;
@@ -743,14 +823,14 @@ export function AIAssistantModule() {
                           setAiLanguage(lang.id);
                           setOpenPopover('none');
                         }}
-                        className={`w-full min-h-[38px] px-3 rounded-xl flex items-center justify-between text-xs font-medium transition-colors cursor-pointer ${
+                        className={`w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between text-[13px] font-medium transition-colors cursor-pointer ${
                           selected
-                            ? 'bg-[#0B4F4A]/10 dark:bg-[#196D65]/25 text-[#0B4F4A] dark:text-[#7CE0D1]'
-                            : 'text-[#2D4D48] dark:text-[#C5DDD7] hover:bg-[#F2ECE0] dark:hover:bg-[#122D28]'
+                            ? 'bg-[var(--ai-accent-soft)] text-[var(--ai-accent-text)]'
+                            : 'text-[var(--ai-text)] hover:bg-[var(--ai-hover)]'
                         }`}
                       >
                         <span>{lang.label}</span>
-                        {selected && <Check className="h-3.5 w-3.5" />}
+                        {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
                       </button>
                     );
                   })}
@@ -758,7 +838,7 @@ export function AIAssistantModule() {
               )}
             </div>
 
-            {/* More Options Trigger */}
+            {/* More Options Popover */}
             <div className="relative">
               <button
                 type="button"
@@ -769,8 +849,8 @@ export function AIAssistantModule() {
                 data-testid="ai-more-btn"
                 className={`h-10 w-10 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
                   openPopover === 'more'
-                    ? 'bg-[#E9E2D0] dark:bg-[#153630] text-[#0B4F4A] dark:text-[#7CE0D1]'
-                    : 'text-[#355A55] dark:text-[#9AC2BA] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2]'
+                    ? 'bg-[var(--ai-accent-soft)] text-[var(--ai-accent-text)]'
+                    : 'text-[var(--ai-text-muted)] hover:bg-[var(--ai-hover)] hover:text-[var(--ai-text)]'
                 }`}
               >
                 <MoreHorizontal className="h-[18px] w-[18px]" />
@@ -780,7 +860,7 @@ export function AIAssistantModule() {
                 <div
                   role="menu"
                   aria-label="More options"
-                  className="absolute end-0 mt-2 w-56 rounded-2xl border border-[#DFD7C2] dark:border-[#1E423B] bg-[#FDFBF7] dark:bg-[#0B1F1C] shadow-[0_18px_40px_-16px_rgba(11,79,74,0.32)] p-1.5 z-40"
+                  className="absolute end-0 mt-1.5 w-64 rounded-2xl border border-[var(--ai-border)] bg-[var(--ai-surface)] shadow-xl p-1.5 z-40"
                 >
                   <button
                     type="button"
@@ -789,11 +869,46 @@ export function AIAssistantModule() {
                       setOpenPopover('none');
                       setHistoryOpen(true);
                     }}
-                    className="w-full min-h-[38px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[#2D4D48] dark:text-[#C5DDD7] hover:bg-[#F2ECE0] dark:hover:bg-[#122D28] transition-colors cursor-pointer"
+                    className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between text-[13px] font-medium text-[var(--ai-text)] hover:bg-[var(--ai-hover)] transition-colors cursor-pointer"
                   >
-                    <History className="h-3.5 w-3.5 text-[#526F6A] dark:text-[#8FB0A9]" />
-                    <span>Conversations ({safeConversations.length})</span>
+                    <span className="inline-flex items-center gap-2.5">
+                      <History className="h-4 w-4 text-[var(--ai-text-muted)]" />
+                      <span>Conversations</span>
+                    </span>
+                    <span className="text-[11.5px] text-[var(--ai-text-subtle)] tabular-nums">
+                      {safeConversations.length}
+                    </span>
                   </button>
+
+                  <div className="px-3 py-2 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[12.5px] font-medium text-[var(--ai-text)]">
+                        Auto-expand sources
+                      </p>
+                      <p className="text-[11px] text-[var(--ai-text-subtle)]">
+                        {autoExpandRefs ? 'Open by default' : 'Collapsed by default'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autoExpandRefs}
+                      onClick={handleToggleAutoExpandRefs}
+                      className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer shrink-0 ${
+                        autoExpandRefs ? 'bg-[var(--ai-accent)]' : 'bg-[var(--ai-border)]'
+                      }`}
+                    >
+                      <span
+                        className={`block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                          autoExpandRefs
+                            ? 'translate-x-[22px] rtl:-translate-x-[22px]'
+                            : 'translate-x-[2px] rtl:-translate-x-[2px]'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="my-1 border-t border-[var(--ai-border)]" />
 
                   <button
                     type="button"
@@ -802,9 +917,9 @@ export function AIAssistantModule() {
                       setOpenPopover('none');
                       setActiveTab('quran');
                     }}
-                    className="w-full min-h-[38px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[#2D4D48] dark:text-[#C5DDD7] hover:bg-[#F2ECE0] dark:hover:bg-[#122D28] transition-colors cursor-pointer"
+                    className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-[13px] font-medium text-[var(--ai-text)] hover:bg-[var(--ai-hover)] transition-colors cursor-pointer"
                   >
-                    <BookOpen className="h-3.5 w-3.5 text-[#526F6A] dark:text-[#8FB0A9]" />
+                    <BookOpen className="h-4 w-4 text-[var(--ai-text-muted)]" />
                     <span>Open {t.nav.quran}</span>
                   </button>
 
@@ -815,25 +930,25 @@ export function AIAssistantModule() {
                       setOpenPopover('none');
                       setActiveTab('settings');
                     }}
-                    className="w-full min-h-[38px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[#2D4D48] dark:text-[#C5DDD7] hover:bg-[#F2ECE0] dark:hover:bg-[#122D28] transition-colors cursor-pointer"
+                    className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-[13px] font-medium text-[var(--ai-text)] hover:bg-[var(--ai-hover)] transition-colors cursor-pointer"
                   >
-                    <Settings className="h-3.5 w-3.5 text-[#526F6A] dark:text-[#8FB0A9]" />
+                    <Settings className="h-4 w-4 text-[var(--ai-text-muted)]" />
                     <span>App settings</span>
                   </button>
 
-                  <div className="my-1 border-t border-[#EAE2CF] dark:border-[#183732]" />
+                  <div className="my-1 border-t border-[var(--ai-border)]" />
 
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => void handleClearChat()}
-                    className="w-full min-h-[38px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/35 transition-colors cursor-pointer"
+                    className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-[13px] font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4" />
                     <span>Clear current chat</span>
                   </button>
 
-                  <div className="mt-1 px-3 py-1.5 border-t border-[#EAE2CF] dark:border-[#183732] flex items-center justify-between text-[11px] text-[#5C7A75] dark:text-[#86AFA8]">
+                  <div className="mt-1 px-3 py-1.5 border-t border-[var(--ai-border)] flex items-center justify-between text-[11px] text-[var(--ai-text-subtle)]">
                     <span>{isOnline ? 'Online' : 'Offline'}</span>
                     <span aria-hidden="true">·</span>
                     <span>{formatMadhabLabel(preferences.madhab)}</span>
@@ -843,7 +958,7 @@ export function AIAssistantModule() {
             </div>
           </div>
         </div>
-      </div>
+      </header>
 
       {/* Scrollable Chat Viewport */}
       <div
@@ -854,7 +969,7 @@ export function AIAssistantModule() {
         {/* Compact Offline Notice */}
         {!isOnline && (
           <div className="mx-auto max-w-3xl px-4 sm:px-6 pt-3">
-            <div className="rounded-2xl border border-amber-300/60 dark:border-amber-500/30 bg-amber-50/85 dark:bg-amber-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-900 dark:text-amber-100">
+            <div className="rounded-2xl border border-amber-400/40 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-900 dark:text-amber-100">
               <div className="flex items-start gap-2.5 min-w-0">
                 <WifiOff className="h-4 w-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
                 <div className="min-w-0 space-y-0.5">
@@ -868,7 +983,7 @@ export function AIAssistantModule() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('quran')}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-amber-400/45 bg-white/80 dark:bg-[#0D2521] px-2.5 font-medium text-[#0B4F4A] dark:text-[#9FDAD0] cursor-pointer whitespace-nowrap"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400/45 bg-[var(--ai-surface)] px-3 font-medium text-[var(--ai-text)] cursor-pointer whitespace-nowrap"
                 >
                   <BookOpen className="h-3.5 w-3.5" />
                   <span>{t.nav.quran}</span>
@@ -876,7 +991,7 @@ export function AIAssistantModule() {
                 <button
                   type="button"
                   onClick={() => openTool('dua')}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-amber-400/45 bg-white/80 dark:bg-[#0D2521] px-2.5 font-medium text-[#0B4F4A] dark:text-[#9FDAD0] cursor-pointer whitespace-nowrap"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400/45 bg-[var(--ai-surface)] px-3 font-medium text-[var(--ai-text)] cursor-pointer whitespace-nowrap"
                 >
                   <HeartHandshake className="h-3.5 w-3.5" />
                   <span>{t.home.duaLabel}</span>
@@ -887,52 +1002,33 @@ export function AIAssistantModule() {
         )}
 
         {!hasConversationStarted ? (
-          /* Serene ChatGPT-Style Empty / Welcome Screen */
-          <div className="min-h-full flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
+          /* Minimal ChatGPT-Style Welcome Screen */
+          <div className="min-h-full flex flex-col items-center justify-center px-4 sm:px-6 py-10 sm:py-16">
             <div className="w-full max-w-xl flex flex-col items-center text-center">
-              <div className="h-12 w-12 rounded-2xl border border-[#D9B664]/45 bg-[#FDFBF7] dark:bg-[#0D2521] p-1 shadow-[0_8px_24px_-12px_rgba(11,79,74,0.3)] mb-4 overflow-hidden">
-                <img
-                  src={brandLogoSrc}
-                  alt="QALB AI Scholar"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    if (e.currentTarget.dataset.fallbackApplied) return;
-                    e.currentTarget.dataset.fallbackApplied = '1';
-                    e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
-                  }}
-                  className="h-full w-full object-cover rounded-[12px]"
-                />
-              </div>
-
-              <p className="text-xs font-medium text-[#0B6862] dark:text-[#66D8C7] mb-2">
-                {brandName} AI Scholar
-              </p>
-
-              <h2 className="font-display text-[1.75rem] sm:text-[2.2rem] font-semibold tracking-tight leading-tight text-[#0F2C29] dark:text-[#F2F8F6] text-balance">
-                Peace be upon you
+              <h2 className="font-display text-[1.85rem] sm:text-[2.25rem] font-semibold tracking-tight leading-tight text-[var(--ai-text)] text-balance">
+                Assalamu Alaikum
               </h2>
 
-              <p className="mt-2 text-[15px] sm:text-base text-[#4B6964] dark:text-[#9BBAB3] max-w-md">
-                How can I help you understand Islam today?
+              <p className="mt-2 text-[15px] sm:text-[16px] text-[var(--ai-text-muted)]">
+                How can I help you today?
               </p>
 
-              <div className="mt-7 w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-start">
-                {SUGGESTED_QUESTIONS.map((q) => (
+              <div className="mt-8 w-full flex flex-wrap justify-center gap-2">
+                {PROMPT_STARTERS.map((starter) => (
                   <button
-                    key={q}
+                    key={starter.id}
                     type="button"
-                    dir="auto"
-                    onClick={() => sendQuestion(q)}
-                    className="min-h-[48px] rounded-2xl border border-[#E4DCC8] dark:border-[#1D403A] bg-[#FFFFFF]/85 dark:bg-[#0C211E]/80 hover:border-[#0D9488]/55 dark:hover:border-[#5CD0BF]/50 hover:bg-[#FAF6EC] dark:hover:bg-[#102B27] px-4 py-3 text-[13px] leading-snug font-medium text-[#1D3C38] dark:text-[#DCECE7] transition-colors cursor-pointer"
+                    onClick={() => sendQuestion(starter.prompts[resolvedPromptLang])}
+                    className="min-h-[42px] rounded-full border border-[var(--ai-border)] bg-[var(--ai-surface)] hover:bg-[var(--ai-hover)] hover:border-[var(--ai-border-strong)] px-4 py-2 text-[13.5px] font-medium text-[var(--ai-text)] transition-colors cursor-pointer"
                   >
-                    {q}
+                    {starter.label}
                   </button>
                 ))}
               </div>
             </div>
           </div>
         ) : (
-          /* Active Conversation Thread */
+          /* Natural ChatGPT-Style Conversation Thread */
           <div className="mx-auto max-w-3xl px-4 sm:px-6 pt-5 pb-6 space-y-7">
             {visibleMessages.map((msg, msgIndex) => {
               const safeId =
@@ -943,13 +1039,74 @@ export function AIAssistantModule() {
               const bookmarked = isBookmarked(bmId);
 
               if (isUser) {
+                const isEditingThis = editingMsgId === safeId;
+
+                if (isEditingThis) {
+                  return (
+                    <form
+                      key={safeId}
+                      onSubmit={handleSubmitEdit}
+                      className="flex flex-col items-end gap-2"
+                    >
+                      <div className="w-full max-w-[92%] sm:max-w-[82%] rounded-2xl border border-[var(--ai-border-strong)] bg-[var(--ai-surface)] p-3 space-y-2.5 shadow-sm">
+                        <textarea
+                          ref={editTextareaRef}
+                          data-qalb-bare-input="true"
+                          rows={2}
+                          dir="auto"
+                          value={editingDraft}
+                          onChange={(e) => setEditingDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                              e.preventDefault();
+                              if (editingDraft.trim()) {
+                                sendQuestion(editingDraft);
+                              }
+                            }
+                          }}
+                          aria-label="Edit your message"
+                          className="w-full max-h-40 resize-none bg-transparent text-[15px] leading-relaxed text-[var(--ai-text)] focus:outline-none overflow-y-auto"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={handleCancelEdit}
+                            className="min-h-[36px] rounded-full px-3.5 text-[12.5px] font-medium text-[var(--ai-text-muted)] hover:bg-[var(--ai-hover)] transition-colors cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={!editingDraft.trim()}
+                            className="min-h-[36px] rounded-full bg-[var(--ai-accent)] hover:bg-[var(--ai-accent-hover)] text-white px-4 text-[12.5px] font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                          >
+                            Send
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  );
+                }
+
                 return (
-                  <div key={safeId} className="flex justify-end">
-                    <div className="max-w-[86%] sm:max-w-[76%] rounded-3xl rounded-br-md bg-[#0B4F4A] dark:bg-[#145E58] px-4 py-2.5 text-[15px] leading-relaxed text-[#FDFBF7] shadow-[0_2px_10px_-4px_rgba(11,79,74,0.3)] break-words">
+                  <div key={safeId} className="group flex flex-col items-end gap-1">
+                    <div className="max-w-[86%] sm:max-w-[78%] rounded-[22px] rounded-br-md bg-[var(--ai-user-bubble)] px-4 py-2.5 text-[15px] leading-relaxed text-[var(--ai-user-text)] break-words">
                       <p dir="auto" className="whitespace-pre-wrap">
                         {safeContent}
                       </p>
                     </div>
+                    {safeContent.trim().length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(safeId, safeContent)}
+                        aria-label="Edit and resend message"
+                        title="Edit"
+                        className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11.5px] font-medium text-[var(--ai-text-subtle)] hover:text-[var(--ai-text)] hover:bg-[var(--ai-hover)] opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        <span>Edit</span>
+                      </button>
+                    )}
                   </div>
                 );
               }
@@ -985,243 +1142,230 @@ export function AIAssistantModule() {
 
               return (
                 <article key={safeId} className="space-y-2.5">
-                  <div className="flex items-start gap-3">
-                    <span className="hidden sm:flex h-7 w-7 mt-0.5 rounded-lg border border-[#D9B664]/45 bg-[#FDFBF7] dark:bg-[#0D2521] p-0.5 items-center justify-center overflow-hidden shrink-0">
-                      <img
-                        src={brandLogoSrc}
-                        alt=""
-                        aria-hidden="true"
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          if (e.currentTarget.dataset.fallbackApplied) return;
-                          e.currentTarget.dataset.fallbackApplied = '1';
-                          e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
-                        }}
-                        className="h-full w-full object-cover rounded-[5px]"
-                      />
-                    </span>
+                  <div className="min-w-0 space-y-2.5">
+                    <MarkdownMessage content={combinedAnswer} />
 
-                    <div className="min-w-0 flex-1 space-y-2.5">
-                      <MarkdownMessage content={combinedAnswer} />
-
-                      {typeof msg.madhabNotes === 'string' &&
-                        msg.madhabNotes.trim().length > 0 && (
-                          <p
-                            dir="auto"
-                            className="text-[12.5px] leading-relaxed text-[#4C6864] dark:text-[#9BBAB3] pt-0.5"
-                          >
-                            <span className="font-semibold text-[#1E443F] dark:text-[#CFE5DF]">
-                              Scholarly views:{' '}
-                            </span>
-                            {msg.madhabNotes}
-                          </p>
-                        )}
-
-                      {/* Compact action row */}
-                      {(() => {
-                        const isSpeechActive = speechState.activeId === safeId;
-                        const isSpeechLoading = isSpeechActive && speechState.status === 'loading';
-                        const isSpeechPlaying = isSpeechActive && speechState.status === 'playing';
-                        const isSpeechPaused = isSpeechActive && speechState.status === 'paused';
-                        const isSpeechError =
-                          isSpeechActive && speechState.status === 'error' && Boolean(speechState.message);
-                        const hasReadableText = combinedAnswer.trim().length > 0;
-                        const showSpeechProgress =
-                          (isSpeechLoading || isSpeechPlaying || isSpeechPaused) &&
-                          speechState.totalChunks > 1;
-
-                        return (
-                          <div className="space-y-1.5 pt-0.5">
-                            <div className="flex flex-wrap items-center gap-0.5 text-[#5C7A75] dark:text-[#86AFA8]">
-                              <button
-                                type="button"
-                                disabled={!hasReadableText}
-                                onClick={() => void handleCopy(safeId, combinedAnswer)}
-                                aria-label={copiedId === safeId ? 'Answer copied' : 'Copy answer'}
-                                title={copiedId === safeId ? 'Copied' : 'Copy'}
-                                className={`h-9 rounded-lg flex items-center justify-center gap-1 hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                                  copiedId === safeId ? 'px-2 text-emerald-700 dark:text-emerald-400' : 'w-9'
-                                }`}
-                              >
-                                {copiedId === safeId ? (
-                                  <>
-                                    <Check className="h-3.5 w-3.5 shrink-0" />
-                                    <span className="text-[11.5px] font-medium" aria-live="polite">
-                                      Copied
-                                    </span>
-                                  </>
-                                ) : (
-                                  <Copy className="h-3.5 w-3.5" />
-                                )}
-                              </button>
-
-                              <button
-                                type="button"
-                                disabled={!hasReadableText}
-                                onClick={() => void handleSpeechPlayPause(safeId, combinedAnswer)}
-                                aria-label={
-                                  isSpeechPlaying
-                                    ? 'Pause reading'
-                                    : isSpeechPaused
-                                    ? 'Resume reading'
-                                    : isSpeechLoading
-                                    ? 'Preparing audio'
-                                    : 'Read answer aloud'
-                                }
-                                title={
-                                  isSpeechPlaying
-                                    ? 'Pause'
-                                    : isSpeechPaused
-                                    ? 'Resume'
-                                    : isSpeechLoading
-                                    ? 'Preparing audio'
-                                    : 'Read aloud'
-                                }
-                                className={`h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                                  isSpeechPlaying || isSpeechLoading || isSpeechPaused
-                                    ? 'text-[#0B4F4A] dark:text-[#7CE0CF] bg-[#EFE8D8]/70 dark:bg-[#122F2A]/70'
-                                    : ''
-                                }`}
-                              >
-                                {isSpeechLoading ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : isSpeechPlaying ? (
-                                  <Pause className="h-3.5 w-3.5" />
-                                ) : isSpeechPaused ? (
-                                  <Play className="h-3.5 w-3.5" />
-                                ) : (
-                                  <Volume2 className="h-3.5 w-3.5" />
-                                )}
-                              </button>
-
-                              {(isSpeechLoading || isSpeechPlaying || isSpeechPaused) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleSpeechStop()}
-                                    aria-label="Stop reading"
-                                    title="Stop"
-                                    className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer text-[#0B4F4A] dark:text-[#7CE0CF]"
-                                  >
-                                    <Square className="h-3 w-3 fill-current" />
-                                  </button>
-                                  {showSpeechProgress && (
-                                    <span
-                                      aria-live="polite"
-                                      className="text-[11px] font-medium tabular-nums px-1.5 text-[#5C7A75] dark:text-[#86AFA8]"
-                                    >
-                                      {speechState.chunkIndex + 1}/{speechState.totalChunks}
-                                    </span>
-                                  )}
-                                </>
-                              )}
-
-                              {precedingUserPrompt && (
-                                <button
-                                  type="button"
-                                  onClick={() => sendQuestion(precedingUserPrompt)}
-                                  aria-label="Regenerate answer"
-                                  title="Regenerate"
-                                  className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
-                                >
-                                  <RefreshCw className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void toggleBookmark({
-                                    id: bmId,
-                                    type: 'ai_answer',
-                                    title:
-                                      safeContent.slice(0, 72) +
-                                      (safeContent.length > 72 ? '...' : ''),
-                                    subtitle: 'QALB AI Scholar',
-                                    translation: combinedAnswer,
-                                    reference:
-                                      quranRefs[0]?.surahAndAyah ||
-                                      hadithRefs[0]?.collectionAndNumber ||
-                                      'Educational Guidance',
-                                    createdAt: new Date().toISOString(),
-                                  })
-                                }
-                                aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark answer'}
-                                title={bookmarked ? 'Bookmarked' : 'Bookmark'}
-                                className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
-                              >
-                                <Bookmark
-                                  className={`h-3.5 w-3.5 ${
-                                    bookmarked
-                                      ? 'fill-[#C9A24B] text-[#C9A24B] dark:fill-[#DFB860] dark:text-[#DFB860]'
-                                      : ''
-                                  }`}
-                                />
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => void handleShare(combinedAnswer)}
-                                aria-label="Share answer"
-                                title="Share"
-                                className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2] transition-colors cursor-pointer"
-                              >
-                                <Share2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-
-                            {isSpeechError && (
-                              <div
-                                role="status"
-                                aria-live="polite"
-                                className="flex items-start justify-between gap-2 text-[12px] leading-snug text-[#7C5313] dark:text-[#F0C97A] bg-[#FBF3E1] dark:bg-[#241C0F] border border-[#E6CE97] dark:border-[#4A3A1B] rounded-lg px-2.5 py-1.5"
-                              >
-                                <span>{speechState.message}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => aiSpeechController.clearError()}
-                                  aria-label="Dismiss audio message"
-                                  className="shrink-0 p-0.5 rounded hover:bg-[#E6CE97]/30 dark:hover:bg-[#4A3A1B]/50 cursor-pointer"
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
-
-                      <CollapsibleReferences
-                        quranRefs={quranRefs}
-                        hadithRefs={hadithRefs}
-                        sourcesUsed={sourcesUsed}
-                        defaultExpanded={autoExpandRefs}
-                      />
-
-                      {msg.scholarlyDisclaimer && (
-                        <p className="text-[11.5px] leading-relaxed text-[#647F7A] dark:text-[#84A7A0]">
-                          {msg.scholarlyDisclaimer}
+                    {typeof msg.madhabNotes === 'string' &&
+                      msg.madhabNotes.trim().length > 0 && (
+                        <p
+                          dir="auto"
+                          className="text-[13px] leading-relaxed text-[var(--ai-text-muted)] pt-0.5"
+                        >
+                          <span className="font-semibold text-[var(--ai-text)]">
+                            Scholarly views:{' '}
+                          </span>
+                          {msg.madhabNotes}
                         </p>
                       )}
 
-                      {isLatestAssistant && followUps.length > 0 && (
-                        <div className="flex flex-wrap gap-2 pt-1.5">
-                          {followUps.map((f, idx) =>
-                            typeof f === 'string' && f.trim() ? (
+                    {/* Compact Assistant Action Row */}
+                    {(() => {
+                      const isSpeechActive = speechState.activeId === safeId;
+                      const isSpeechLoading = isSpeechActive && speechState.status === 'loading';
+                      const isSpeechPlaying = isSpeechActive && speechState.status === 'playing';
+                      const isSpeechPaused = isSpeechActive && speechState.status === 'paused';
+                      const isSpeechError =
+                        isSpeechActive &&
+                        speechState.status === 'error' &&
+                        Boolean(speechState.message);
+                      const hasReadableText = combinedAnswer.trim().length > 0;
+                      const showSpeechProgress =
+                        (isSpeechLoading || isSpeechPlaying || isSpeechPaused) &&
+                        speechState.totalChunks > 1;
+
+                      return (
+                        <div className="space-y-1.5 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-0.5 -ms-2 text-[var(--ai-text-subtle)]">
+                            <button
+                              type="button"
+                              disabled={!hasReadableText}
+                              onClick={() => void handleCopy(safeId, combinedAnswer)}
+                              aria-label={copiedId === safeId ? 'Answer copied' : 'Copy answer'}
+                              title={copiedId === safeId ? 'Copied' : 'Copy'}
+                              className={`h-9 rounded-lg flex items-center justify-center gap-1 hover:bg-[var(--ai-hover)] hover:text-[var(--ai-text)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                copiedId === safeId
+                                  ? 'px-2 text-emerald-700 dark:text-emerald-400'
+                                  : 'w-9'
+                              }`}
+                            >
+                              {copiedId === safeId ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 shrink-0" />
+                                  <span className="text-[11.5px] font-medium" aria-live="polite">
+                                    Copied
+                                  </span>
+                                </>
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={!hasReadableText}
+                              onClick={() => void handleSpeechPlayPause(safeId, combinedAnswer)}
+                              aria-label={
+                                isSpeechPlaying
+                                  ? 'Pause reading'
+                                  : isSpeechPaused
+                                  ? 'Resume reading'
+                                  : isSpeechLoading
+                                  ? 'Preparing audio'
+                                  : 'Read answer aloud'
+                              }
+                              title={
+                                isSpeechPlaying
+                                  ? 'Pause'
+                                  : isSpeechPaused
+                                  ? 'Resume'
+                                  : isSpeechLoading
+                                  ? 'Preparing audio'
+                                  : 'Read aloud'
+                              }
+                              className={`h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[var(--ai-hover)] hover:text-[var(--ai-text)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                isSpeechPlaying || isSpeechLoading || isSpeechPaused
+                                  ? 'text-[var(--ai-accent-text)] bg-[var(--ai-accent-soft)]'
+                                  : ''
+                              }`}
+                            >
+                              {isSpeechLoading ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : isSpeechPlaying ? (
+                                <Pause className="h-3.5 w-3.5" />
+                              ) : isSpeechPaused ? (
+                                <Play className="h-3.5 w-3.5" />
+                              ) : (
+                                <Volume2 className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+
+                            {(isSpeechLoading || isSpeechPlaying || isSpeechPaused) && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSpeechStop()}
+                                  aria-label="Stop reading"
+                                  title="Stop"
+                                  className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[var(--ai-hover)] text-[var(--ai-accent-text)] transition-colors cursor-pointer"
+                                >
+                                  <Square className="h-3 w-3 fill-current" />
+                                </button>
+                                {showSpeechProgress && (
+                                  <span
+                                    aria-live="polite"
+                                    className="text-[11px] font-medium tabular-nums px-1 text-[var(--ai-text-muted)]"
+                                  >
+                                    {speechState.chunkIndex + 1}/{speechState.totalChunks}
+                                  </span>
+                                )}
+                              </>
+                            )}
+
+                            {precedingUserPrompt && (
                               <button
-                                key={idx}
                                 type="button"
-                                dir="auto"
-                                onClick={() => sendQuestion(f)}
-                                className="text-start min-h-[38px] text-[12.5px] font-medium text-[#0B4F4A] dark:text-[#9FDAD0] border border-[#E2DAC4] dark:border-[#1E423B] bg-[#FFFFFF]/80 dark:bg-[#0C211E]/75 hover:border-[#0D9488]/55 dark:hover:border-[#5CD0BF]/45 px-3.5 py-1.5 rounded-xl transition-colors cursor-pointer"
+                                onClick={() => sendQuestion(precedingUserPrompt)}
+                                aria-label="Regenerate answer"
+                                title="Regenerate"
+                                className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[var(--ai-hover)] hover:text-[var(--ai-text)] transition-colors cursor-pointer"
                               >
-                                {f}
+                                <RefreshCw className="h-3.5 w-3.5" />
                               </button>
-                            ) : null
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void toggleBookmark({
+                                  id: bmId,
+                                  type: 'ai_answer',
+                                  title:
+                                    safeContent.slice(0, 72) +
+                                    (safeContent.length > 72 ? '...' : ''),
+                                  subtitle: `${brandName} AI Scholar`,
+                                  translation: combinedAnswer,
+                                  reference:
+                                    quranRefs[0]?.surahAndAyah ||
+                                    hadithRefs[0]?.collectionAndNumber ||
+                                    'Educational Guidance',
+                                  createdAt: new Date().toISOString(),
+                                })
+                              }
+                              aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark answer'}
+                              title={bookmarked ? 'Bookmarked' : 'Bookmark'}
+                              className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[var(--ai-hover)] hover:text-[var(--ai-text)] transition-colors cursor-pointer"
+                            >
+                              <Bookmark
+                                className={`h-3.5 w-3.5 ${
+                                  bookmarked
+                                    ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
+                                    : ''
+                                }`}
+                              />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => void handleShare(combinedAnswer)}
+                              aria-label="Share answer"
+                              title="Share"
+                              className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[var(--ai-hover)] hover:text-[var(--ai-text)] transition-colors cursor-pointer"
+                            >
+                              <Share2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          {isSpeechError && (
+                            <div
+                              role="status"
+                              aria-live="polite"
+                              className="flex items-start justify-between gap-2 text-[12px] leading-snug text-amber-900 dark:text-amber-200 bg-amber-50/90 dark:bg-amber-950/35 border border-amber-400/35 rounded-xl px-3 py-2"
+                            >
+                              <span>{speechState.message}</span>
+                              <button
+                                type="button"
+                                onClick={() => aiSpeechController.clearError()}
+                                aria-label="Dismiss audio message"
+                                className="shrink-0 p-0.5 rounded hover:bg-amber-500/20 cursor-pointer"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           )}
                         </div>
-                      )}
-                    </div>
+                      );
+                    })()}
+
+                    <CollapsibleReferences
+                      quranRefs={quranRefs}
+                      hadithRefs={hadithRefs}
+                      sourcesUsed={sourcesUsed}
+                      defaultExpanded={autoExpandRefs}
+                    />
+
+                    {msg.scholarlyDisclaimer && (
+                      <p className="text-[11.5px] leading-relaxed text-[var(--ai-text-subtle)]">
+                        {msg.scholarlyDisclaimer}
+                      </p>
+                    )}
+
+                    {isLatestAssistant && followUps.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {followUps.map((f, idx) =>
+                          typeof f === 'string' && f.trim() ? (
+                            <button
+                              key={idx}
+                              type="button"
+                              dir="auto"
+                              onClick={() => sendQuestion(f)}
+                              className="text-start min-h-[38px] text-[12.5px] font-medium text-[var(--ai-text)] border border-[var(--ai-border)] bg-[var(--ai-surface)] hover:bg-[var(--ai-hover)] hover:border-[var(--ai-border-strong)] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer"
+                            >
+                              {f}
+                            </button>
+                          ) : null
+                        )}
+                      </div>
+                    )}
                   </div>
                 </article>
               );
@@ -1231,48 +1375,49 @@ export function AIAssistantModule() {
             {activeReq && (
               <div className="space-y-6">
                 <div className="flex justify-end">
-                  <div className="max-w-[86%] sm:max-w-[76%] rounded-3xl rounded-br-md bg-[#0B4F4A] dark:bg-[#145E58] px-4 py-2.5 text-[15px] leading-relaxed text-[#FDFBF7] shadow-[0_2px_10px_-4px_rgba(11,79,74,0.3)] break-words">
+                  <div className="max-w-[86%] sm:max-w-[78%] rounded-[22px] rounded-br-md bg-[var(--ai-user-bubble)] px-4 py-2.5 text-[15px] leading-relaxed text-[var(--ai-user-text)] break-words">
                     <p dir="auto" className="whitespace-pre-wrap">
                       {activeReq.question}
                     </p>
                   </div>
                 </div>
 
-                <article className="flex items-start gap-3">
-                  <span className="hidden sm:flex h-7 w-7 mt-0.5 rounded-lg border border-[#D9B664]/45 bg-[#FDFBF7] dark:bg-[#0D2521] p-0.5 items-center justify-center overflow-hidden shrink-0">
-                    <img
-                      src={brandLogoSrc}
-                      alt=""
-                      aria-hidden="true"
-                      referrerPolicy="no-referrer"
-                      onError={(e) => {
-                        if (e.currentTarget.dataset.fallbackApplied) return;
-                        e.currentTarget.dataset.fallbackApplied = '1';
-                        e.currentTarget.src = resolvePublicAsset('qalb-logo.jpg');
-                      }}
-                      className="h-full w-full object-cover rounded-[5px]"
+                <article className="min-w-0 space-y-2.5">
+                  {activeReq.streamContent ? (
+                    <MarkdownMessage
+                      content={
+                        activeReq.streamExplanation &&
+                        activeReq.streamExplanation.trim() !== activeReq.streamContent.trim()
+                          ? `${activeReq.streamContent.trim()}\n\n${activeReq.streamExplanation.trim()}`
+                          : activeReq.streamContent
+                      }
+                      isStreaming
                     />
-                  </span>
-
-                  <div className="min-w-0 flex-1 space-y-2.5">
-                    {activeReq.streamContent ? (
-                      <MarkdownMessage
-                        content={
-                          activeReq.streamExplanation &&
-                          activeReq.streamExplanation.trim() !==
-                            activeReq.streamContent.trim()
-                            ? `${activeReq.streamContent.trim()}\n\n${activeReq.streamExplanation.trim()}`
-                            : activeReq.streamContent
-                        }
-                        isStreaming
-                      />
-                    ) : (
-                      <div className="flex items-center gap-2.5 py-1.5 text-sm text-[#4C6864] dark:text-[#9BBAB3]">
-                        <span className="h-4 w-4 rounded-full border-2 border-[#0D9488]/25 border-t-[#0D9488] dark:border-[#5CD0BF]/25 dark:border-t-[#5CD0BF] animate-spin shrink-0" />
-                        <span>{activeReq.statusText}</span>
-                      </div>
-                    )}
-                  </div>
+                  ) : (
+                    <div
+                      className="flex items-center gap-2.5 py-1.5"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <span className="inline-flex items-center gap-1" aria-hidden="true">
+                        <span
+                          className="h-2 w-2 rounded-full bg-[var(--ai-accent)] qalb-thinking-dot"
+                          style={{ animationDelay: '0ms' }}
+                        />
+                        <span
+                          className="h-2 w-2 rounded-full bg-[var(--ai-accent)] qalb-thinking-dot"
+                          style={{ animationDelay: '160ms' }}
+                        />
+                        <span
+                          className="h-2 w-2 rounded-full bg-[var(--ai-accent)] qalb-thinking-dot"
+                          style={{ animationDelay: '320ms' }}
+                        />
+                      </span>
+                      <span className="text-[13px] text-[var(--ai-text-muted)]">
+                        {activeReq.statusText || 'Thinking…'}
+                      </span>
+                    </div>
+                  )}
                 </article>
               </div>
             )}
@@ -1280,12 +1425,12 @@ export function AIAssistantModule() {
             {/* Queued Follow-Up Questions */}
             {queuedJobs.map((job) => (
               <div key={job.id} className="flex flex-col items-end gap-1">
-                <div className="max-w-[86%] sm:max-w-[76%] rounded-3xl rounded-br-md bg-[#0B4F4A]/85 dark:bg-[#145E58]/85 px-4 py-2.5 text-[15px] leading-relaxed text-[#FDFBF7] break-words">
+                <div className="max-w-[86%] sm:max-w-[78%] rounded-[22px] rounded-br-md bg-[var(--ai-user-bubble)] opacity-85 px-4 py-2.5 text-[15px] leading-relaxed text-[var(--ai-user-text)] break-words">
                   <p dir="auto" className="whitespace-pre-wrap">
                     {job.question}
                   </p>
                 </div>
-                <span className="text-[11px] font-medium text-[#5C7A75] dark:text-[#86AFA8] px-1">
+                <span className="text-[11px] font-medium text-[var(--ai-text-subtle)] px-1">
                   Queued · waiting turn
                 </span>
               </div>
@@ -1295,13 +1440,13 @@ export function AIAssistantModule() {
             {failedPrompts.map((fail) => (
               <div key={fail.id} className="space-y-3">
                 <div className="flex justify-end">
-                  <div className="max-w-[86%] sm:max-w-[76%] rounded-3xl rounded-br-md bg-[#0B4F4A]/75 dark:bg-[#145E58]/75 px-4 py-2.5 text-[15px] leading-relaxed text-[#FDFBF7] break-words">
+                  <div className="max-w-[86%] sm:max-w-[78%] rounded-[22px] rounded-br-md bg-[var(--ai-user-bubble)] opacity-75 px-4 py-2.5 text-[15px] leading-relaxed text-[var(--ai-user-text)] break-words">
                     <p dir="auto" className="whitespace-pre-wrap">
                       {fail.question}
                     </p>
                   </div>
                 </div>
-                <div className="rounded-2xl border border-rose-300/70 dark:border-rose-500/35 bg-rose-50/90 dark:bg-rose-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-rose-800 dark:text-rose-200">
+                <div className="rounded-2xl border border-rose-400/45 bg-rose-50/90 dark:bg-rose-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-rose-800 dark:text-rose-200">
                   <div className="space-y-0.5 min-w-0">
                     <p>{fail.error}</p>
                     {fail.retryAfterSec ? (
@@ -1323,7 +1468,7 @@ export function AIAssistantModule() {
                       type="button"
                       onClick={() => dismissFailedAiQuestion(activeConversationId, fail.id)}
                       aria-label="Dismiss failed prompt"
-                      className="h-[38px] w-[38px] rounded-xl border border-rose-300/70 dark:border-rose-500/35 flex items-center justify-center hover:bg-rose-500/15 cursor-pointer"
+                      className="h-[38px] w-[38px] rounded-xl border border-rose-400/45 flex items-center justify-center hover:bg-rose-500/15 cursor-pointer"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -1337,8 +1482,11 @@ export function AIAssistantModule() {
         )}
       </div>
 
-      {/* Fixed Bottom Composer */}
-      <div className="relative z-20 shrink-0 bg-gradient-to-t from-[#FDFBF7] via-[#FDFBF7]/96 to-[#FDFBF7]/75 dark:from-[#071614] dark:via-[#071614]/96 dark:to-[#071614]/75 pt-2 pb-[calc(68px+env(safe-area-inset-bottom,0px)+10px)] lg:pb-4 px-3 sm:px-5">
+      {/* Fixed Rounded Bottom Composer */}
+      <div
+        className={`relative z-20 shrink-0 pt-2 px-3 sm:px-5 ${composerPaddingClass}`}
+        style={{ backgroundImage: 'var(--ai-composer-fade)' }}
+      >
         {/* Floating Jump-to-Latest Button */}
         {showScrollButton && (
           <div className="absolute -top-11 inset-x-0 flex justify-center pointer-events-none">
@@ -1346,7 +1494,7 @@ export function AIAssistantModule() {
               type="button"
               onClick={() => scrollToBottom('smooth')}
               aria-label="Scroll to latest message"
-              className="pointer-events-auto h-9 w-9 rounded-full border border-[#DFD7C2] dark:border-[#1E423B] bg-[#FDFBF7] dark:bg-[#0D2521] text-[#0B4F4A] dark:text-[#9FDAD0] shadow-md flex items-center justify-center hover:bg-[#F5EFE0] dark:hover:bg-[#14352F] transition-colors cursor-pointer"
+              className="pointer-events-auto h-9 w-9 rounded-full border border-[var(--ai-border)] bg-[var(--ai-surface)] text-[var(--ai-text)] shadow-md flex items-center justify-center hover:bg-[var(--ai-hover)] transition-colors cursor-pointer"
             >
               <ArrowDown className="h-4 w-4" />
             </button>
@@ -1358,7 +1506,7 @@ export function AIAssistantModule() {
           {(localError || shareNote || isListening || voiceNote) && (
             <div className="px-2 flex flex-wrap items-center justify-between gap-2 text-xs">
               {localError ? (
-                <div className="w-full rounded-xl border border-rose-300/70 dark:border-rose-500/35 bg-rose-50/90 dark:bg-rose-950/35 px-3 py-1.5 flex items-center justify-between gap-2 text-rose-800 dark:text-rose-200">
+                <div className="w-full rounded-xl border border-rose-400/45 bg-rose-50/90 dark:bg-rose-950/35 px-3 py-1.5 flex items-center justify-between gap-2 text-rose-800 dark:text-rose-200">
                   <span className="min-w-0">{localError}</span>
                   <button
                     type="button"
@@ -1370,7 +1518,7 @@ export function AIAssistantModule() {
                   </button>
                 </div>
               ) : isListening ? (
-                <span className="inline-flex items-center gap-2 font-medium text-[#0B6862] dark:text-[#66D8C7]">
+                <span className="inline-flex items-center gap-2 font-medium text-[var(--ai-accent-text)]">
                   <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
                   <span>Listening ({getVoiceLangTag()})… tap Send or mic when done</span>
                 </span>
@@ -1386,20 +1534,19 @@ export function AIAssistantModule() {
                   </button>
                 </div>
               ) : (
-                <span className="font-medium text-[#0B6862] dark:text-[#66D8C7]">
-                  {shareNote}
-                </span>
+                <span className="font-medium text-[var(--ai-accent-text)]">{shareNote}</span>
               )}
             </div>
           )}
 
-          {/* Rounded ChatGPT-style Composer Container */}
+          {/* Rounded ChatGPT-style Composer */}
           <form
             onSubmit={handleSubmit}
-            className="flex items-end gap-1.5 rounded-[26px] border border-[#DDD5C0] dark:border-[#1E423B] bg-[#FFFFFF] dark:bg-[#0C211E] px-2.5 py-2 shadow-[0_8px_28px_-16px_rgba(11,79,74,0.22)] focus-within:border-[#0D9488]/65 dark:focus-within:border-[#5CD0BF]/55 focus-within:ring-2 focus-within:ring-[#0D9488]/15 transition-colors"
+            className="flex items-end gap-1.5 rounded-[24px] border border-[var(--ai-border)] bg-[var(--ai-composer-bg)] px-2.5 py-1.5 shadow-[0_6px_24px_-14px_rgba(15,35,58,0.22)] focus-within:border-[var(--ai-border-strong)] transition-colors"
           >
             <textarea
               ref={textareaRef}
+              data-qalb-bare-input="true"
               rows={1}
               value={input}
               dir="auto"
@@ -1415,10 +1562,10 @@ export function AIAssistantModule() {
                   ? 'Listening…'
                   : activeReq
                     ? 'Ask a follow-up…'
-                    : 'Message QALB AI Scholar…'
+                    : 'Ask AI Scholar…'
               }
               aria-label="Message QALB AI Scholar"
-              className="flex-1 min-w-0 max-h-36 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-[1.45] text-[#132E2A] dark:text-[#EEF7F4] placeholder:text-[#748F8A] dark:placeholder:text-[#7FA29B] focus:outline-none overflow-y-auto"
+              className="flex-1 min-w-0 max-h-36 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-[1.45] text-[var(--ai-text)] placeholder:text-[var(--ai-text-subtle)] focus:outline-none overflow-y-auto"
             />
 
             <div className="flex items-center gap-1 shrink-0 pb-0.5">
@@ -1426,16 +1573,12 @@ export function AIAssistantModule() {
                 type="button"
                 onClick={toggleVoiceDictation}
                 aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
-                title={
-                  isListening
-                    ? 'Stop listening'
-                    : `Voice input (${getVoiceLangTag()})`
-                }
+                title={isListening ? 'Stop listening' : `Voice input (${getVoiceLangTag()})`}
                 data-testid="ai-voice-btn"
                 className={`h-10 w-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                   isListening
                     ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
-                    : 'text-[#4C6B66] dark:text-[#98BAB3] hover:bg-[#F2ECE0] dark:hover:bg-[#14332E] hover:text-[#0B4F4A] dark:hover:text-[#EAF5F2]'
+                    : 'text-[var(--ai-text-muted)] hover:bg-[var(--ai-hover)] hover:text-[var(--ai-text)]'
                 }`}
               >
                 {isListening ? (
@@ -1452,7 +1595,7 @@ export function AIAssistantModule() {
                   aria-label="Stop generating response"
                   title="Stop generating"
                   data-testid="ai-stop-btn"
-                  className="h-10 w-10 rounded-full bg-[#0B4F4A] hover:bg-[#0D625C] dark:bg-[#1C8277] dark:hover:bg-[#22988B] text-[#FDFBF7] flex items-center justify-center transition-colors cursor-pointer"
+                  className="h-10 w-10 rounded-full bg-[var(--ai-accent)] hover:bg-[var(--ai-accent-hover)] text-white flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <Square className="h-3.5 w-3.5 fill-current" />
                 </button>
@@ -1463,7 +1606,7 @@ export function AIAssistantModule() {
                   aria-label={t.assistant.sendButton}
                   title={t.assistant.sendButton}
                   data-testid="ai-send-btn"
-                  className="h-10 w-10 rounded-full bg-[#0B4F4A] hover:bg-[#0D625C] dark:bg-[#1C8277] dark:hover:bg-[#22988B] text-[#FDFBF7] flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  className="h-10 w-10 rounded-full bg-[var(--ai-accent)] hover:bg-[var(--ai-accent-hover)] text-white flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   <ArrowUp className="h-[18px] w-[18px] stroke-[2.25]" />
                 </button>
@@ -1471,13 +1614,13 @@ export function AIAssistantModule() {
             </div>
           </form>
 
-          <p className="hidden sm:block text-center text-[11px] text-[#6E8984] dark:text-[#7DA099]">
-            QALB AI cites verified sources · Consult a qualified scholar for personal rulings.
+          <p className="hidden sm:block text-center text-[11px] text-[var(--ai-text-subtle)]">
+            {brandName} AI cites verified sources · Consult a qualified scholar for personal rulings.
           </p>
         </div>
       </div>
 
-      {/* Conversation History Drawer (Slide-over on Desktop, Full-height Sheet on Mobile) */}
+      {/* Slide-Over Conversation History Drawer */}
       {historyOpen && (
         <div
           className="fixed inset-0 z-50 flex justify-end"
@@ -1487,20 +1630,18 @@ export function AIAssistantModule() {
         >
           <div
             onClick={() => setHistoryOpen(false)}
-            className="fixed inset-0 bg-[#041412]/45 backdrop-blur-[2px] cursor-pointer"
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] cursor-pointer"
             aria-hidden="true"
           />
 
-          <aside className="relative z-10 w-full max-w-xs sm:max-w-sm h-full bg-[#FDFBF7] dark:bg-[#081A17] border-s border-[#E2DAC4] dark:border-[#1A3B35] shadow-2xl flex flex-col pt-safe pb-safe">
-            <div className="h-[56px] px-4 border-b border-[#EAE2CF] dark:border-[#183732] flex items-center justify-between gap-2 shrink-0">
-              <h2 className="text-[15px] font-semibold text-[#0B4F4A] dark:text-[#E5F4F0]">
-                Conversations
-              </h2>
-              <div className="flex items-center gap-1">
+          <aside className="relative z-10 w-full max-w-xs sm:max-w-sm h-full bg-[var(--ai-surface)] border-s border-[var(--ai-border)] shadow-2xl flex flex-col pt-safe pb-safe">
+            <div className="h-[54px] px-4 border-b border-[var(--ai-border)] flex items-center justify-between gap-2 shrink-0">
+              <h2 className="text-[15px] font-semibold text-[var(--ai-text)]">Conversations</h2>
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => void handleStartNewConversation()}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#0B4F4A] hover:bg-[#0D625C] dark:bg-[#19746B] dark:hover:bg-[#1D867C] px-3 text-xs font-medium text-[#FDFBF7] transition-colors cursor-pointer"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[var(--ai-accent)] hover:bg-[var(--ai-accent-hover)] px-3.5 text-xs font-medium text-white transition-colors cursor-pointer"
                 >
                   <SquarePen className="h-3.5 w-3.5" />
                   <span>{t.assistant.newChat}</span>
@@ -1509,7 +1650,7 @@ export function AIAssistantModule() {
                   type="button"
                   onClick={() => setHistoryOpen(false)}
                   aria-label="Close history"
-                  className="h-9 w-9 rounded-lg flex items-center justify-center text-[#526F6A] dark:text-[#93B5AE] hover:bg-[#EFE8D8] dark:hover:bg-[#122F2A] cursor-pointer"
+                  className="h-9 w-9 rounded-full flex items-center justify-center text-[var(--ai-text-muted)] hover:bg-[var(--ai-hover)] cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1518,7 +1659,7 @@ export function AIAssistantModule() {
 
             <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1">
               {safeConversations.length === 0 ? (
-                <p className="px-3 py-8 text-center text-xs text-[#647F7A] dark:text-[#86AFA8]">
+                <p className="px-3 py-8 text-center text-xs text-[var(--ai-text-subtle)]">
                   No conversations yet. Start a new chat to ask a question.
                 </p>
               ) : (
@@ -1532,8 +1673,8 @@ export function AIAssistantModule() {
                       key={conv.id}
                       className={`group flex items-center rounded-xl transition-colors ${
                         isActive
-                          ? 'bg-[#0B4F4A]/10 dark:bg-[#19746B]/22 text-[#0B4F4A] dark:text-[#E5F4F0]'
-                          : 'text-[#2C4C47] dark:text-[#BBD5CF] hover:bg-[#F2ECE0] dark:hover:bg-[#102925]'
+                          ? 'bg-[var(--ai-accent-soft)] text-[var(--ai-accent-text)]'
+                          : 'text-[var(--ai-text)] hover:bg-[var(--ai-hover)]'
                       }`}
                     >
                       <button
@@ -1551,7 +1692,7 @@ export function AIAssistantModule() {
                             {conv.title || 'New conversation'}
                           </p>
                           {(convRunning || convQueued > 0) && (
-                            <p className="text-[11px] text-[#0B6862] dark:text-[#66D8C7] mt-0.5 tabular-nums">
+                            <p className="text-[11px] text-[var(--ai-accent-text)] mt-0.5 tabular-nums">
                               {convRunning ? 'Responding…' : ''}
                               {convRunning && convQueued > 0 ? ' · ' : ''}
                               {convQueued > 0 ? `${convQueued} queued` : ''}
@@ -1565,7 +1706,7 @@ export function AIAssistantModule() {
                           type="button"
                           onClick={() => void handleRemoveConversation(conv.id)}
                           aria-label={`Delete conversation ${conv.title || ''}`}
-                          className="h-10 w-10 mr-1 rounded-lg flex items-center justify-center text-[#6A8681] dark:text-[#84A7A0] hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/35 transition-colors cursor-pointer shrink-0"
+                          className="h-10 w-10 me-1 rounded-lg flex items-center justify-center text-[var(--ai-text-subtle)] hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
