@@ -14,6 +14,7 @@ import {
   HelpCircle,
   Info,
   Languages,
+  LayoutGrid,
   MapPin,
   Moon,
   Navigation,
@@ -49,6 +50,7 @@ import {
   getCachedAdhanTrackIds,
 } from '../../services/adhanPlayer';
 import { formatLocationLabel } from '../../services/locationService';
+import { openWidgetPromoModal } from '../../services/nativeWidgetBridge';
 import {
   clearOfflineQuranCaches,
   getAudioCachedSurahNumbers,
@@ -109,7 +111,7 @@ import { UserAvatar } from '../profile/UserAvatar';
 type SettingsScreen = 'index' | SettingsDeepLinkSection;
 
 interface SettingsRowDef {
-  id: SettingsDeepLinkSection;
+  id: SettingsDeepLinkSection | 'home-screen-widget';
   category: 'preferences' | 'prayer' | 'quran' | 'data' | 'about';
   label: string;
   subtitle?: string;
@@ -118,6 +120,7 @@ interface SettingsRowDef {
   keywords: string;
   icon: React.ReactNode;
   testId?: string;
+  action?: () => void;
 }
 
 export function SettingsModule() {
@@ -502,6 +505,26 @@ export function SettingsModule() {
         keywords: 'hijri moon calendar sighting offset adjustment day',
         icon: <Moon className="h-[18px] w-[18px]" />,
         testId: 'settings-row-hijri',
+      },
+      {
+        id: 'home-screen-widget',
+        category: 'prayer',
+        label:
+          lang === 'bn'
+            ? 'হোম স্ক্রিন উইজেট'
+            : lang === 'ar'
+              ? 'ويدجت الشاشة الرئيسية'
+              : 'Home Screen Widget',
+        valueHint:
+          lang === 'bn'
+            ? 'নামাজের সময়'
+            : lang === 'ar'
+              ? 'أوقات الصلاة'
+              : 'Prayer Times',
+        keywords: 'widget home screen prayer times pin shortcut launcher android 2x2 4x2 4x4',
+        icon: <LayoutGrid className="h-[18px] w-[18px]" />,
+        testId: 'settings-row-widget',
+        action: () => openWidgetPromoModal(),
       },
 
       // QURAN & LEARNING
@@ -2066,7 +2089,13 @@ export function SettingsModule() {
                     label={row.label}
                     valueHint={row.valueHint}
                     badgeCount={row.badgeCount}
-                    onClick={() => setSelectedScreen(row.id)}
+                    onClick={() => {
+                      if (row.action) {
+                        row.action();
+                      } else {
+                        setSelectedScreen(row.id as SettingsDeepLinkSection);
+                      }
+                    }}
                   />
                 ))}
               </MenuCategoryGroup>

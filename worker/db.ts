@@ -1500,6 +1500,13 @@ export async function saveAppRuntimeConfig(
       incomingObj.ramadan !== undefined
         ? incomingObj.ramadan
         : existingParsed.ramadan,
+    appUpdate:
+      incomingObj.appUpdate !== undefined
+        ? {
+            ...(existingParsed.appUpdate ?? {}),
+            ...incomingObj.appUpdate,
+          }
+        : existingParsed.appUpdate,
     overrideRevision: nextRevision,
     updatedAt: now,
     updatedBy,

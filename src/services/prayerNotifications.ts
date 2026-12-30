@@ -5,11 +5,17 @@ import {
   normalizeAdhanSettings,
 } from '../data/adhanCatalog';
 import type {
+  AdhanAudioMode,
   AdhanSettings,
+  AppLanguage,
+  CalculationMethodId,
+  MadhabId,
   ObligatoryPrayerKey,
   PrayerTimesResponse,
+  UserLocation,
   UserPreferences,
 } from '../types/noor';
+import { calculatePrayerTimesOffline } from '../utils/offlinePrayers';
 import { adhanPlayer } from './adhanPlayer';
 import { getActiveServiceWorkerRegistration, isNativeCapacitorApp } from './pwa';
 
@@ -38,6 +44,38 @@ export interface NativeAyatAlarmItem {
   ayahNumber: number;
 }
 
+export interface NativePrayerAlarmItem {
+  id: number;
+  triggerAtMs: number;
+  kind: 'exact' | 'pre';
+  dedupeKey: string;
+  title: string;
+  body: string;
+  playbackMode: AdhanAudioMode;
+  trackFile: string;
+  volume: number;
+  muted: boolean;
+  deepLink: string;
+}
+
+export interface NativePrayerAlarmStatus {
+  scheduledCount: number;
+  exactAlarmAllowed: boolean;
+  batteryOptimizationIgnored: boolean;
+  notificationsEnabled: boolean;
+  permission: BrowserNotificationSupport;
+  isAdhanPlaying: boolean;
+  needsResyncAfterTimeChange: boolean;
+  sdkInt: number;
+}
+
+export interface PrayerAlarmOfflineContext {
+  location: UserLocation;
+  calculationMethod: CalculationMethodId;
+  madhab: MadhabId;
+  language: AppLanguage;
+}
+
 interface QalbNotificationNativePlugin {
   checkPermission(): Promise<QalbNotificationNativeStatus>;
   requestPermission(): Promise<QalbNotificationNativeStatus>;
@@ -55,9 +93,386 @@ interface QalbNotificationNativePlugin {
     surahNumber: number;
     ayahNumber: number;
   }): Promise<{ ok?: boolean; shown?: boolean }>;
+  schedulePrayerAlarms?(options: { alarms: NativePrayerAlarmItem[] }): Promise<{
+    ok?: boolean;
+    scheduledCount?: number;
+    exactAlarmAllowed?: boolean;
+    batteryOptimizationIgnored?: boolean;
+  }>;
+  cancelPrayerAlarms?(): Promise<{ ok?: boolean }>;
+  getPrayerAlarmStatus?(): Promise<{
+    scheduledCount?: number;
+    exactAlarmAllowed?: boolean;
+    batteryOptimizationIgnored?: boolean;
+    notificationsEnabled?: boolean;
+    permission?: string;
+    isAdhanPlaying?: boolean;
+    needsResyncAfterTimeChange?: boolean;
+    sdkInt?: number;
+  }>;
+  openExactAlarmSettings?(): Promise<{ opened?: boolean }>;
+  openBatteryOptimizationSettings?(): Promise<{ opened?: boolean }>;
+  playAdhanNative?(options: {
+    title: string;
+    body: string;
+    trackFile: string;
+    volume: number;
+    deepLink?: string;
+    isTest?: boolean;
+  }): Promise<{ ok?: boolean; started?: boolean }>;
+  stopAdhanNative?(): Promise<{ ok?: boolean }>;
 }
 
 const QalbNotificationNative = registerPlugin<QalbNotificationNativePlugin>('QalbNotification');
+
+export async function scheduleNativePrayerAlarms(
+  alarms: NativePrayerAlarmItem[]
+): Promise<{
+  ok: boolean;
+  scheduledCount: number;
+  exactAlarmAllowed: boolean;
+  batteryOptimizationIgnored: boolean;
+}> {
+  if (!canUseNativeNotificationPlugin()) {
+    return {
+      ok: false,
+      scheduledCount: 0,
+      exactAlarmAllowed: false,
+      batteryOptimizationIgnored: false,
+    };
+  }
+  if (typeof QalbNotificationNative.schedulePrayerAlarms !== 'function') {
+    return {
+      ok: false,
+      scheduledCount: 0,
+      exactAlarmAllowed: false,
+      batteryOptimizationIgnored: false,
+    };
+  }
+  try {
+    const res = await QalbNotificationNative.schedulePrayerAlarms({ alarms });
+    return {
+      ok: Boolean(res?.ok !== false),
+      scheduledCount: typeof res?.scheduledCount === 'number' ? res.scheduledCount : alarms.length,
+      exactAlarmAllowed: Boolean(res?.exactAlarmAllowed),
+      batteryOptimizationIgnored: Boolean(res?.batteryOptimizationIgnored),
+    };
+  } catch {
+    return {
+      ok: false,
+      scheduledCount: 0,
+      exactAlarmAllowed: false,
+      batteryOptimizationIgnored: false,
+    };
+  }
+}
+
+export async function cancelNativePrayerAlarms(): Promise<boolean> {
+  if (!canUseNativeNotificationPlugin()) return false;
+  if (typeof QalbNotificationNative.cancelPrayerAlarms !== 'function') return false;
+  try {
+    const res = await QalbNotificationNative.cancelPrayerAlarms();
+    return Boolean(res?.ok !== false);
+  } catch {
+    return false;
+  }
+}
+
+export async function getNativePrayerAlarmStatus(): Promise<NativePrayerAlarmStatus | null> {
+  if (!canUseNativeNotificationPlugin()) return null;
+  if (typeof QalbNotificationNative.getPrayerAlarmStatus !== 'function') return null;
+  try {
+    const res = await QalbNotificationNative.getPrayerAlarmStatus();
+    return {
+      scheduledCount: typeof res?.scheduledCount === 'number' ? res.scheduledCount : 0,
+      exactAlarmAllowed: Boolean(res?.exactAlarmAllowed),
+      batteryOptimizationIgnored: Boolean(res?.batteryOptimizationIgnored),
+      notificationsEnabled: Boolean(res?.notificationsEnabled),
+      permission: normalizePermissionValue(res?.permission),
+      isAdhanPlaying: Boolean(res?.isAdhanPlaying),
+      needsResyncAfterTimeChange: Boolean(res?.needsResyncAfterTimeChange),
+      sdkInt: typeof res?.sdkInt === 'number' ? res.sdkInt : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function openExactAlarmSettings(): Promise<boolean> {
+  if (!canUseNativeNotificationPlugin()) return false;
+  if (typeof QalbNotificationNative.openExactAlarmSettings !== 'function') return false;
+  try {
+    const res = await QalbNotificationNative.openExactAlarmSettings();
+    return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function openBatteryOptimizationSettings(): Promise<boolean> {
+  if (!canUseNativeNotificationPlugin()) return false;
+  if (typeof QalbNotificationNative.openBatteryOptimizationSettings !== 'function') return false;
+  try {
+    const res = await QalbNotificationNative.openBatteryOptimizationSettings();
+    return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function playNativeAdhanTest(params: {
+  title: string;
+  body: string;
+  trackId?: string;
+  volume: number;
+  muted?: boolean;
+}): Promise<boolean> {
+  if (!canUseNativeNotificationPlugin()) return false;
+  if (typeof QalbNotificationNative.playAdhanNative !== 'function') return false;
+  const track = getAdhanTrackById(params.trackId);
+  const trackFile = extractTrackFilename(track.url);
+  try {
+    const res = await QalbNotificationNative.playAdhanNative({
+      title: params.title,
+      body: params.body,
+      trackFile,
+      volume: params.muted ? 0 : Math.max(0, Math.min(100, Math.round(params.volume))),
+      deepLink: 'qalb://prayer-times',
+      isTest: true,
+    });
+    return Boolean(res?.started ?? res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function stopNativeAdhanPlayback(): Promise<boolean> {
+  if (!canUseNativeNotificationPlugin()) return false;
+  if (typeof QalbNotificationNative.stopAdhanNative !== 'function') return false;
+  try {
+    const res = await QalbNotificationNative.stopAdhanNative();
+    return Boolean(res?.ok !== false);
+  } catch {
+    return false;
+  }
+}
+
+function extractTrackFilename(url: string): string {
+  const clean = url.split('?')[0].split('#')[0];
+  const segments = clean.split('/');
+  const last = segments[segments.length - 1] || '';
+  return /^[a-z0-9-]+\.mp3$/i.test(last) ? last.toLowerCase() : 'adhan-cc0-classic.mp3';
+}
+
+function getLocalizedPrayerDisplayName(
+  prayerKey: ObligatoryPrayerKey,
+  englishName: string,
+  bengaliName: string,
+  arabicName: string,
+  language: AppLanguage
+): string {
+  if (language === 'bn') return bengaliName || englishName;
+  if (language === 'ar') return arabicName || englishName;
+  return englishName || prayerKey;
+}
+
+function buildLocalizedPrayerCopy(params: {
+  kind: 'exact' | 'pre';
+  prayerName: string;
+  formattedTime: string;
+  city: string;
+  reminderMinutes: number;
+  language: AppLanguage;
+  playbackMode: AdhanAudioMode;
+}): { title: string; body: string } {
+  if (params.kind === 'pre') {
+    if (params.language === 'bn') {
+      return {
+        title: `${params.prayerName} নামাজের ${params.reminderMinutes} মিনিট বাকি`,
+        body: `${params.formattedTime} · ${params.city} — নামাজের প্রস্তুতি নিন।`,
+      };
+    }
+    if (params.language === 'ar') {
+      return {
+        title: `تبقى ${params.reminderMinutes} دقائق على صلاة ${params.prayerName}`,
+        body: `${params.formattedTime} · ${params.city} — استعد للصلاة.`,
+      };
+    }
+    return {
+      title: `${params.prayerName} Prayer in ${params.reminderMinutes} min`,
+      body: `${params.formattedTime} · ${params.city} — Prepare for Salah.`,
+    };
+  }
+
+  if (params.language === 'bn') {
+    return {
+      title: `${params.prayerName} নামাজের সময় (${params.formattedTime})`,
+      body:
+        params.playbackMode === 'full_adhan'
+          ? `আযান চলছে · ${params.city}`
+          : `এখন ${params.prayerName} নামাজের সময় · ${params.city}`,
+    };
+  }
+  if (params.language === 'ar') {
+    return {
+      title: `حان وقت صلاة ${params.prayerName} (${params.formattedTime})`,
+      body:
+        params.playbackMode === 'full_adhan'
+          ? `جاري تشغيل الأذان · ${params.city}`
+          : `دخل وقت صلاة ${params.prayerName} · ${params.city}`,
+    };
+  }
+  return {
+    title: `${params.prayerName} Prayer Time (${params.formattedTime})`,
+    body:
+      params.playbackMode === 'full_adhan'
+        ? `Playing Adhan · ${params.city}`
+        : `It is now time for ${params.prayerName} Salah · ${params.city}`,
+  };
+}
+
+export function buildNativePrayerAlarms(
+  offlineContext: PrayerAlarmOfflineContext,
+  notifications: UserPreferences['notifications'],
+  rawAdhanSettings?: AdhanSettings,
+  daysAhead = 7
+): { alarms: NativePrayerAlarmItem[]; todayNotifCount: number; todayAdhanCount: number } {
+  const adhanSettings = normalizeAdhanSettings(rawAdhanSettings, notifications);
+  const prePrayerOn =
+    typeof notifications.prePrayerReminderEnabled === 'boolean'
+      ? notifications.prePrayerReminderEnabled
+      : true;
+  const exactPrayerOn =
+    typeof notifications.exactPrayerTimeEnabled === 'boolean'
+      ? notifications.exactPrayerTimeEnabled
+      : true;
+  const alertsMasterOn = Boolean(notifications.browserEnabled);
+
+  const prayerOrder: ObligatoryPrayerKey[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+  const alarms: NativePrayerAlarmItem[] = [];
+  const nowMs = Date.now();
+  const baseDate = new Date();
+  let todayNotifCount = 0;
+  let todayAdhanCount = 0;
+
+  for (let dayOffset = 0; dayOffset < daysAhead; dayOffset++) {
+    const targetDate = new Date(baseDate.getTime() + dayOffset * 24 * 60 * 60 * 1000);
+    let schedule: PrayerTimesResponse;
+    try {
+      schedule = calculatePrayerTimesOffline({
+        location: offlineContext.location,
+        method: offlineContext.calculationMethod,
+        madhab: offlineContext.madhab,
+        date: targetDate,
+      });
+    } catch {
+      continue;
+    }
+
+    for (let pIdx = 0; pIdx < prayerOrder.length; pIdx++) {
+      const key = prayerOrder[pIdx];
+      const prayer = schedule.prayers.find((p) => p.key === key);
+      if (!prayer) continue;
+
+      const perPrayer = adhanSettings.perPrayer[key];
+      const wantsNotif = alertsMasterOn && Boolean(notifications[key]) && perPrayer.notificationEnabled;
+      const wantsAdhan =
+        adhanSettings.globalEnabled &&
+        perPrayer.adhanEnabled &&
+        adhanSettings.playbackMode !== 'silent';
+
+      if (!wantsNotif && !wantsAdhan) continue;
+
+      const targetMs = new Date(prayer.timeIso).getTime();
+      if (!Number.isFinite(targetMs)) continue;
+
+      const prayerName = getLocalizedPrayerDisplayName(
+        key,
+        prayer.name,
+        prayer.nameBengali,
+        prayer.nameArabic,
+        offlineContext.language
+      );
+
+      const perPrayerTrackId = perPrayer.adhanTrackId;
+      const resolvedTrackId =
+        perPrayerTrackId && perPrayerTrackId !== 'default'
+          ? perPrayerTrackId
+          : adhanSettings.defaultTrackId;
+      const track = getAdhanTrackById(resolvedTrackId);
+      const trackFile = extractTrackFilename(track.url);
+
+      const reminderMinutes = perPrayer.reminderMinutesBefore > 0 ? perPrayer.reminderMinutesBefore : 5;
+      if (wantsNotif && prePrayerOn && reminderMinutes > 0) {
+        const preTriggerMs = targetMs - reminderMinutes * 60_000;
+        if (preTriggerMs > nowMs + 3_000) {
+          const copy = buildLocalizedPrayerCopy({
+            kind: 'pre',
+            prayerName,
+            formattedTime: prayer.formattedTime,
+            city: schedule.location.city,
+            reminderMinutes,
+            language: offlineContext.language,
+            playbackMode: 'silent',
+          });
+          alarms.push({
+            id: 41000 + dayOffset * 20 + pIdx * 2 + 1,
+            triggerAtMs: preTriggerMs,
+            kind: 'pre',
+            dedupeKey: `${schedule.locationDate}:${key}:pre${reminderMinutes}`,
+            title: copy.title,
+            body: copy.body,
+            playbackMode: 'chime',
+            trackFile,
+            volume: adhanSettings.volume,
+            muted: adhanSettings.muted,
+            deepLink: 'qalb://prayer-times',
+          });
+        }
+      }
+
+      if (targetMs <= nowMs + 3_000) continue;
+      if (!exactPrayerOn && !wantsAdhan) continue;
+
+      const effectiveMode: AdhanAudioMode = wantsAdhan
+        ? adhanSettings.playbackMode
+        : adhanSettings.playbackMode === 'silent'
+          ? 'silent'
+          : wantsNotif && exactPrayerOn
+            ? 'chime'
+            : 'silent';
+
+      const copy = buildLocalizedPrayerCopy({
+        kind: 'exact',
+        prayerName,
+        formattedTime: prayer.formattedTime,
+        city: schedule.location.city,
+        reminderMinutes: 0,
+        language: offlineContext.language,
+        playbackMode: effectiveMode,
+      });
+
+      if (dayOffset === 0 && wantsNotif && exactPrayerOn) todayNotifCount++;
+      if (dayOffset === 0 && wantsAdhan) todayAdhanCount++;
+
+      alarms.push({
+        id: 41000 + dayOffset * 20 + pIdx * 2,
+        triggerAtMs: targetMs,
+        kind: 'exact',
+        dedupeKey: `${schedule.locationDate}:${key}:exact`,
+        title: copy.title,
+        body: copy.body,
+        playbackMode: effectiveMode,
+        trackFile,
+        volume: adhanSettings.volume,
+        muted: adhanSettings.muted,
+        deepLink: 'qalb://prayer-times',
+      });
+    }
+  }
+
+  return { alarms, todayNotifCount, todayAdhanCount };
+}
 
 export async function scheduleNativeAyatAlarms(
   alarms: NativeAyatAlarmItem[]
@@ -422,6 +837,18 @@ export function triggerPrayerAudioAndNotification(params: {
   const track = getAdhanTrackById(resolvedId);
   const fallbackTrack = getAdhanTrackById(DEFAULT_ADHAN_TRACK_ID);
 
+  // On native Android APK, use the native offline foreground Adhan service for prayer/test playback
+  if (canUseNativeNotificationPlugin()) {
+    void playNativeAdhanTest({
+      title: `${params.prayerName} Prayer Time (${params.formattedTime})`,
+      body: `Playing Adhan · ${track.title}`,
+      trackId: track.id,
+      volume: params.adhanSettings.volume,
+      muted: params.adhanSettings.muted,
+    });
+    return;
+  }
+
   void adhanPlayer.playTrack({
     track,
     volume: params.adhanSettings.volume,
@@ -435,7 +862,8 @@ export function triggerPrayerAudioAndNotification(params: {
 export function schedulePrayerNotifications(
   prayerTimes: PrayerTimesResponse | null,
   notifications: UserPreferences['notifications'],
-  rawAdhanSettings?: AdhanSettings
+  rawAdhanSettings?: AdhanSettings,
+  offlineContext?: PrayerAlarmOfflineContext
 ): ScheduledNotificationsResult {
   const timers: Array<ReturnType<typeof setTimeout>> = [];
   const cleanup = () => {
@@ -444,6 +872,21 @@ export function schedulePrayerNotifications(
     }
     timers.length = 0;
   };
+
+  // On native Android APK, schedule 7 days of real AlarmManager offline alarms and skip duplicate JS timers
+  if (canUseNativeNotificationPlugin() && offlineContext) {
+    const built = buildNativePrayerAlarms(offlineContext, notifications, rawAdhanSettings, 7);
+    if (built.alarms.length > 0) {
+      void scheduleNativePrayerAlarms(built.alarms);
+    } else {
+      void cancelNativePrayerAlarms();
+    }
+    return {
+      scheduledCount: built.todayNotifCount,
+      scheduledAdhanCount: built.todayAdhanCount,
+      cleanup,
+    };
+  }
 
   if (!prayerTimes) {
     return { scheduledCount: 0, scheduledAdhanCount: 0, cleanup };

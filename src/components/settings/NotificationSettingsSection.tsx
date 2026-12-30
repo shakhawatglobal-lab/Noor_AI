@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -23,7 +23,14 @@ import {
   normalizeAyatReminderConfig,
 } from '../../data/ayatOfTheDay';
 import { sendAyatReminderPreviewNotification } from '../../services/ayatReminderService';
-import { openDeviceNotificationSettings } from '../../services/prayerNotifications';
+import {
+  canUseNativeNotificationPlugin,
+  getNativePrayerAlarmStatus,
+  openBatteryOptimizationSettings,
+  openDeviceNotificationSettings,
+  openExactAlarmSettings,
+  type NativePrayerAlarmStatus,
+} from '../../services/prayerNotifications';
 import { DEFAULT_CLIENT_DUA_REMINDERS } from '../../services/pushNotifications';
 import type {
   AppLanguage,
@@ -77,6 +84,18 @@ export function NotificationSettingsSection() {
     surahLabel: string;
     tone: 'ok' | 'warn';
   } | null>(null);
+  const [nativeAlarmStatus, setNativeAlarmStatus] = useState<NativePrayerAlarmStatus | null>(null);
+  const isNativeAndroidPlugin = canUseNativeNotificationPlugin();
+
+  const refreshNativeAlarmStatus = useCallback(async () => {
+    if (!isNativeAndroidPlugin) return;
+    const status = await getNativePrayerAlarmStatus();
+    setNativeAlarmStatus(status);
+  }, [isNativeAndroidPlugin]);
+
+  useEffect(() => {
+    void refreshNativeAlarmStatus();
+  }, [refreshNativeAlarmStatus, notificationPermission, preferences.adhanSettings, preferences.notifications]);
 
   const adhan = normalizeAdhanSettings(preferences.adhanSettings, preferences.notifications);
   const notifs = preferences.notifications;
@@ -171,7 +190,10 @@ export function NotificationSettingsSection() {
 
         <button
           type="button"
-          onClick={() => void refreshPushStatus()}
+          onClick={() => {
+            void refreshPushStatus();
+            void refreshNativeAlarmStatus();
+          }}
           disabled={pushLoading}
           className="min-h-[36px] px-3 rounded-xl border border-sky-300/60 dark:border-sky-400/25 text-xs font-semibold text-[#35506E] dark:text-[#B4CCE6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
@@ -211,10 +233,12 @@ export function NotificationSettingsSection() {
               {' · '}
               {pushPlatform.isNativeApp
                 ? pushPlatform.readinessCode === 'native_unavailable'
-                  ? 'Update QALB Android build to manage device notification permission'
-                  : notificationPermission === 'granted'
-                    ? 'Closed-app background Adhan scheduling is not configured in the Android app yet'
-                    : 'Enable device permission for prayer alerts'
+                  ? 'Update QALB Android build to enable offline native prayer alarms'
+                  : nativeAlarmStatus
+                    ? `Offline native alarms active · ${nativeAlarmStatus.scheduledCount} queued (next 7 days)`
+                    : notificationPermission === 'granted'
+                      ? 'Offline native AlarmManager scheduling ready'
+                      : 'Enable device permission for prayer alerts'
                 : pushStatus?.serverConfigured
                   ? isBackgroundPushActive
                     ? `Cloud schedule synced (${pushStatus.timezone || preferences.location.timezone || 'Local'})`
@@ -321,6 +345,44 @@ export function NotificationSettingsSection() {
               Open Settings
             </button>
           )}
+        </div>
+      )}
+
+      {isNativeAndroidPlugin && nativeAlarmStatus && (
+        <div className="rounded-2xl border border-sky-300/45 dark:border-sky-400/20 bg-sky-50/55 dark:bg-[#09152B] p-3.5 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+              Offline Android Prayer Alarms
+            </span>
+            <span className="text-[11px] text-[#496584] dark:text-[#98B4D4] tabular-nums">
+              {nativeAlarmStatus.scheduledCount} scheduled · 7-day rolling
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {nativeAlarmStatus.sdkInt >= 31 && !nativeAlarmStatus.exactAlarmAllowed && (
+              <button
+                type="button"
+                onClick={() => void openExactAlarmSettings()}
+                className="min-h-[34px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
+              >
+                Allow Exact Alarms
+              </button>
+            )}
+            {!nativeAlarmStatus.batteryOptimizationIgnored && (
+              <button
+                type="button"
+                onClick={() => void openBatteryOptimizationSettings()}
+                className="min-h-[34px] px-3 rounded-xl border border-sky-400/35 bg-sky-500/10 text-sky-800 dark:text-sky-200 text-[11px] font-semibold cursor-pointer"
+              >
+                Battery Settings
+              </button>
+            )}
+            <span className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
+              {nativeAlarmStatus.exactAlarmAllowed ? 'Exact timing: On' : 'Exact timing: Off (may delay)'}
+              {' · '}
+              {nativeAlarmStatus.batteryOptimizationIgnored ? 'Battery: Unrestricted' : 'Battery: Optimized'}
+            </span>
+          </div>
         </div>
       )}
 

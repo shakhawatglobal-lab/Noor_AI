@@ -1705,6 +1705,248 @@ export function AdminControlPanel() {
             </div>
           )}
 
+          {section === 'operations' && (
+            <div className="rounded-2xl border border-slate-200 dark:border-sky-400/15 bg-white dark:bg-[#0B1933] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold">Android App Update Policy</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Control Google Play update prompts remotely without rebuilding the app. Mandatory mode blocks app usage only when the server is reachable and the required versionCode is higher than the installed build.
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={Boolean(draft.appUpdate?.enabled)}
+                  onChange={(val) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      appUpdate: {
+                        enabled: val,
+                        mode: prev.appUpdate?.mode ?? 'recommended',
+                        minRequiredVersionCode: prev.appUpdate?.minRequiredVersionCode ?? 0,
+                        latestVersionCode: prev.appUpdate?.latestVersionCode ?? 0,
+                        latestVersionName: prev.appUpdate?.latestVersionName,
+                        title: prev.appUpdate?.title,
+                        message: prev.appUpdate?.message,
+                        playStoreUrl:
+                          prev.appUpdate?.playStoreUrl ??
+                          'https://play.google.com/store/apps/details?id=com.qalb.companion',
+                      },
+                    }))
+                  }
+                  label="Enable remote Android update policy"
+                />
+              </div>
+
+              <div className="rounded-xl border border-amber-300/70 dark:border-amber-400/25 bg-amber-50/75 dark:bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-100">
+                <strong>Important:</strong> Never set <em>Minimum Required versionCode</em> higher than the version already published live on Google Play Store. Users offline or experiencing server errors are never locked out.
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Update Mode</span>
+                  <select
+                    value={draft.appUpdate?.mode ?? 'recommended'}
+                    onChange={(e) => {
+                      const mode =
+                        e.target.value === 'mandatory' || e.target.value === 'none'
+                          ? e.target.value
+                          : 'recommended';
+                      setDraft((prev) => ({
+                        ...prev,
+                        appUpdate: {
+                          enabled: Boolean(prev.appUpdate?.enabled),
+                          mode,
+                          minRequiredVersionCode: prev.appUpdate?.minRequiredVersionCode ?? 0,
+                          latestVersionCode: prev.appUpdate?.latestVersionCode ?? 0,
+                          latestVersionName: prev.appUpdate?.latestVersionName,
+                          title: prev.appUpdate?.title,
+                          message: prev.appUpdate?.message,
+                          playStoreUrl:
+                            prev.appUpdate?.playStoreUrl ??
+                            'https://play.google.com/store/apps/details?id=com.qalb.companion',
+                        },
+                      }));
+                    }}
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm"
+                  >
+                    <option value="recommended">Recommended (Dismissible)</option>
+                    <option value="mandatory">Mandatory (Persistent)</option>
+                    <option value="none">None (Play Core only)</option>
+                  </select>
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Min Required versionCode</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000000}
+                    value={draft.appUpdate?.minRequiredVersionCode ?? 0}
+                    onChange={(e) => {
+                      const n = Math.max(0, Math.min(1000000, Math.floor(Number(e.target.value) || 0)));
+                      setDraft((prev) => ({
+                        ...prev,
+                        appUpdate: {
+                          enabled: Boolean(prev.appUpdate?.enabled),
+                          mode: prev.appUpdate?.mode ?? 'recommended',
+                          minRequiredVersionCode: n,
+                          latestVersionCode: Math.max(
+                            prev.appUpdate?.latestVersionCode ?? 0,
+                            n > 0 ? n : 0
+                          ),
+                          latestVersionName: prev.appUpdate?.latestVersionName,
+                          title: prev.appUpdate?.title,
+                          message: prev.appUpdate?.message,
+                          playStoreUrl:
+                            prev.appUpdate?.playStoreUrl ??
+                            'https://play.google.com/store/apps/details?id=com.qalb.companion',
+                        },
+                      }));
+                    }}
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm font-mono-num"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Latest versionCode</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000000}
+                    value={draft.appUpdate?.latestVersionCode ?? 0}
+                    onChange={(e) => {
+                      const n = Math.max(0, Math.min(1000000, Math.floor(Number(e.target.value) || 0)));
+                      setDraft((prev) => ({
+                        ...prev,
+                        appUpdate: {
+                          enabled: Boolean(prev.appUpdate?.enabled),
+                          mode: prev.appUpdate?.mode ?? 'recommended',
+                          minRequiredVersionCode: prev.appUpdate?.minRequiredVersionCode ?? 0,
+                          latestVersionCode: n,
+                          latestVersionName: prev.appUpdate?.latestVersionName,
+                          title: prev.appUpdate?.title,
+                          message: prev.appUpdate?.message,
+                          playStoreUrl:
+                            prev.appUpdate?.playStoreUrl ??
+                            'https://play.google.com/store/apps/details?id=com.qalb.companion',
+                        },
+                      }));
+                    }}
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm font-mono-num"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Latest Version Name</span>
+                  <input
+                    type="text"
+                    maxLength={32}
+                    placeholder="e.g. 3.1.0"
+                    value={draft.appUpdate?.latestVersionName ?? ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        appUpdate: {
+                          enabled: Boolean(prev.appUpdate?.enabled),
+                          mode: prev.appUpdate?.mode ?? 'recommended',
+                          minRequiredVersionCode: prev.appUpdate?.minRequiredVersionCode ?? 0,
+                          latestVersionCode: prev.appUpdate?.latestVersionCode ?? 0,
+                          latestVersionName: e.target.value,
+                          title: prev.appUpdate?.title,
+                          message: prev.appUpdate?.message,
+                          playStoreUrl:
+                            prev.appUpdate?.playStoreUrl ??
+                            'https://play.google.com/store/apps/details?id=com.qalb.companion',
+                        },
+                      }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3 text-sm font-mono-num"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Custom Popup Title (Optional)</span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    placeholder="e.g. Update Required"
+                    value={draft.appUpdate?.title ?? ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        appUpdate: {
+                          enabled: Boolean(prev.appUpdate?.enabled),
+                          mode: prev.appUpdate?.mode ?? 'recommended',
+                          minRequiredVersionCode: prev.appUpdate?.minRequiredVersionCode ?? 0,
+                          latestVersionCode: prev.appUpdate?.latestVersionCode ?? 0,
+                          latestVersionName: prev.appUpdate?.latestVersionName,
+                          title: e.target.value,
+                          message: prev.appUpdate?.message,
+                          playStoreUrl:
+                            prev.appUpdate?.playStoreUrl ??
+                            'https://play.google.com/store/apps/details?id=com.qalb.companion',
+                        },
+                      }))
+                    }
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 text-sm"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold">Official Play Store URL</span>
+                  <input
+                    type="url"
+                    readOnly
+                    value="https://play.google.com/store/apps/details?id=com.qalb.companion"
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200/80 dark:border-sky-400/15 bg-slate-100/80 dark:bg-[#060F20] px-3.5 text-xs text-slate-500 dark:text-slate-400 font-mono-num"
+                  />
+                </label>
+              </div>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold">Custom Update Message (Optional)</span>
+                <textarea
+                  rows={2}
+                  maxLength={280}
+                  placeholder="Short note shown to users about what this update improves."
+                  value={draft.appUpdate?.message ?? ''}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      appUpdate: {
+                        enabled: Boolean(prev.appUpdate?.enabled),
+                        mode: prev.appUpdate?.mode ?? 'recommended',
+                        minRequiredVersionCode: prev.appUpdate?.minRequiredVersionCode ?? 0,
+                        latestVersionCode: prev.appUpdate?.latestVersionCode ?? 0,
+                        latestVersionName: prev.appUpdate?.latestVersionName,
+                        title: prev.appUpdate?.title,
+                        message: e.target.value,
+                        playStoreUrl:
+                          prev.appUpdate?.playStoreUrl ??
+                          'https://play.google.com/store/apps/details?id=com.qalb.companion',
+                      },
+                    }))
+                  }
+                  className="w-full rounded-xl border border-slate-200 dark:border-sky-400/20 bg-slate-50/70 dark:bg-[#081326] px-3.5 py-2.5 text-sm resize-none"
+                />
+              </label>
+
+              <p className="text-xs text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-sky-400/10">
+                {draft.appUpdate?.enabled
+                  ? draft.appUpdate.mode === 'mandatory' &&
+                    (draft.appUpdate.minRequiredVersionCode ?? 0) > 0
+                    ? `Active: Mandatory update for builds below versionCode ${draft.appUpdate.minRequiredVersionCode}.`
+                    : draft.appUpdate.mode === 'recommended' &&
+                        (draft.appUpdate.latestVersionCode ?? 0) > 0
+                      ? `Active: Recommended prompt for builds below versionCode ${draft.appUpdate.latestVersionCode}.`
+                      : 'Enabled — set a versionCode above 0 or rely on Google Play Core priority.'
+                  : 'Remote override paused — app uses Google Play Core In-App Updates API automatically.'}
+              </p>
+            </div>
+          )}
+
           {section === 'content' && <LiveContentAdminSection />}
         </div>
       </main>

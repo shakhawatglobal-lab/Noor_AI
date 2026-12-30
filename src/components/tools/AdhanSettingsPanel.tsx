@@ -38,9 +38,17 @@ import {
   type AdhanDownloadProgress,
 } from '../../services/adhanPlayer';
 import {
+  canUseNativeNotificationPlugin,
+  getNativePrayerAlarmStatus,
   NOTIFICATION_PLATFORM_LIMITATION,
+  openBatteryOptimizationSettings,
+  openDeviceNotificationSettings,
+  openExactAlarmSettings,
+  playNativeAdhanTest,
   previewGentleChime,
+  stopNativeAdhanPlayback,
   triggerPrayerAudioAndNotification,
+  type NativePrayerAlarmStatus,
 } from '../../services/prayerNotifications';
 import type {
   AdhanAudioMode,
@@ -174,8 +182,11 @@ export function AdhanSettingsPanel() {
   >({});
   const [deletingTrackId, setDeletingTrackId] = useState<string | null>(null);
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>('all');
+  const [nativeAlarmStatus, setNativeAlarmStatus] =
+    useState<NativePrayerAlarmStatus | null>(null);
 
   const offlineSupported = isOfflineAudioStorageSupported();
+  const isNativeAndroidPlugin = canUseNativeNotificationPlugin();
 
   const refreshCachedStats = async () => {
     const stats = await getCachedAdhanStorageStats();
@@ -183,8 +194,15 @@ export function AdhanSettingsPanel() {
     setCachedTotalBytes(stats.totalBytes);
   };
 
+  const refreshNativeStatus = async () => {
+    if (!isNativeAndroidPlugin) return;
+    const status = await getNativePrayerAlarmStatus();
+    setNativeAlarmStatus(status);
+  };
+
   useEffect(() => {
     void refreshCachedStats();
+    void refreshNativeStatus();
     return subscribeAdhanDownloadStates(setDownloadStates);
   }, []);
 
@@ -266,6 +284,16 @@ export function AdhanSettingsPanel() {
     });
 
     if (adhan.playbackMode === 'silent') {
+      if (isNativeAndroidPlugin) {
+        void playNativeAdhanTest({
+          title: `Test Adhan · ${resolvedTrack.title}`,
+          body: 'Offline bundled Adhan playback',
+          trackId: resolvedTrack.id,
+          volume: adhan.volume,
+          muted: adhan.muted,
+        }).then(() => void refreshNativeStatus());
+        return;
+      }
       void adhanPlayer.playTrack({
         track: resolvedTrack,
         volume: adhan.volume,
@@ -273,6 +301,15 @@ export function AdhanSettingsPanel() {
         contextLabel: `Test Adhan · ${resolvedTrack.title}`,
         kind: 'test',
       });
+    } else if (isNativeAndroidPlugin) {
+      setTimeout(() => void refreshNativeStatus(), 350);
+    }
+  };
+
+  const handleStopAllAdhan = () => {
+    adhanPlayer.stop();
+    if (isNativeAndroidPlugin) {
+      void stopNativeAdhanPlayback().then(() => void refreshNativeStatus());
     }
   };
 
@@ -332,10 +369,10 @@ export function AdhanSettingsPanel() {
               <span>{copy.testAdhan}</span>
             </button>
 
-            {adhanPlayerState.status !== 'idle' && (
+            {(adhanPlayerState.status !== 'idle' || nativeAlarmStatus?.isAdhanPlaying) && (
               <button
                 type="button"
-                onClick={() => adhanPlayer.stop()}
+                onClick={handleStopAllAdhan}
                 className="min-h-[44px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Square className="h-3.5 w-3.5 fill-current" />
@@ -344,6 +381,52 @@ export function AdhanSettingsPanel() {
             )}
           </div>
         </div>
+
+        {isNativeAndroidPlugin && nativeAlarmStatus && (
+          <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/8 px-3.5 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-semibold text-[#0C1E38] dark:text-[#F0F7FF]">
+                Offline Native Android Alarms · {nativeAlarmStatus.scheduledCount} queued (7 days)
+              </p>
+              <p className="text-[11px] text-[#496584] dark:text-[#98B4D4]">
+                Notifications: {nativeAlarmStatus.permission === 'granted' ? 'Allowed' : 'Blocked'}
+                {' · '}
+                Exact Alarms: {nativeAlarmStatus.exactAlarmAllowed ? 'Allowed' : 'Restricted'}
+                {' · '}
+                Battery: {nativeAlarmStatus.batteryOptimizationIgnored ? 'Unrestricted' : 'Optimized'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {nativeAlarmStatus.permission !== 'granted' && (
+                <button
+                  type="button"
+                  onClick={() => void openDeviceNotificationSettings()}
+                  className="min-h-[34px] px-3 rounded-lg bg-rose-600 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Allow Alerts
+                </button>
+              )}
+              {nativeAlarmStatus.sdkInt >= 31 && !nativeAlarmStatus.exactAlarmAllowed && (
+                <button
+                  type="button"
+                  onClick={() => void openExactAlarmSettings()}
+                  className="min-h-[34px] px-3 rounded-lg bg-amber-600 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Exact Alarms
+                </button>
+              )}
+              {!nativeAlarmStatus.batteryOptimizationIgnored && (
+                <button
+                  type="button"
+                  onClick={() => void openBatteryOptimizationSettings()}
+                  className="min-h-[34px] px-3 rounded-lg border border-sky-400/35 bg-sky-500/10 text-sky-800 dark:text-sky-200 text-[11px] font-semibold cursor-pointer"
+                >
+                  Battery
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Master Toggles & Sound Mode */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-4 border-t border-sky-200/70 dark:border-sky-400/15">
@@ -967,22 +1050,35 @@ export function AdhanSettingsPanel() {
             <span>{copy.limitationsHeading}</span>
           </summary>
           <div className="px-3.5 pb-3.5 pt-1 space-y-2 text-[11px] leading-relaxed text-[#5C7896] dark:text-[#86A4C4] border-t border-sky-200/50 dark:border-sky-400/10">
-            <p>{copy.volumeNotice}</p>
-            <p>{NOTIFICATION_PLATFORM_LIMITATION}</p>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 pt-1">
-              <li>
-                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Open tab:</strong> Full Adhan + notification + media controls.
-              </li>
-              <li>
-                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Background tab:</strong> Desktop plays audio; mobile browsers may throttle.
-              </li>
-              <li>
-                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Locked / closed:</strong> Web Push delivers text alerts; full Adhan needs QALB open.
-              </li>
-              <li>
-                <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Offline audio:</strong> Saved in browser Cache Storage for offline playback while open.
-              </li>
-            </ul>
+            {isNativeAndroidPlugin ? (
+              <>
+                <p>
+                  QALB Android schedules 7 days of local AlarmManager prayer alerts using your saved location, calculation method, and madhhab—no internet required. Full Adhan uses the bundled MP3 recordings inside the app via a foreground audio service with a Stop Adhan control.
+                </p>
+                <p>
+                  Silent mode, Vibrate mode, and Total-Silence Do Not Disturb are respected (audio is muted and a quiet prayer notification is shown). Opening QALB refreshes the next 7-day rolling schedule. Aggressive OEM battery savers may delay alarms unless QALB is set to Unrestricted.
+                </p>
+              </>
+            ) : (
+              <>
+                <p>{copy.volumeNotice}</p>
+                <p>{NOTIFICATION_PLATFORM_LIMITATION}</p>
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 pt-1">
+                  <li>
+                    <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Open tab:</strong> Full Adhan + notification + media controls.
+                  </li>
+                  <li>
+                    <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Background tab:</strong> Desktop plays audio; mobile browsers may throttle.
+                  </li>
+                  <li>
+                    <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Locked / closed:</strong> Web Push delivers text alerts; full Adhan needs QALB open.
+                  </li>
+                  <li>
+                    <strong className="text-[#0C1E38] dark:text-[#F0F7FF]">Offline audio:</strong> Saved in browser Cache Storage for offline playback while open.
+                  </li>
+                </ul>
+              </>
+            )}
           </div>
         </details>
       </SurfaceCard>

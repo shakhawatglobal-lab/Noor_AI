@@ -58,6 +58,10 @@ android {
         }
     }
 
+    androidResources {
+        noCompress += 'mp3'
+    }
+
     buildFeatures {
         compose true
     }

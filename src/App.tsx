@@ -6,6 +6,7 @@ import { NotificationOnboardingModal } from './components/notifications/Notifica
 import { FeatureWalkthroughBanner } from './components/updates/FeatureWalkthroughBanner';
 import { AppUpdateDialog } from './components/updates/AppUpdateDialog';
 import { WhatsNewModal } from './components/updates/WhatsNewModal';
+import { WidgetPromoModal } from './components/widgets/WidgetPromoModal';
 import { LoadingState } from './components/ui/CommonUI';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { NoorProvider, useNoor } from './context/NoorContext';
@@ -240,6 +241,7 @@ function NoorContent() {
         <NotificationOnboardingModal />
         <WhatsNewModal />
         <AppUpdateDialog />
+        <WidgetPromoModal />
         <FeatureWalkthroughBanner />
       </NavigationShell>
       {adminPanelOpen && authUser?.isAdmin && (

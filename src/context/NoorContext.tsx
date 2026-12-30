@@ -1759,19 +1759,34 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     computeLocalPrayers,
   ]);
 
-  // Schedule foreground notifications & full Adhan timers
+  // Schedule native Android AlarmManager offline alarms (7 days ahead) or web/PWA foreground timers
   useEffect(() => {
     const res = schedulePrayerNotifications(
       prayerTimes,
       preferences.notifications,
-      preferences.adhanSettings
+      preferences.adhanSettings,
+      {
+        location: preferences.location,
+        calculationMethod: preferences.calculationMethod,
+        madhab: preferences.madhab,
+        language: preferences.language,
+      }
     );
     setScheduledNotificationCount(res.scheduledCount);
     setScheduledAdhanCount(res.scheduledAdhanCount);
     return () => {
       res.cleanup();
     };
-  }, [prayerTimes, preferences.notifications, preferences.adhanSettings]);
+  }, [
+    prayerTimes,
+    preferences.notifications,
+    preferences.adhanSettings,
+    preferences.location,
+    preferences.calculationMethod,
+    preferences.madhab,
+    preferences.language,
+    notificationPermission,
+  ]);
 
   // Schedule deduplicated foreground Ramadan notifications & re-sync on settings change
   useEffect(() => {

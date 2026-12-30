@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <!-- Android 11+ (API 30+) package visibility for discovering device Text-to-Speech engines -->
     <queries>
@@ -96,6 +100,16 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Internal confirmation callback for Android AppWidgetManager.requestPinAppWidget -->
+        <receiver
+            android:name="com.qalb.companion.widget.QalbWidgetPinResultReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.qalb.companion.ACTION_WIDGET_PINNED" />
             </intent-filter>
         </receiver>
 
@@ -110,5 +124,25 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Dedicated offline Prayer Time alarm receiver (AlarmManager + reboot/update/time rescheduling) -->
+        <receiver
+            android:name="com.qalb.companion.QalbPrayerAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.qalb.companion.ACTION_PRAYER_ALARM" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Foreground mediaPlayback service for offline full Adhan audio playback -->
+        <service
+            android:name="com.qalb.companion.QalbAdhanAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

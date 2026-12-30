@@ -8,5 +8,12 @@
     <color name="qalb_splash_gold">#C9A24B</color>
     <color name="qalb_window_bg">#FDFBF7</color>
     <color name="qalb_widget_surface">#FDFBF7</color>
+    <color name="qalb_widget_card">#F4EFE4</color>
+    <color name="qalb_widget_highlight">#DDF3EE</color>
+    <color name="qalb_widget_stroke">#D9E7E4</color>
+    <color name="qalb_widget_text_primary">#092B67</color>
+    <color name="qalb_widget_text_secondary">#4E6785</color>
+    <color name="qalb_widget_teal">#0B6878</color>
+    <color name="qalb_widget_gold">#B7791F</color>
     <color name="qalb_countdown_text">#092B67</color>
 </resources>

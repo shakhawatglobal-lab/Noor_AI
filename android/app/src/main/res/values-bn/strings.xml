@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_small_label">QALB পরবর্তী নামাজ (২×২)</string>
+    <string name="widget_small_description">পরবর্তী নামাজের নাম, সময় এবং লাইভ কাউন্টডাউন।</string>
+    <string name="widget_medium_label">QALB দৈনিক নামাজ (৪×২)</string>
+    <string name="widget_medium_description">আসন্ন নামাজের কাউন্টডাউন, তারিখ ও ৫ ওয়াক্ত নামাজের সময়।</string>
+    <string name="widget_large_label">QALB নামাজের সময়সূচি (৪×৪)</string>
+    <string name="widget_large_description">হিজরি ও গ্রেগরিয়ান তারিখসহ পূর্ণাঙ্গ দৈনিক নামাজের সময়সূচি।</string>
+    <string name="widget_loading_text">নামাজের সময় লোড হচ্ছে...</string>
+    <string name="widget_preview_next_label">পরবর্তী নামাজ</string>
+    <string name="widget_preview_dates_label">হিজরি · গ্রেগরিয়ান তারিখ</string>
+</resources>

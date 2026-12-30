@@ -739,6 +739,25 @@ export interface AppRamadanConfig {
   defaultImsakMinutesBeforeFajr: number;
 }
 
+export type AppUpdatePolicyMode = 'none' | 'recommended' | 'mandatory';
+
+export interface AppUpdateRemoteConfig {
+  enabled: boolean;
+  mode: AppUpdatePolicyMode;
+  /** Minimum Android versionCode required (0 disables remote floor check) */
+  minRequiredVersionCode: number;
+  /** Latest published Android versionCode on Google Play (0 = Play Core only) */
+  latestVersionCode: number;
+  /** Optional display version name (e.g., "3.1.0") */
+  latestVersionName?: string;
+  /** Optional short popup heading */
+  title?: string;
+  /** Optional short popup message */
+  message?: string;
+  /** Validated official Google Play Store listing URL */
+  playStoreUrl?: string;
+}
+
 export interface AppRuntimeConfig {
   version: number;
   overrideRevision: number;
@@ -752,6 +771,7 @@ export interface AppRuntimeConfig {
   operations: AppOperationsConfig;
   defaultAdhanId?: string;
   ramadan?: AppRamadanConfig;
+  appUpdate?: AppUpdateRemoteConfig;
   contentVersions?: AppContentVersionsConfig;
 }
 

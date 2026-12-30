@@ -2,10 +2,13 @@
 <resources>
     <string name="app_name">QALB</string>
     <string name="title_activity_main">QALB</string>
-    <string name="widget_small_label">QALB Next Prayer (Small)</string>
-    <string name="widget_small_description">Next prayer name, time, and live remaining countdown in QALB style.</string>
-    <string name="widget_medium_label">QALB Daily Salah (Medium)</string>
-    <string name="widget_medium_description">Upcoming prayer countdown alongside all five daily prayer times.</string>
-    <string name="widget_large_label">QALB Prayer Timetable (Large)</string>
+    <string name="widget_small_label">QALB Next Prayer (2x2)</string>
+    <string name="widget_small_description">Next prayer name, time, and live countdown in QALB style.</string>
+    <string name="widget_medium_label">QALB Daily Salah (4x2)</string>
+    <string name="widget_medium_description">Upcoming prayer countdown, dates, and all five daily prayer times.</string>
+    <string name="widget_large_label">QALB Prayer Timetable (4x4)</string>
     <string name="widget_large_description">Complete daily Salah schedule with Hijri &amp; Gregorian dates and location.</string>
+    <string name="widget_loading_text">Loading Prayer Times...</string>
+    <string name="widget_preview_next_label">NEXT PRAYER</string>
+    <string name="widget_preview_dates_label">Hijri · Gregorian Date</string>
 </resources>

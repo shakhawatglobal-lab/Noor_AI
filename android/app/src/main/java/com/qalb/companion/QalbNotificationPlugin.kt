@@ -254,6 +254,140 @@ class QalbNotificationPlugin : Plugin() {
         })
     }
 
+    @PluginMethod
+    fun schedulePrayerAlarms(call: PluginCall) {
+        val alarms = call.getArray("alarms")
+        if (alarms == null) {
+            call.resolve(JSObject().apply {
+                put("ok", false)
+                put("scheduledCount", 0)
+                put("exactAlarmAllowed", QalbPrayerAlarmReceiver.canScheduleExactAlarms(context.applicationContext))
+            })
+            return
+        }
+        val jsonArr = JSONArray()
+        for (i in 0 until alarms.length()) {
+            val item = alarms.optJSONObject(i)
+            if (item != null) {
+                jsonArr.put(item)
+            }
+        }
+        val scheduledCount = QalbPrayerAlarmReceiver.persistAndSchedule(context.applicationContext, jsonArr)
+        call.resolve(JSObject().apply {
+            put("ok", true)
+            put("scheduledCount", scheduledCount)
+            put("exactAlarmAllowed", QalbPrayerAlarmReceiver.canScheduleExactAlarms(context.applicationContext))
+            put("batteryOptimizationIgnored", QalbPrayerAlarmReceiver.isIgnoringBatteryOptimizations(context.applicationContext))
+        })
+    }
+
+    @PluginMethod
+    fun cancelPrayerAlarms(call: PluginCall) {
+        QalbPrayerAlarmReceiver.clearPersistedAndCancel(context.applicationContext)
+        call.resolve(JSObject().apply { put("ok", true) })
+    }
+
+    @PluginMethod
+    fun getPrayerAlarmStatus(call: PluginCall) {
+        val appContext = context.applicationContext
+        call.resolve(JSObject().apply {
+            put("scheduledCount", QalbPrayerAlarmReceiver.getScheduledFutureCount(appContext))
+            put("exactAlarmAllowed", QalbPrayerAlarmReceiver.canScheduleExactAlarms(appContext))
+            put("batteryOptimizationIgnored", QalbPrayerAlarmReceiver.isIgnoringBatteryOptimizations(appContext))
+            put("notificationsEnabled", areSystemNotificationsEnabled())
+            put("permission", resolvePermissionState())
+            put("isAdhanPlaying", QalbAdhanAudioService.isPlaying())
+            put("needsResyncAfterTimeChange", QalbPrayerAlarmReceiver.needsResyncAfterTimeChange(appContext))
+            put("sdkInt", Build.VERSION.SDK_INT)
+        })
+    }
+
+    @PluginMethod
+    fun openExactAlarmSettings(call: PluginCall) {
+        val appContext = context.applicationContext
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            call.resolve(JSObject().apply { put("opened", false) })
+            return
+        }
+        val primaryIntent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+            data = Uri.parse("package:${appContext.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val fallbackIntent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", appContext.packageName, null)
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val opened = try {
+            appContext.startActivity(primaryIntent)
+            true
+        } catch (_: Exception) {
+            try {
+                appContext.startActivity(fallbackIntent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        call.resolve(JSObject().apply { put("opened", opened) })
+    }
+
+    @PluginMethod
+    fun openBatteryOptimizationSettings(call: PluginCall) {
+        val appContext = context.applicationContext
+        val primaryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val fallbackIntent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", appContext.packageName, null)
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val opened = try {
+            appContext.startActivity(primaryIntent)
+            true
+        } catch (_: Exception) {
+            try {
+                appContext.startActivity(fallbackIntent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        call.resolve(JSObject().apply { put("opened", opened) })
+    }
+
+    @PluginMethod
+    fun playAdhanNative(call: PluginCall) {
+        val title = call.getString("title") ?: "Prayer Time · QALB"
+        val body = call.getString("body") ?: "Playing Adhan"
+        val trackFile = call.getString("trackFile") ?: "adhan-cc0-classic.mp3"
+        val volume = call.getInt("volume", 85) ?: 85
+        val deepLink = call.getString("deepLink") ?: "qalb://prayer-times"
+        val isTest = call.getBoolean("isTest", true) ?: true
+        val started = QalbAdhanAudioService.startPlayback(
+            context = context.applicationContext,
+            title = title,
+            body = body,
+            trackFile = trackFile,
+            volumePercent = volume,
+            deepLink = deepLink,
+            isTest = isTest
+        )
+        call.resolve(JSObject().apply {
+            put("ok", started)
+            put("started", started)
+        })
+    }
+
+    @PluginMethod
+    fun stopAdhanNative(call: PluginCall) {
+        QalbAdhanAudioService.stopPlayback(context.applicationContext)
+        call.resolve(JSObject().apply { put("ok", true) })
+    }
+
     override fun handleOnDestroy() {
         requestInFlight = false
         super.handleOnDestroy()

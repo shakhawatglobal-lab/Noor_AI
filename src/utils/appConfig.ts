@@ -8,6 +8,8 @@ import type {
   AppRuntimeConfig,
   AppTasbihMode,
   AppThemeId,
+  AppUpdatePolicyMode,
+  AppUpdateRemoteConfig,
   MainTab,
   SettingsDeepLinkSection,
   ThemeMode,
@@ -17,6 +19,10 @@ import { getEffectiveApiBase } from '../services/apiBase';
 import { resolvePublicAsset } from './assetUrl';
 
 export const DEFAULT_BRAND_LOGO_ASSET = 'qalb-logo.jpg';
+
+export const OFFICIAL_PLAY_STORE_PACKAGE = 'com.qalb.companion';
+export const OFFICIAL_PLAY_STORE_URL =
+  'https://play.google.com/store/apps/details?id=com.qalb.companion';
 
 export const DEFAULT_ADHAN_ID = 'adhan-cc0-classic';
 
@@ -201,6 +207,13 @@ export function createDefaultAppRuntimeConfig(): AppRuntimeConfig {
       isConfirmed: false,
       lengthDays: 30,
       defaultImsakMinutesBeforeFajr: 10,
+    },
+    appUpdate: {
+      enabled: false,
+      mode: 'recommended',
+      minRequiredVersionCode: 0,
+      latestVersionCode: 0,
+      playStoreUrl: OFFICIAL_PLAY_STORE_URL,
     },
   };
 }
@@ -417,6 +430,7 @@ export function normalizeAppRuntimeConfig(raw: unknown): AppRuntimeConfig {
     },
     defaultAdhanId: resolveEffectiveDefaultAdhanId(src),
     ramadan: normalizeRamadanConfig(src.ramadan),
+    appUpdate: normalizeAppUpdateConfig(src.appUpdate),
     ...(src.contentVersions && typeof src.contentVersions === 'object'
       ? {
           contentVersions: {
@@ -688,6 +702,13 @@ export function validateAdminConfigPayload(
     }
   }
 
+  if (Object.prototype.hasOwnProperty.call(src, 'appUpdate') && src.appUpdate !== undefined) {
+    const updateCheck = validateAppUpdateConfigInput(src.appUpdate);
+    if (!updateCheck.valid) {
+      return { valid: false, error: updateCheck.error };
+    }
+  }
+
   return { valid: true };
 }
 
@@ -900,4 +921,170 @@ export function validateRamadanConfigInput(
   }
   return { valid: true, value: normalizeRamadanConfig(raw) };
 }
+
+const MAX_ANDROID_VERSION_CODE = 1_000_000;
+
+export function isOfficialPlayStoreUrl(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 256) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'play.google.com' &&
+      parsed.pathname === '/store/apps/details' &&
+      parsed.searchParams.get('id') === OFFICIAL_PLAY_STORE_PACKAGE
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeAppUpdateConfig(raw: unknown): AppUpdateRemoteConfig {
+  const def: AppUpdateRemoteConfig = {
+    enabled: false,
+    mode: 'recommended',
+    minRequiredVersionCode: 0,
+    latestVersionCode: 0,
+    playStoreUrl: OFFICIAL_PLAY_STORE_URL,
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+  const src = raw as Partial<AppUpdateRemoteConfig>;
+
+  const mode: AppUpdatePolicyMode =
+    src.mode === 'mandatory' || src.mode === 'none' || src.mode === 'recommended'
+      ? src.mode
+      : 'recommended';
+
+  const toSafeVersionCode = (val: unknown): number => {
+    const num = Math.floor(Number(val));
+    if (!Number.isFinite(num) || num < 0) return 0;
+    return Math.min(MAX_ANDROID_VERSION_CODE, num);
+  };
+
+  const minRequiredVersionCode = toSafeVersionCode(src.minRequiredVersionCode);
+  let latestVersionCode = toSafeVersionCode(src.latestVersionCode);
+  if (latestVersionCode > 0 && latestVersionCode < minRequiredVersionCode) {
+    latestVersionCode = minRequiredVersionCode;
+  }
+
+  const latestVersionName = cleanOptionalText(src.latestVersionName, 32);
+  const title = cleanOptionalText(src.title, 80);
+  const message = cleanOptionalText(src.message, 280);
+  const playStoreUrl = isOfficialPlayStoreUrl(src.playStoreUrl)
+    ? src.playStoreUrl.trim()
+    : OFFICIAL_PLAY_STORE_URL;
+
+  return {
+    enabled: Boolean(src.enabled),
+    mode,
+    minRequiredVersionCode,
+    latestVersionCode,
+    ...(latestVersionName ? { latestVersionName } : {}),
+    ...(title ? { title } : {}),
+    ...(message ? { message } : {}),
+    playStoreUrl,
+  };
+}
+
+export function validateAppUpdateConfigInput(
+  raw: unknown
+): { valid: true; value: AppUpdateRemoteConfig } | { valid: false; error: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { valid: false, error: 'Invalid appUpdate config: must be an object.' };
+  }
+  const src = raw as Record<string, unknown>;
+
+  if (
+    src.mode !== undefined &&
+    src.mode !== 'none' &&
+    src.mode !== 'recommended' &&
+    src.mode !== 'mandatory'
+  ) {
+    return {
+      valid: false,
+      error: 'Invalid appUpdate.mode: must be "none", "recommended", or "mandatory".',
+    };
+  }
+
+  const checkCode = (field: string, val: unknown): number | null => {
+    if (val === undefined || val === null || val === '') return 0;
+    const num = Number(val);
+    if (!Number.isInteger(num) || num < 0 || num > MAX_ANDROID_VERSION_CODE) {
+      throw new Error(
+        `Invalid appUpdate.${field}: must be an integer between 0 and ${MAX_ANDROID_VERSION_CODE}.`
+      );
+    }
+    return num;
+  };
+
+  let minCode = 0;
+  let latestCode = 0;
+  try {
+    minCode = checkCode('minRequiredVersionCode', src.minRequiredVersionCode) ?? 0;
+    latestCode = checkCode('latestVersionCode', src.latestVersionCode) ?? 0;
+  } catch (err) {
+    return {
+      valid: false,
+      error: err instanceof Error ? err.message : 'Invalid version code.',
+    };
+  }
+
+  if (latestCode > 0 && latestCode < minCode) {
+    return {
+      valid: false,
+      error: 'appUpdate.latestVersionCode cannot be lower than minRequiredVersionCode.',
+    };
+  }
+
+  if (
+    src.latestVersionName !== undefined &&
+    src.latestVersionName !== null &&
+    (typeof src.latestVersionName !== 'string' || src.latestVersionName.trim().length > 32)
+  ) {
+    return {
+      valid: false,
+      error: 'Invalid appUpdate.latestVersionName: must be 32 characters or fewer.',
+    };
+  }
+
+  if (
+    src.title !== undefined &&
+    src.title !== null &&
+    (typeof src.title !== 'string' || src.title.trim().length > 80)
+  ) {
+    return {
+      valid: false,
+      error: 'Invalid appUpdate.title: must be 80 characters or fewer.',
+    };
+  }
+
+  if (
+    src.message !== undefined &&
+    src.message !== null &&
+    (typeof src.message !== 'string' || src.message.trim().length > 280)
+  ) {
+    return {
+      valid: false,
+      error: 'Invalid appUpdate.message: must be 280 characters or fewer.',
+    };
+  }
+
+  if (
+    src.playStoreUrl !== undefined &&
+    src.playStoreUrl !== null &&
+    src.playStoreUrl !== '' &&
+    !isOfficialPlayStoreUrl(src.playStoreUrl)
+  ) {
+    return {
+      valid: false,
+      error:
+        'Invalid appUpdate.playStoreUrl: only the official Google Play listing for com.qalb.companion is allowed.',
+    };
+  }
+
+  return { valid: true, value: normalizeAppUpdateConfig(raw) };
+}
+
 

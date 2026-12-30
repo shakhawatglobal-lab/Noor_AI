@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_small_label">QALB الصلاة القادمة (2×2)</string>
+    <string name="widget_small_description">اسم الصلاة القادمة ووقتها والعد التنازلي المباشر.</string>
+    <string name="widget_medium_label">QALB الصلوات اليومية (4×2)</string>
+    <string name="widget_medium_description">العد التنازلي للصلاة القادمة مع التاريخ ومواقيت الصلوات الخمس.</string>
+    <string name="widget_large_label">QALB جدول مواقيت الصلاة (4×4)</string>
+    <string name="widget_large_description">جدول الصلاة اليومي الكامل مع التاريخ الهجري والميلادي والموقع.</string>
+    <string name="widget_loading_text">جارٍ تحميل مواقيت الصلاة...</string>
+    <string name="widget_preview_next_label">الصلاة القادمة</string>
+    <string name="widget_preview_dates_label">التاريخ الهجري والميلادي</string>
+</resources>

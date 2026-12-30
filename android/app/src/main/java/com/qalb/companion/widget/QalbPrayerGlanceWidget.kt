@@ -32,6 +32,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
@@ -55,8 +56,8 @@ private object QalbGlancePalette {
         night = Color(0xFF0D1E3A)
     )
     val highlightCard = ColorProvider(
-        day = Color(0xFFE3F2EF),
-        night = Color(0xFF0E3A4A)
+        day = Color(0xFFDDF3EE),
+        night = Color(0xFF0E3B4A)
     )
     val primaryText = ColorProvider(
         day = Color(0xFF092B67),
@@ -74,6 +75,52 @@ private object QalbGlancePalette {
         day = Color(0xFFB7791F),
         night = Color(0xFFF5C451)
     )
+}
+
+private data class WidgetUiLabels(
+    val nextPrayer: String,
+    val tomorrow: String,
+    val upcomingPrayer: String,
+    val remaining: String,
+    val offlineSchedule: String,
+    val setupTitle: String,
+    val setupBody: String,
+    val setupCta: String
+)
+
+private fun resolveUiLabels(language: String): WidgetUiLabels {
+    return when (language) {
+        "bn" -> WidgetUiLabels(
+            nextPrayer = "পরবর্তী নামাজ",
+            tomorrow = "আগামীকাল",
+            upcomingPrayer = "আসন্ন নামাজ",
+            remaining = "বাকি সময়",
+            offlineSchedule = "অফলাইন সময়সূচি",
+            setupTitle = "নামাজের সময় সেট করুন",
+            setupBody = "আপনার লোকেশন ও হিসাব পদ্ধতি সিঙ্ক করতে একবার QALB খুলুন।",
+            setupCta = "QALB খুলুন"
+        )
+        "ar" -> WidgetUiLabels(
+            nextPrayer = "الصلاة القادمة",
+            tomorrow = "غداً",
+            upcomingPrayer = "الصلاة القادمة",
+            remaining = "المتبقي",
+            offlineSchedule = "جدول دون إنترنت",
+            setupTitle = "إعداد مواقيت الصلاة",
+            setupBody = "افتح تطبيق QALB مرة واحدة لمزامنة موقعك ومواقيت الصلاة.",
+            setupCta = "افتح QALB"
+        )
+        else -> WidgetUiLabels(
+            nextPrayer = "NEXT PRAYER",
+            tomorrow = "TOMORROW",
+            upcomingPrayer = "UPCOMING PRAYER",
+            remaining = "REMAINING",
+            offlineSchedule = "Offline Schedule",
+            setupTitle = "Set Up Prayer Times",
+            setupBody = "Open QALB once to sync your saved location and local Salah schedule.",
+            setupCta = "Open QALB"
+        )
+    }
 }
 
 abstract class BaseQalbPrayerGlanceWidget(
@@ -103,11 +150,33 @@ abstract class BaseQalbPrayerGlanceWidget(
 
             val openHome = deepLinkAction(context, state.homeDeepLink)
             val openPrayerTimes = deepLinkAction(context, state.prayerTimesDeepLink)
+            val labels = resolveUiLabels(state.language)
 
-            when (resolvedVariant) {
-                QalbWidgetSizeVariant.SMALL -> SmallWidgetLayout(context, state, openPrayerTimes)
-                QalbWidgetSizeVariant.MEDIUM -> MediumWidgetLayout(context, state, openHome, openPrayerTimes)
-                QalbWidgetSizeVariant.LARGE -> LargeWidgetLayout(context, state, openHome, openPrayerTimes)
+            if (!state.hasSyncedPayload || state.obligatoryPrayers.isEmpty()) {
+                SetupRequiredLayout(labels, openPrayerTimes)
+            } else {
+                when (resolvedVariant) {
+                    QalbWidgetSizeVariant.SMALL -> SmallWidgetLayout(
+                        context,
+                        state,
+                        labels,
+                        openPrayerTimes
+                    )
+                    QalbWidgetSizeVariant.MEDIUM -> MediumWidgetLayout(
+                        context,
+                        state,
+                        labels,
+                        openHome,
+                        openPrayerTimes
+                    )
+                    QalbWidgetSizeVariant.LARGE -> LargeWidgetLayout(
+                        context,
+                        state,
+                        labels,
+                        openHome,
+                        openPrayerTimes
+                    )
+                }
             }
         }
     }
@@ -118,6 +187,12 @@ abstract class BaseQalbPrayerGlanceWidget(
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         return actionStartActivity(intent)
+    }
+
+    private fun prayerDeepLink(base: String, prayerKey: String): String {
+        if (prayerKey.isBlank()) return base
+        val sep = if (base.contains("?")) "&" else "?"
+        return "$base${sep}prayer=$prayerKey"
     }
 
     @Composable
@@ -136,9 +211,72 @@ abstract class BaseQalbPrayerGlanceWidget(
     }
 
     @Composable
+    private fun SetupRequiredLayout(
+        labels: WidgetUiLabels,
+        openPrayerTimes: Action
+    ) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(QalbGlancePalette.surface)
+                .cornerRadius(22.dp)
+                .clickable(openPrayerTimes)
+                .padding(14.dp),
+            verticalAlignment = Alignment.Vertical.CenterVertically,
+            horizontalAlignment = Alignment.Horizontal.CenterHorizontally
+        ) {
+            Text(
+                text = "QALB · قلب",
+                style = TextStyle(
+                    color = QalbGlancePalette.tealAccent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif
+                )
+            )
+            Spacer(modifier = GlanceModifier.height(6.dp))
+            Text(
+                text = labels.setupTitle,
+                style = TextStyle(
+                    color = QalbGlancePalette.primaryText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+            Spacer(modifier = GlanceModifier.height(3.dp))
+            Text(
+                text = labels.setupBody,
+                style = TextStyle(
+                    color = QalbGlancePalette.secondaryText,
+                    fontSize = 10.sp
+                ),
+                maxLines = 2
+            )
+            Spacer(modifier = GlanceModifier.height(8.dp))
+            Box(
+                modifier = GlanceModifier
+                    .background(QalbGlancePalette.highlightCard)
+                    .cornerRadius(10.dp)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = labels.setupCta,
+                    style = TextStyle(
+                        color = QalbGlancePalette.tealAccent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
+        }
+    }
+
+    @Composable
     private fun SmallWidgetLayout(
         context: Context,
         state: QalbResolvedWidgetState,
+        labels: WidgetUiLabels,
         openPrayerTimes: Action
     ) {
         Column(
@@ -178,18 +316,19 @@ abstract class BaseQalbPrayerGlanceWidget(
             Spacer(modifier = GlanceModifier.defaultWeight())
 
             Text(
-                text = if (state.isTomorrow) "TOMORROW" else "NEXT PRAYER",
+                text = if (state.isTomorrow) labels.tomorrow else labels.nextPrayer,
                 style = TextStyle(
                     color = QalbGlancePalette.tealAccent,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
-                )
+                ),
+                maxLines = 1
             )
             Text(
                 text = state.nextPrayerName,
                 style = TextStyle(
                     color = QalbGlancePalette.primaryText,
-                    fontSize = 20.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 maxLines = 1
@@ -201,7 +340,8 @@ abstract class BaseQalbPrayerGlanceWidget(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
-                )
+                ),
+                maxLines = 1
             )
 
             Spacer(modifier = GlanceModifier.height(6.dp))
@@ -209,9 +349,10 @@ abstract class BaseQalbPrayerGlanceWidget(
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .background(QalbGlancePalette.card)
+                    .background(QalbGlancePalette.highlightCard)
                     .cornerRadius(10.dp)
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center
             ) {
                 LiveCountdownChronometer(context, state.nextPrayerEpochMs)
             }
@@ -222,6 +363,7 @@ abstract class BaseQalbPrayerGlanceWidget(
     private fun MediumWidgetLayout(
         context: Context,
         state: QalbResolvedWidgetState,
+        labels: WidgetUiLabels,
         openHome: Action,
         openPrayerTimes: Action
     ) {
@@ -237,30 +379,36 @@ abstract class BaseQalbPrayerGlanceWidget(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
-                Row(
-                    modifier = GlanceModifier.clickable(openHome),
-                    verticalAlignment = Alignment.Vertical.CenterVertically
+                Column(
+                    modifier = GlanceModifier
+                        .defaultWeight()
+                        .clickable(openHome)
                 ) {
                     Text(
-                        text = "QALB",
+                        text = "QALB · ${state.locationName}",
                         style = TextStyle(
                             color = QalbGlancePalette.primaryText,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Serif
-                        )
-                    )
-                    Text(
-                        text = " · ${state.locationName}",
-                        style = TextStyle(
-                            color = QalbGlancePalette.secondaryText,
-                            fontSize = 11.sp
                         ),
                         maxLines = 1
                     )
+                    if (state.hijriDateFormatted.isNotBlank() || state.gregorianDateFormatted.isNotBlank()) {
+                        Text(
+                            text = listOf(state.hijriDateFormatted, state.gregorianDateFormatted)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · "),
+                            style = TextStyle(
+                                color = QalbGlancePalette.secondaryText,
+                                fontSize = 9.sp
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
 
-                Spacer(modifier = GlanceModifier.defaultWeight())
+                Spacer(modifier = GlanceModifier.width(6.dp))
 
                 Row(
                     modifier = GlanceModifier
@@ -274,37 +422,51 @@ abstract class BaseQalbPrayerGlanceWidget(
                         text = "${state.nextPrayerName} · ",
                         style = TextStyle(
                             color = QalbGlancePalette.tealAccent,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
-                        )
+                        ),
+                        maxLines = 1
                     )
                     LiveCountdownChronometer(context, state.nextPrayerEpochMs)
                 }
             }
 
-            Spacer(modifier = GlanceModifier.height(10.dp))
+            Spacer(modifier = GlanceModifier.height(8.dp))
 
             Row(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .defaultWeight()
-                    .clickable(openPrayerTimes),
+                    .defaultWeight(),
                 horizontalAlignment = Alignment.Horizontal.CenterHorizontally
             ) {
                 state.obligatoryPrayers.forEachIndexed { idx, row ->
                     if (idx > 0) {
                         Spacer(modifier = GlanceModifier.width(5.dp))
                     }
+                    val rowAction = deepLinkAction(
+                        context,
+                        prayerDeepLink(state.prayerTimesDeepLink, row.key)
+                    )
                     Column(
                         modifier = GlanceModifier
                             .defaultWeight()
                             .fillMaxSize()
                             .background(if (row.isNext) QalbGlancePalette.highlightCard else QalbGlancePalette.card)
                             .cornerRadius(12.dp)
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                            .clickable(rowAction)
+                            .padding(horizontal = 4.dp, vertical = 5.dp),
                         horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
                         verticalAlignment = Alignment.Vertical.CenterVertically
                     ) {
+                        if (row.isNext) {
+                            Box(
+                                modifier = GlanceModifier
+                                    .size(5.dp)
+                                    .background(QalbGlancePalette.goldAccent)
+                                    .cornerRadius(3.dp)
+                            ) {}
+                            Spacer(modifier = GlanceModifier.height(2.dp))
+                        }
                         Text(
                             text = row.name.uppercase(),
                             style = TextStyle(
@@ -314,12 +476,12 @@ abstract class BaseQalbPrayerGlanceWidget(
                             ),
                             maxLines = 1
                         )
-                        Spacer(modifier = GlanceModifier.height(3.dp))
+                        Spacer(modifier = GlanceModifier.height(2.dp))
                         Text(
                             text = row.formattedTime.replace(" ", "\n"),
                             style = TextStyle(
                                 color = QalbGlancePalette.primaryText,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = if (row.isNext) FontWeight.Bold else FontWeight.Medium,
                                 fontFamily = FontFamily.Monospace
                             ),
@@ -335,6 +497,7 @@ abstract class BaseQalbPrayerGlanceWidget(
     private fun LargeWidgetLayout(
         context: Context,
         state: QalbResolvedWidgetState,
+        labels: WidgetUiLabels,
         openHome: Action,
         openPrayerTimes: Action
     ) {
@@ -410,13 +573,18 @@ abstract class BaseQalbPrayerGlanceWidget(
                     .fillMaxWidth()
                     .background(QalbGlancePalette.highlightCard)
                     .cornerRadius(14.dp)
-                    .clickable(openPrayerTimes)
+                    .clickable(
+                        deepLinkAction(
+                            context,
+                            prayerDeepLink(state.prayerTimesDeepLink, state.nextPrayerKey)
+                        )
+                    )
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
                 Column {
                     Text(
-                        text = if (state.isTomorrow) "NEXT PRAYER (TOMORROW)" else "UPCOMING PRAYER",
+                        text = if (state.isTomorrow) labels.tomorrow else labels.upcomingPrayer,
                         style = TextStyle(
                             color = QalbGlancePalette.tealAccent,
                             fontSize = 9.sp,
@@ -448,7 +616,7 @@ abstract class BaseQalbPrayerGlanceWidget(
 
                 Column(horizontalAlignment = Alignment.Horizontal.End) {
                     Text(
-                        text = "REMAINING",
+                        text = labels.remaining,
                         style = TextStyle(
                             color = QalbGlancePalette.secondaryText,
                             fontSize = 8.sp,
@@ -465,20 +633,33 @@ abstract class BaseQalbPrayerGlanceWidget(
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .defaultWeight()
-                    .clickable(openPrayerTimes)
             ) {
                 state.allTimetable.forEachIndexed { idx, row ->
                     if (idx > 0) {
                         Spacer(modifier = GlanceModifier.height(4.dp))
                     }
+                    val rowAction = deepLinkAction(
+                        context,
+                        prayerDeepLink(state.prayerTimesDeepLink, row.key)
+                    )
                     Row(
                         modifier = GlanceModifier
                             .fillMaxWidth()
                             .background(if (row.isNext) QalbGlancePalette.highlightCard else QalbGlancePalette.card)
                             .cornerRadius(10.dp)
+                            .clickable(rowAction)
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.Vertical.CenterVertically
                     ) {
+                        if (row.isNext) {
+                            Box(
+                                modifier = GlanceModifier
+                                    .size(6.dp)
+                                    .background(QalbGlancePalette.goldAccent)
+                                    .cornerRadius(3.dp)
+                            ) {}
+                            Spacer(modifier = GlanceModifier.width(6.dp))
+                        }
                         Text(
                             text = row.name,
                             style = TextStyle(
@@ -521,7 +702,7 @@ abstract class BaseQalbPrayerGlanceWidget(
                 Spacer(modifier = GlanceModifier.defaultWeight())
                 if (state.isOfflineStaleFallback) {
                     Text(
-                        text = "Offline Schedule",
+                        text = labels.offlineSchedule,
                         style = TextStyle(
                             color = QalbGlancePalette.goldAccent,
                             fontSize = 9.sp,

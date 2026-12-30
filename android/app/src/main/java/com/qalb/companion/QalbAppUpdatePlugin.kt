@@ -214,44 +214,97 @@ class QalbAppUpdatePlugin : Plugin() {
 
     override fun handleOnResume() {
         super.handleOnResume()
-        val manager = appUpdateManager ?: return
         val installed = readInstalledVersion()
+        val manager = appUpdateManager
+        if (manager == null) {
+            emitUpdateStateEvent(
+                JSONObject().apply {
+                    put("status", "resumed")
+                    put("installStatus", InstallStatus.UNKNOWN)
+                    put("installedVersionCode", installed.versionCode)
+                    put("installedVersionName", installed.versionName)
+                    put("downloaded", false)
+                    put("cancelled", false)
+                    put("failed", false)
+                }
+            )
+            return
+        }
         try {
-            manager.appUpdateInfo.addOnSuccessListener { info ->
-                val status = info.installStatus()
-                if (status == InstallStatus.DOWNLOADED) {
+            manager.appUpdateInfo
+                .addOnSuccessListener { info ->
+                    val status = info.installStatus()
+                    if (status == InstallStatus.DOWNLOADED) {
+                        activeFlowInFlight = false
+                        emitUpdateStateEvent(
+                            JSONObject().apply {
+                                put("status", "downloaded")
+                                put("installStatus", status)
+                                put("installedVersionCode", installed.versionCode)
+                                put("installedVersionName", installed.versionName)
+                                put("downloaded", true)
+                                put("cancelled", false)
+                                put("failed", false)
+                            }
+                        )
+                    } else if (
+                        activeFlowInFlight &&
+                        info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
+                        info.availableVersionCode().toLong() > installed.versionCode &&
+                        status != InstallStatus.DOWNLOADING &&
+                        status != InstallStatus.PENDING &&
+                        status != InstallStatus.INSTALLING
+                    ) {
+                        activeFlowInFlight = false
+                        emitUpdateStateEvent(
+                            JSONObject().apply {
+                                put("status", "canceled")
+                                put("installStatus", InstallStatus.CANCELED)
+                                put("installedVersionCode", installed.versionCode)
+                                put("installedVersionName", installed.versionName)
+                                put("downloaded", false)
+                                put("cancelled", true)
+                                put("failed", false)
+                            }
+                        )
+                    } else {
+                        if (
+                            activeFlowInFlight &&
+                            (info.updateAvailability() == UpdateAvailability.UPDATE_NOT_AVAILABLE ||
+                                info.availableVersionCode().toLong() <= installed.versionCode)
+                        ) {
+                            activeFlowInFlight = false
+                        }
+                        emitUpdateStateEvent(
+                            JSONObject().apply {
+                                put("status", "resumed")
+                                put("installStatus", status)
+                                put("installedVersionCode", installed.versionCode)
+                                put("installedVersionName", installed.versionName)
+                                put("downloaded", false)
+                                put("cancelled", false)
+                                put("failed", false)
+                            }
+                        )
+                    }
+                }
+                .addOnFailureListener {
                     activeFlowInFlight = false
                     emitUpdateStateEvent(
                         JSONObject().apply {
-                            put("status", "downloaded")
-                            put("installStatus", status)
-                            put("downloaded", true)
+                            put("status", "resumed")
+                            put("installStatus", InstallStatus.UNKNOWN)
+                            put("installedVersionCode", installed.versionCode)
+                            put("installedVersionName", installed.versionName)
+                            put("downloaded", false)
                             put("cancelled", false)
                             put("failed", false)
                         }
                     )
-                } else if (
-                    activeFlowInFlight &&
-                    info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
-                    info.availableVersionCode().toLong() > installed.versionCode &&
-                    status != InstallStatus.DOWNLOADING &&
-                    status != InstallStatus.PENDING &&
-                    status != InstallStatus.INSTALLING
-                ) {
-                    activeFlowInFlight = false
-                    emitUpdateStateEvent(
-                        JSONObject().apply {
-                            put("status", "canceled")
-                            put("installStatus", InstallStatus.CANCELED)
-                            put("downloaded", false)
-                            put("cancelled", true)
-                            put("failed", false)
-                        }
-                    )
                 }
-            }
         } catch (_: Exception) {
             // Gracefully ignore resume check errors when Play Store is unavailable
+            activeFlowInFlight = false
         }
     }
 
@@ -293,6 +346,7 @@ class QalbAppUpdatePlugin : Plugin() {
     @PluginMethod
     fun startInAppUpdate(call: PluginCall) {
         val requestedMode = (call.getString("mode") ?: "flexible").lowercase()
+        val allowFlexibleFallback = call.getBoolean("allowFlexibleFallback", true) ?: true
         val preferredType = if (requestedMode == "immediate") {
             AppUpdateType.IMMEDIATE
         } else {
@@ -336,6 +390,7 @@ class QalbAppUpdatePlugin : Plugin() {
 
                     val chosenType = when {
                         info.isUpdateTypeAllowed(preferredType) -> preferredType
+                        preferredType == AppUpdateType.IMMEDIATE && !allowFlexibleFallback -> null
                         info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE) -> AppUpdateType.FLEXIBLE
                         info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) -> AppUpdateType.IMMEDIATE
                         else -> null
@@ -347,7 +402,14 @@ class QalbAppUpdatePlugin : Plugin() {
                                 put("started", false)
                                 put("cancelled", false)
                                 put("fallbackToStore", true)
-                                put("reason", "update_type_not_allowed")
+                                put(
+                                    "reason",
+                                    if (preferredType == AppUpdateType.IMMEDIATE && !allowFlexibleFallback) {
+                                        "immediate_not_allowed"
+                                    } else {
+                                        "update_type_not_allowed"
+                                    }
+                                )
                             }
                         )
                         return@addOnSuccessListener
