@@ -107,10 +107,10 @@ object QalbWidgetRepository {
                 pm.getPackageInfo(appContext.packageName, 0)
             }
             val code = PackageInfoCompat.getLongVersionCode(packageInfo)
-            val name = packageInfo.versionName ?: "3.0.2"
+            val name = packageInfo.versionName ?: "3.0.3"
             Pair(code, name)
         } catch (_: Exception) {
-            Pair(1L, "3.0.2")
+            Pair(1L, "3.0.3")
         }
     }
 
