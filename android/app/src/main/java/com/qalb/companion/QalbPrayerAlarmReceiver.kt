@@ -467,7 +467,7 @@ class QalbPrayerAlarmReceiver : BroadcastReceiver() {
 
         if (
             action == Intent.ACTION_TIMEZONE_CHANGED ||
-            action == Intent.ACTION_TIME_SET ||
+            action == Intent.ACTION_TIME_CHANGED ||
             action == Intent.ACTION_DATE_CHANGED
         ) {
             reschedulePersisted(context, markNeedsResync = true)
