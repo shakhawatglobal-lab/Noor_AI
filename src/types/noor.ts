@@ -13,7 +13,8 @@ export type ToolId =
   | 'quiz'
   | 'zakat'
   | 'calendar'
-  | 'ramadan';
+  | 'ramadan'
+  | 'reels';
 
 export type AppLanguage = 'en' | 'bn' | 'ar';
 export type ThemeMode = 'light' | 'dark';

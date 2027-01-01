@@ -94,6 +94,7 @@ export const APP_TOOL_KEYS: AppConfigToolKey[] = [
   'zakat',
   'calendar',
   'ramadan',
+  'reels',
 ];
 
 const ALLOWED_TABS = new Set<MainTab>([
@@ -117,6 +118,7 @@ const ALLOWED_TOOLS = new Set<ToolId>([
   'zakat',
   'calendar',
   'ramadan',
+  'reels',
 ]);
 
 const ALLOWED_SETTINGS_SECTIONS = new Set<SettingsDeepLinkSection>([
@@ -183,6 +185,7 @@ export function createDefaultAppRuntimeConfig(): AppRuntimeConfig {
       zakat: true,
       calendar: true,
       ramadan: true,
+      reels: true,
     },
     tasbih: {
       enabledModes: {

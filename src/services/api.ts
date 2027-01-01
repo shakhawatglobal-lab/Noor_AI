@@ -35,6 +35,23 @@ import type {
   UserLocation,
   UserPreferences,
 } from '../types/noor';
+import type {
+  ReelAdminListResponse,
+  ReelAdminSettings,
+  ReelCategory,
+  ReelDiscoveryJob,
+  ReelDiscoverySource,
+  ReelDiscoverySourceKind,
+  ReelDiscoveryStatusResponse,
+  ReelFeedResponse,
+  ReelItem,
+  ReelReportItem,
+  ReelReportReason,
+  ReelReportStatus,
+  ReelStatus,
+  YouTubeDiscoveryRunResponse,
+  YouTubeVideoMetadataPreview,
+} from '../types/reels';
 
 import { getEffectiveApiBase } from './apiBase';
 import { offlineDb } from './offlineDb';
@@ -889,6 +906,227 @@ export const api = {
         body: JSON.stringify(params),
         cache: 'no-store',
       }),
+    reels: {
+      list: (params?: { status?: string; category?: string }) => {
+        const qs = new URLSearchParams();
+        if (params?.status) qs.set('status', params.status);
+        if (params?.category) qs.set('category', params.category);
+        const query = qs.toString();
+        return requestJson<ReelAdminListResponse>(
+          `/api/admin/reels${query ? `?${query}` : ''}`,
+          { cache: 'no-store' }
+        );
+      },
+      create: (payload: {
+        url: string;
+        title: string;
+        description?: string;
+        creatorName?: string;
+        creatorUrl?: string;
+        thumbnailUrl?: string;
+        durationSeconds?: number | null;
+        language?: string;
+        categorySlug: string;
+        isFeatured?: boolean;
+        embedSupported?: boolean;
+        moderationNote?: string;
+      }) =>
+        requestJson<{ reel: ReelItem }>('/api/admin/reels', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+          cache: 'no-store',
+        }),
+      update: (reelId: string, payload: Record<string, unknown>) =>
+        requestJson<{ reel: ReelItem }>(`/api/admin/reels/${encodeURIComponent(reelId)}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+          cache: 'no-store',
+        }),
+      updateStatus: (
+        reelId: string,
+        payload: { status?: ReelStatus; isFeatured?: boolean; moderationNote?: string }
+      ) =>
+        requestJson<{ reel: ReelItem }>(
+          `/api/admin/reels/${encodeURIComponent(reelId)}/status`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+            cache: 'no-store',
+          }
+        ),
+      remove: (reelId: string) =>
+        requestJson<{ ok: boolean }>(`/api/admin/reels/${encodeURIComponent(reelId)}`, {
+          method: 'DELETE',
+          cache: 'no-store',
+        }),
+      listCategories: () =>
+        requestJson<{ categories: ReelCategory[] }>('/api/admin/reels/categories', {
+          cache: 'no-store',
+        }),
+      createCategory: (payload: {
+        slug: string;
+        labelEn: string;
+        labelBn?: string;
+        labelAr?: string;
+        sortOrder?: number;
+        isActive?: boolean;
+      }) =>
+        requestJson<{ category: ReelCategory }>('/api/admin/reels/categories', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+          cache: 'no-store',
+        }),
+      updateCategory: (
+        id: string,
+        payload: {
+          slug: string;
+          labelEn: string;
+          labelBn?: string;
+          labelAr?: string;
+          sortOrder?: number;
+          isActive?: boolean;
+        }
+      ) =>
+        requestJson<{ category: ReelCategory }>(
+          `/api/admin/reels/categories/${encodeURIComponent(id)}`,
+          {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+            cache: 'no-store',
+          }
+        ),
+      listReports: (status?: string) => {
+        const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+        return requestJson<{ reports: ReelReportItem[] }>(
+          `/api/admin/reels/reports${qs}`,
+          { cache: 'no-store' }
+        );
+      },
+      resolveReport: (
+        reportId: string,
+        payload: {
+          status: ReelReportStatus;
+          resolutionNote?: string;
+          disableReel?: boolean;
+        }
+      ) =>
+        requestJson<{ report: ReelReportItem }>(
+          `/api/admin/reels/reports/${encodeURIComponent(reportId)}`,
+          {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+            cache: 'no-store',
+          }
+        ),
+      listSources: () =>
+        requestJson<{ sources: ReelDiscoverySource[] }>('/api/admin/reels/sources', {
+          cache: 'no-store',
+        }),
+      createSource: (payload: {
+        sourceKind: ReelDiscoverySourceKind;
+        label: string;
+        queryOrId: string;
+        categorySlug: string;
+        language?: string;
+        maxItemsPerRun?: number;
+        isActive?: boolean;
+      }) =>
+        requestJson<{ source: ReelDiscoverySource }>('/api/admin/reels/sources', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+          cache: 'no-store',
+        }),
+      toggleSource: (sourceId: string, isActive: boolean) =>
+        requestJson<{ source: ReelDiscoverySource }>(
+          `/api/admin/reels/sources/${encodeURIComponent(sourceId)}`,
+          {
+            method: 'PUT',
+            body: JSON.stringify({ isActive }),
+            cache: 'no-store',
+          }
+        ),
+      deleteSource: (sourceId: string) =>
+        requestJson<{ ok: boolean }>(
+          `/api/admin/reels/sources/${encodeURIComponent(sourceId)}`,
+          { method: 'DELETE', cache: 'no-store' }
+        ),
+      getSettings: () =>
+        requestJson<{ settings: ReelAdminSettings }>('/api/admin/reels/settings', {
+          cache: 'no-store',
+        }),
+      saveSettings: (payload: Partial<ReelAdminSettings>) =>
+        requestJson<{ settings: ReelAdminSettings }>('/api/admin/reels/settings', {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+          cache: 'no-store',
+        }),
+      getDiscoveryStatus: () =>
+        requestJson<ReelDiscoveryStatusResponse>('/api/admin/reels/discovery/status', {
+          cache: 'no-store',
+        }),
+      listDiscoveryJobs: () =>
+        requestJson<{ jobs: ReelDiscoveryJob[] }>('/api/admin/reels/jobs', {
+          cache: 'no-store',
+        }),
+      runYouTubeDiscovery: (sourceId?: string) =>
+        requestJson<YouTubeDiscoveryRunResponse>('/api/admin/reels/discovery/run', {
+          method: 'POST',
+          body: JSON.stringify(sourceId ? { sourceId } : {}),
+          timeoutMs: 30_000,
+          cache: 'no-store',
+        }),
+      lookupYouTube: (urlOrId: string) =>
+        requestJson<{ metadata: YouTubeVideoMetadataPreview }>(
+          '/api/admin/reels/youtube/lookup',
+          {
+            method: 'POST',
+            body: JSON.stringify({ url: urlOrId }),
+            timeoutMs: 12_000,
+            cache: 'no-store',
+          }
+        ),
+      testYouTubeConnection: () =>
+        requestJson<{
+          ok: boolean;
+          configured: boolean;
+          status: 'connected' | 'not_configured' | 'error';
+          message: string;
+          quotaUnitsUsed: number;
+          checkedAt: string;
+        }>('/api/admin/reels/youtube/test-connection', {
+          method: 'POST',
+          timeoutMs: 12_000,
+          cache: 'no-store',
+        }),
+    },
+  },
+
+  reels: {
+    getCategories: () =>
+      requestJson<{ categories: ReelCategory[] }>('/api/reels/categories', {
+        timeoutMs: 8000,
+      }),
+    getFeed: (params: { category?: string; cursor?: string | null; limit?: number }) => {
+      const qs = new URLSearchParams();
+      if (params.category) qs.set('category', params.category);
+      if (params.cursor) qs.set('cursor', params.cursor);
+      if (params.limit) qs.set('limit', String(params.limit));
+      const query = qs.toString();
+      return requestJson<ReelFeedResponse>(`/api/reels${query ? `?${query}` : ''}`, {
+        timeoutMs: 10_000,
+      });
+    },
+    report: (
+      reelId: string,
+      payload: { reason: ReelReportReason; details?: string }
+    ) =>
+      requestJson<{ ok: boolean; reportId: string; autoDisabled: boolean }>(
+        `/api/reels/${encodeURIComponent(reelId)}/report`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }
+      ),
   },
 
   account: {

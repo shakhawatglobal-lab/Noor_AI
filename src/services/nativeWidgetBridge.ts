@@ -225,6 +225,9 @@ export function parseQalbDeepLink(rawUrl: string | null | undefined): QalbDeepLi
       if (host === 'qibla' || path === 'qibla' || path === 'tools/qibla') {
         return { tab: 'tools', tool: 'qibla' };
       }
+      if (host === 'reels' || path === 'reels' || path === 'tools/reels') {
+        return { tab: 'tools', tool: 'reels' };
+      }
       if (host === 'home' || path === 'home' || (!host && !path)) {
         return { tab: 'home' };
       }
@@ -255,6 +258,9 @@ export function parseQalbDeepLink(rawUrl: string | null | undefined): QalbDeepLi
     }
     if (toolParam === 'qibla') {
       return { tab: 'tools', tool: 'qibla' };
+    }
+    if (toolParam === 'reels') {
+      return { tab: 'tools', tool: 'reels' };
     }
     if (tabParam === 'home') {
       return { tab: 'home' };

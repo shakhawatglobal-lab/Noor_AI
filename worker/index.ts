@@ -149,6 +149,35 @@ import {
   publishPronunciationDataset,
   rollbackPronunciationDataset,
 } from './liveContentDb.ts';
+import {
+  createAdminReel,
+  createReelDiscoverySource,
+  deleteAdminReel,
+  deleteReelDiscoverySource,
+  getReelAdminSettings,
+  listAdminReelReports,
+  listAdminReels,
+  listPublicReels,
+  listReelCategories,
+  listReelDiscoverySources,
+  resolveAdminReelReport,
+  saveReelAdminSettings,
+  submitReelReport,
+  toggleReelDiscoverySource,
+  updateAdminReel,
+  updateAdminReelStatus,
+  upsertReelCategory,
+} from './reelsDb.ts';
+import {
+  getReelDiscoveryStatus,
+  isYouTubeApiConfigured,
+  listReelDiscoveryJobs,
+  lookupSingleYouTubeVideo,
+  runScheduledYouTubeDiscovery,
+  runYouTubeDiscoveryBatch,
+  testYouTubeApiConnectivity,
+} from './youtubeDiscovery.ts';
+import { extractYouTubeVideoId } from '../src/utils/reelUrl.ts';
 import type { Env } from './types.ts';
 
 const ALLOWED_BOOKMARK_TYPES = new Set<BookmarkType>([
@@ -1181,6 +1210,500 @@ async function routeRequest(
         400
       );
     }
+  }
+
+  // 5f. Islamic Reels — Public Metadata Feed & Reporting APIs (Phase 1)
+  if (method === 'GET' && pathname === '/api/reels/categories') {
+    const categories = await listReelCategories(env.DB, { includeInactive: false });
+    return jsonResponse(
+      { categories },
+      200,
+      { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=600' }
+    );
+  }
+
+  if (method === 'GET' && pathname === '/api/reels') {
+    try {
+      const category = url.searchParams.get('category') ?? 'for-you';
+      const cursor = url.searchParams.get('cursor');
+      const rawLimit = url.searchParams.get('limit');
+      const limit = rawLimit !== null ? Number(rawLimit) : 8;
+      if (!Number.isFinite(limit) || limit < 1 || limit > 20) {
+        return jsonResponse({ error: 'Limit must be between 1 and 20.' }, 400);
+      }
+      const feed = await listPublicReels(env.DB, { category, cursor, limit });
+      return jsonResponse(feed, 200, {
+        'Cache-Control': 'public, max-age=60, stale-while-revalidate=180',
+      });
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to load reels feed.' },
+        400
+      );
+    }
+  }
+
+  const publicReelReportMatch = /^\/api\/reels\/([A-Za-z0-9_-]{3,80})\/report$/.exec(pathname);
+  if (method === 'POST' && publicReelReportMatch) {
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `reel-report:${ip}`, RATE_WINDOW_MS, 10);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many report submissions. Please wait before submitting another.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+    try {
+      const body = await parseJsonBody<{ reason?: unknown; details?: unknown }>(request);
+      const authUser = await resolveAuthUser(request, env);
+      const reporterKey = authUser ? `user:${authUser.id}` : `ip:${ip}`;
+      const result = await submitReelReport(env.DB, publicReelReportMatch[1], body, reporterKey);
+      return jsonResponse(result, 201);
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to submit report.' },
+        400
+      );
+    }
+  }
+
+  // 5g. Islamic Reels — Server-Verified Admin Management APIs (Phase 1)
+  if (method === 'GET' && pathname === '/api/admin/reels') {
+    const check = await requireAdmin(request, env);
+    if ('response' in check) return check.response;
+    const status = url.searchParams.get('status') ?? 'all';
+    const category = url.searchParams.get('category') ?? 'all';
+    const data = await listAdminReels(env.DB, { status, category });
+    return jsonResponse(data, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/reels') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      const enrichedBody: Record<string, unknown> = { ...body };
+      if (isYouTubeApiConfigured(env) && typeof body.url === 'string') {
+        const ytId = extractYouTubeVideoId(body.url);
+        if (ytId) {
+          const meta = await lookupSingleYouTubeVideo(ytId, env.YOUTUBE_API_KEY!.trim());
+          if (!String(enrichedBody.title ?? '').trim()) enrichedBody.title = meta.title;
+          if (!String(enrichedBody.creatorName ?? '').trim()) enrichedBody.creatorName = meta.creatorName;
+          if (!String(enrichedBody.creatorUrl ?? '').trim() && meta.creatorUrl) {
+            enrichedBody.creatorUrl = meta.creatorUrl;
+          }
+          if (!String(enrichedBody.thumbnailUrl ?? '').trim()) enrichedBody.thumbnailUrl = meta.thumbnailUrl;
+          if (
+            (enrichedBody.durationSeconds === undefined ||
+              enrichedBody.durationSeconds === null ||
+              String(enrichedBody.durationSeconds).trim() === '') &&
+            meta.durationSeconds !== null
+          ) {
+            enrichedBody.durationSeconds = meta.durationSeconds;
+          }
+          if (!meta.embeddable) {
+            enrichedBody.embedSupported = false;
+          }
+        }
+      }
+      const reel = await createAdminReel(env.DB, enrichedBody, check.user.email);
+      return jsonResponse({ reel }, 201, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to add video.' },
+        400
+      );
+    }
+  }
+
+  if (method === 'GET' && pathname === '/api/admin/reels/categories') {
+    const check = await requireAdmin(request, env);
+    if ('response' in check) return check.response;
+    const categories = await listReelCategories(env.DB, { includeInactive: true });
+    return jsonResponse({ categories }, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/reels/categories') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      const category = await upsertReelCategory(env.DB, body);
+      return jsonResponse({ category }, 201, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to save category.' },
+        400
+      );
+    }
+  }
+
+  const adminReelCatMatch = /^\/api\/admin\/reels\/categories\/([A-Za-z0-9_-]{3,80})$/.exec(
+    pathname
+  );
+  if (method === 'PUT' && adminReelCatMatch) {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      const category = await upsertReelCategory(env.DB, {
+        ...body,
+        id: adminReelCatMatch[1],
+      });
+      return jsonResponse({ category }, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to update category.' },
+        400
+      );
+    }
+  }
+
+  if (method === 'GET' && pathname === '/api/admin/reels/reports') {
+    const check = await requireAdmin(request, env);
+    if ('response' in check) return check.response;
+    const status = url.searchParams.get('status') ?? 'all';
+    const reports = await listAdminReelReports(env.DB, status);
+    return jsonResponse({ reports }, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  const adminReelReportMatch = /^\/api\/admin\/reels\/reports\/([A-Za-z0-9_-]{3,80})$/.exec(
+    pathname
+  );
+  if (method === 'PUT' && adminReelReportMatch) {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      const report = await resolveAdminReelReport(
+        env.DB,
+        adminReelReportMatch[1],
+        body,
+        check.user.email
+      );
+      return jsonResponse({ report }, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to resolve report.' },
+        400
+      );
+    }
+  }
+
+  if (method === 'GET' && pathname === '/api/admin/reels/sources') {
+    const check = await requireAdmin(request, env);
+    if ('response' in check) return check.response;
+    const sources = await listReelDiscoverySources(env.DB);
+    return jsonResponse({ sources }, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/reels/sources') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      const source = await createReelDiscoverySource(env.DB, body);
+      return jsonResponse({ source }, 201, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to add discovery source.' },
+        400
+      );
+    }
+  }
+
+  const adminReelSourceMatch = /^\/api\/admin\/reels\/sources\/([A-Za-z0-9_-]{3,80})$/.exec(
+    pathname
+  );
+  if (method === 'PUT' && adminReelSourceMatch) {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<{ isActive?: unknown }>(request);
+      const source = await toggleReelDiscoverySource(
+        env.DB,
+        adminReelSourceMatch[1],
+        Boolean(body.isActive)
+      );
+      return jsonResponse({ source }, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to update source.' },
+        400
+      );
+    }
+  }
+
+  if (method === 'DELETE' && adminReelSourceMatch) {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    const deleted = await deleteReelDiscoverySource(env.DB, adminReelSourceMatch[1]);
+    return jsonResponse({ ok: deleted }, deleted ? 200 : 404);
+  }
+
+  if (method === 'GET' && pathname === '/api/admin/reels/settings') {
+    const check = await requireAdmin(request, env);
+    if ('response' in check) return check.response;
+    const settings = await getReelAdminSettings(env.DB);
+    return jsonResponse({ settings }, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  if (method === 'PUT' && pathname === '/api/admin/reels/settings') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      const settings = await saveReelAdminSettings(env.DB, body, check.user.email);
+      return jsonResponse({ settings }, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to save Reels settings.' },
+        400
+      );
+    }
+  }
+
+  // 5h. Islamic Reels — Phase 2 YouTube Discovery & Metadata Lookup (Admin Only)
+  if (method === 'GET' && pathname === '/api/admin/reels/discovery/status') {
+    const check = await requireAdmin(request, env);
+    if ('response' in check) return check.response;
+    const status = await getReelDiscoveryStatus(env);
+    return jsonResponse(status, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  if (method === 'GET' && pathname === '/api/admin/reels/jobs') {
+    const check = await requireAdmin(request, env);
+    if ('response' in check) return check.response;
+    const jobs = await listReelDiscoveryJobs(env.DB, 30);
+    return jsonResponse({ jobs }, 200, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/reels/discovery/run') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(
+      env.DB,
+      `yt-discovery-run:${ip}`,
+      RATE_WINDOW_MS,
+      6
+    );
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many discovery runs. Please wait before running again.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+    if (!isYouTubeApiConfigured(env)) {
+      return jsonResponse(
+        {
+          error:
+            'YOUTUBE_API_KEY is not configured. Add it as a Cloudflare Worker secret to enable YouTube Data API v3 discovery.',
+        },
+        503
+      );
+    }
+    try {
+      const body = await parseJsonBody<{ sourceId?: unknown }>(request).catch(() => ({
+        sourceId: undefined,
+      }));
+      const sourceId =
+        typeof body.sourceId === 'string' && /^[A-Za-z0-9_-]{3,80}$/.test(body.sourceId)
+          ? body.sourceId
+          : undefined;
+      const result = await runYouTubeDiscoveryBatch(env, {
+        sourceId,
+        respectEnabledFlag: false,
+        respectInterval: false,
+      });
+      return jsonResponse(result, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'YouTube discovery failed.' },
+        500
+      );
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/reels/youtube/lookup') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(
+      env.DB,
+      `yt-lookup:${ip}`,
+      RATE_WINDOW_MS,
+      20
+    );
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many lookup requests. Please wait a moment.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+    if (!isYouTubeApiConfigured(env)) {
+      return jsonResponse(
+        {
+          error:
+            'YOUTUBE_API_KEY is not configured in Cloudflare Worker secrets. You can still enter metadata manually.',
+        },
+        503
+      );
+    }
+    try {
+      const body = await parseJsonBody<{ url?: unknown; videoId?: unknown }>(request);
+      const raw = typeof body.url === 'string' ? body.url : typeof body.videoId === 'string' ? body.videoId : '';
+      const videoId = extractYouTubeVideoId(raw);
+      if (!videoId) {
+        return jsonResponse(
+          { error: 'Provide a valid public YouTube video URL, Shorts URL, youtu.be link, or 11-char video ID.' },
+          400
+        );
+      }
+      const metadata = await lookupSingleYouTubeVideo(videoId, env.YOUTUBE_API_KEY!.trim());
+      return jsonResponse({ metadata }, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to fetch YouTube metadata.' },
+        400
+      );
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/admin/reels/youtube/test-connection') {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    const ip = getClientIpKey(request);
+    const rl = await checkD1RateLimit(env.DB, `yt-test-conn:${ip}`, RATE_WINDOW_MS, 10);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'Too many connectivity test requests. Please wait a moment.' },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) }
+      );
+    }
+    const result = await testYouTubeApiConnectivity(env);
+    return jsonResponse(result, result.ok ? 200 : result.status === 'not_configured' ? 503 : 502, {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    });
+  }
+
+  const adminReelStatusMatch = /^\/api\/admin\/reels\/([A-Za-z0-9_-]{3,80})\/status$/.exec(
+    pathname
+  );
+  if (method === 'PATCH' && adminReelStatusMatch) {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      const reel = await updateAdminReelStatus(
+        env.DB,
+        adminReelStatusMatch[1],
+        body,
+        check.user.email
+      );
+      return jsonResponse({ reel }, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to update video status.' },
+        400
+      );
+    }
+  }
+
+  const adminReelIdMatch = /^\/api\/admin\/reels\/([A-Za-z0-9_-]{3,80})$/.exec(pathname);
+  if (method === 'PUT' && adminReelIdMatch) {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    try {
+      const body = await parseJsonBody<Record<string, unknown>>(request);
+      const reel = await updateAdminReel(env.DB, adminReelIdMatch[1], body);
+      return jsonResponse({ reel }, 200, {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+    } catch (err) {
+      if (err instanceof HttpRequestError) {
+        return jsonResponse({ error: err.message }, err.status);
+      }
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : 'Unable to update video.' },
+        400
+      );
+    }
+  }
+
+  if (method === 'DELETE' && adminReelIdMatch) {
+    const check = await requireAdminMutation(request, env);
+    if ('response' in check) return check.response;
+    const deleted = await deleteAdminReel(env.DB, adminReelIdMatch[1]);
+    return jsonResponse({ ok: deleted }, deleted ? 200 : 404);
   }
 
   // 6. Logout
@@ -3573,9 +4096,15 @@ export default {
     env: Env,
     ctx: ExecutionContext
   ): Promise<void> {
+    const scheduledAt = controller.scheduledTime || Date.now();
     ctx.waitUntil(
-      runScheduledPushNotifications(env, controller.scheduledTime || Date.now()).catch((err) => {
+      runScheduledPushNotifications(env, scheduledAt).catch((err) => {
         console.error('[Worker Scheduled Push Error]', err);
+      })
+    );
+    ctx.waitUntil(
+      runScheduledYouTubeDiscovery(env, scheduledAt).catch((err) => {
+        console.error('[Worker Scheduled YouTube Discovery Error]', err);
       })
     );
   },

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   CheckCircle2,
+  Clapperboard,
   Compass,
   Database,
   ImagePlus,
@@ -21,6 +22,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { LiveContentAdminSection } from './LiveContentAdminSection';
+import { ReelsAdminSection } from './ReelsAdminSection';
 import { useNoor } from '../../context/NoorContext';
 import {
   ADHAN_TRACKS,
@@ -62,7 +64,14 @@ function formatTrackDuration(totalSec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-type AdminSectionId = 'overview' | 'branding' | 'themes' | 'features' | 'operations' | 'content';
+type AdminSectionId =
+  | 'overview'
+  | 'branding'
+  | 'themes'
+  | 'features'
+  | 'operations'
+  | 'content'
+  | 'reels';
 
 const FEATURE_LABELS: Record<AppFeatureKey, { title: string; subtitle: string }> = {
   quran: { title: 'Noble Quran Module', subtitle: 'Digital Surahs, audio & verse reader' },
@@ -86,6 +95,7 @@ const TOOL_LABELS: Record<AppConfigToolKey, { title: string; subtitle: string }>
   zakat: { title: 'Zakat Calculator', subtitle: 'Nisab & annual wealth obligation calculator' },
   calendar: { title: 'Hijri Calendar', subtitle: 'Lunar dates & Islamic milestones' },
   ramadan: { title: 'Ramadan Center', subtitle: 'Countdown, Sehri/Iftar timetable & tracker' },
+  reels: { title: 'Islamic Reels', subtitle: 'Curated YouTube & Facebook short-video feed' },
 };
 
 function ToggleSwitch({
@@ -509,6 +519,7 @@ export function AdminControlPanel() {
     { id: 'features', label: 'Features & Tools', icon: <Sliders className="h-4 w-4" /> },
     { id: 'operations', label: 'Announcements', icon: <Megaphone className="h-4 w-4" /> },
     { id: 'content', label: 'Live Content', icon: <Database className="h-4 w-4" /> },
+    { id: 'reels', label: 'Islamic Reels', icon: <Clapperboard className="h-4 w-4" /> },
   ];
 
   return (
@@ -1948,6 +1959,7 @@ export function AdminControlPanel() {
           )}
 
           {section === 'content' && <LiveContentAdminSection />}
+          {section === 'reels' && <ReelsAdminSection />}
         </div>
       </main>
 

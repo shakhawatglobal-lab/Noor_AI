@@ -4,6 +4,7 @@ import {
   BookMarked,
   Calculator,
   Calendar,
+  Clapperboard,
   Clock,
   Compass,
   HeartHandshake,
@@ -50,6 +51,9 @@ const ZakatTool = lazyWithRetry(() =>
 );
 const RamadanCenterTool = lazyWithRetry(() =>
   import('./RamadanCenterTool').then((m) => ({ default: m.RamadanCenterTool }))
+);
+const IslamicReelsModule = lazyWithRetry(() =>
+  import('../reels/IslamicReelsModule').then((m) => ({ default: m.IslamicReelsModule }))
 );
 
 const TOOLS_LIST: Array<{
@@ -129,6 +133,13 @@ const TOOLS_LIST: Array<{
     accent: 'emerald',
     medallion: 'from-emerald-600 to-teal-700 shadow-emerald-600/35',
   },
+  {
+    id: 'reels',
+    title: { en: 'Islamic Reels', bn: 'ইসলামিক রিলস', ar: 'الريلز الإسلامية' },
+    icon: Clapperboard,
+    accent: 'emerald',
+    medallion: 'from-teal-500 to-emerald-700 shadow-teal-500/35',
+  },
 ];
 
 export function IslamicToolsHub() {
@@ -143,6 +154,14 @@ export function IslamicToolsHub() {
     return (
       <Suspense fallback={<LoadingState message="Loading Nearby Mosques..." />}>
         <NearbyMosquesTool onBack={() => openTool('overview')} />
+      </Suspense>
+    );
+  }
+
+  if (resolvedTool === 'reels') {
+    return (
+      <Suspense fallback={<LoadingState message="Loading Islamic Reels..." />}>
+        <IslamicReelsModule onBack={() => openTool('overview')} />
       </Suspense>
     );
   }
