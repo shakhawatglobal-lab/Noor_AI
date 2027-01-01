@@ -169,6 +169,9 @@ export interface ReelDiscoveryJob {
   status: 'queued' | 'running' | 'completed' | 'failed' | 'skipped';
   candidatesFound: number;
   candidatesInserted: number;
+  duplicatesSkipped?: number;
+  queriesExecuted?: number;
+  pagesFetched?: number;
   errorMessage?: string | null;
   startedAt: string;
   finishedAt?: string | null;
@@ -187,6 +190,10 @@ export interface YouTubeDiscoveryRunResponse {
   jobs: ReelDiscoveryJob[];
   totalFound: number;
   totalInserted: number;
+  duplicatesSkipped?: number;
+  queriesExecuted?: number;
+  pagesFetched?: number;
+  errors?: string[];
   skippedReason?: string | null;
 }
 

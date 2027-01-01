@@ -12,6 +12,10 @@ export interface YTPlayerInstance {
   playVideo?: () => void;
   pauseVideo?: () => void;
   stopVideo?: () => void;
+  mute?: () => void;
+  unMute?: () => void;
+  isMuted?: () => boolean;
+  getPlayerState?: () => number;
   destroy?: () => void;
 }
 
@@ -30,6 +34,7 @@ export interface YTPlayerOptions {
   host?: string;
   playerVars?: {
     autoplay?: 0 | 1;
+    mute?: 0 | 1;
     controls?: 0 | 1;
     playsinline?: 0 | 1;
     rel?: 0 | 1;
@@ -175,6 +180,11 @@ function safelyDestroyPlayer(player: YTPlayerInstance | null): void {
     player.pauseVideo?.();
   } catch {
     // Player may not be ready yet
+  }
+  try {
+    player.stopVideo?.();
+  } catch {
+    // Player may not support stop before ready
   }
   try {
     player.destroy?.();

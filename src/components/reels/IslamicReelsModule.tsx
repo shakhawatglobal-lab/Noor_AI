@@ -55,6 +55,8 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
 
   const [activeIndex, setActiveIndex] = useState(initialCache?.activeIndex ?? 0);
   const [hasSwipedOnce, setHasSwipedOnce] = useState(false);
+  // Start muted so mobile/Android WebView autoplay succeeds without requiring a Play tap.
+  const [isMuted, setIsMuted] = useState(true);
   const restoredScrollRef = useRef(false);
   const [isPageVisible, setIsPageVisible] = useState(
     typeof document === 'undefined' ? true : document.visibilityState === 'visible'
@@ -65,6 +67,9 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
   const feedRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const toastTimerRef = useRef<number | null>(null);
+  const autoAdvanceTimerRef = useRef<number | null>(null);
+  const consecutiveSkipsRef = useRef(0);
+  const skippedReelIdsRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -75,6 +80,7 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (autoAdvanceTimerRef.current !== null) window.clearTimeout(autoAdvanceTimerRef.current);
       destroyAllYouTubePlayers();
     };
   }, []);
@@ -262,8 +268,12 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
     return () => observer.disconnect();
   }, [displayedItems]);
 
-  // Record local-first watch history, persist session position, & lazy-load next page
+  // Record local-first watch history, persist session position, preload next thumbnail, & lazy-load next page
   useEffect(() => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
     if (!showSavedOnly) {
       const existing = sessionFeedCache.get(activeCategory);
       if (existing) {
@@ -273,6 +283,13 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
     const current = displayedItems[activeIndex];
     if (current) {
       recordLocalReelView(current);
+    }
+    // Preload ONLY the next reel's thumbnail metadata (never a second active YouTube player).
+    const nextItem = displayedItems[activeIndex + 1];
+    if (nextItem?.thumbnailUrl && typeof Image !== 'undefined') {
+      const preloadImg = new Image();
+      preloadImg.referrerPolicy = 'no-referrer';
+      preloadImg.src = nextItem.thumbnailUrl;
     }
     if (
       !showSavedOnly &&
@@ -305,6 +322,40 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
       }
     },
     [displayedItems.length]
+  );
+
+  const handleToggleMute = useCallback(() => {
+    setIsMuted((prev) => !prev);
+  }, []);
+
+  const handleForceMute = useCallback(() => {
+    setIsMuted(true);
+  }, []);
+
+  const handlePlaybackStarted = useCallback((reelId: string) => {
+    consecutiveSkipsRef.current = 0;
+    skippedReelIdsRef.current.delete(reelId);
+  }, []);
+
+  const handlePlaybackError = useCallback(
+    (reelId: string) => {
+      const current = displayedItems[activeIndex];
+      if (!current || current.id !== reelId || !isPageVisible) return;
+      if (skippedReelIdsRef.current.has(reelId)) return;
+      if (activeIndex >= displayedItems.length - 1) return;
+      if (consecutiveSkipsRef.current >= 3) return;
+
+      skippedReelIdsRef.current.add(reelId);
+      consecutiveSkipsRef.current += 1;
+      if (autoAdvanceTimerRef.current !== null) {
+        window.clearTimeout(autoAdvanceTimerRef.current);
+      }
+      autoAdvanceTimerRef.current = window.setTimeout(() => {
+        autoAdvanceTimerRef.current = null;
+        scrollToIndex(activeIndex + 1);
+      }, 2600);
+    },
+    [activeIndex, displayedItems, isPageVisible, scrollToIndex]
   );
 
   // Desktop keyboard navigation (ArrowUp / ArrowDown / PageUp / PageDown)
@@ -597,12 +648,17 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
                   isOnline={isOnline}
                   isLiked={likedIdSet.has(reel.id)}
                   isSaved={savedIdSet.has(reel.id)}
+                  isMuted={isMuted}
                   categoryLabel={categoryLabelMap.get(reel.categorySlug) ?? reel.categorySlug}
                   lang={lang}
                   onToggleLike={handleToggleLike}
                   onToggleSave={handleToggleSave}
+                  onToggleMute={handleToggleMute}
+                  onForceMute={handleForceMute}
                   onShare={(item) => void handleShare(item)}
                   onReport={setReportingReel}
+                  onPlaybackStarted={handlePlaybackStarted}
+                  onPlaybackError={handlePlaybackError}
                 />
               </div>
             ))}

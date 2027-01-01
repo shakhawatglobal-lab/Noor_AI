@@ -615,9 +615,17 @@ export function ReelsAdminSection() {
         setFeedback({ type: 'error', message: res.skippedReason });
       } else {
         const failed = res.jobs.filter((j) => j.status === 'failed').length;
+        const dupText =
+          typeof res.duplicatesSkipped === 'number' && res.duplicatesSkipped > 0
+            ? `, ${res.duplicatesSkipped} duplicate(s) skipped`
+            : '';
+        const errText =
+          failed > 0
+            ? ` (${failed} source error${failed > 1 ? 's' : ''}${res.errors?.[0] ? `: ${res.errors[0]}` : ''})`
+            : '';
         setFeedback({
           type: failed > 0 && res.totalInserted === 0 ? 'error' : 'success',
-          message: `YouTube discovery finished: ${res.totalInserted} new pending candidate(s) added from ${res.totalFound} eligible video(s)${failed > 0 ? ` (${failed} source error)` : ''}.`,
+          message: `YouTube discovery finished: ${res.totalInserted} new pending candidate(s) added from ${res.totalFound} video(s) found${dupText}${errText}.`,
         });
       }
     } catch (err) {

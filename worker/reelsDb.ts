@@ -1055,7 +1055,10 @@ export async function resolveAdminReelReport(
 
 export async function listReelDiscoverySources(db: D1Database): Promise<ReelDiscoverySource[]> {
   const res = await db
-    .prepare(`SELECT * FROM reel_discovery_sources ORDER BY provider ASC, created_at DESC`)
+    .prepare(
+      `SELECT * FROM reel_discovery_sources
+       ORDER BY provider ASC, (last_run_at IS NOT NULL) ASC, last_run_at ASC, created_at DESC`
+    )
     .all<ReelDiscoverySourceRow>();
   return (res.results ?? []).map(rowToSource);
 }

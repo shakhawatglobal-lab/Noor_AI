@@ -6,9 +6,10 @@ import {
   ExternalLink,
   Flag,
   Heart,
-  Play,
   RefreshCw,
   Share2,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from 'lucide-react';
 import type { AppLanguage } from '../../types/noor';
@@ -30,6 +31,7 @@ import {
 
 const YT_STATE_PLAYING = 1;
 const YT_STATE_BUFFERING = 3;
+const AUTOPLAY_MUTE_FALLBACK_MS = 2200;
 
 export function ReelPlayerCard({
   reel,
@@ -38,12 +40,17 @@ export function ReelPlayerCard({
   isOnline,
   isLiked,
   isSaved,
+  isMuted,
   categoryLabel,
   lang,
   onToggleLike,
   onToggleSave,
+  onToggleMute,
+  onForceMute,
   onShare,
   onReport,
+  onPlaybackStarted,
+  onPlaybackError,
 }: {
   reel: PublicReelItem;
   isActive: boolean;
@@ -51,14 +58,18 @@ export function ReelPlayerCard({
   isOnline: boolean;
   isLiked: boolean;
   isSaved: boolean;
+  isMuted: boolean;
   categoryLabel: string;
   lang: AppLanguage;
   onToggleLike: (reel: PublicReelItem) => void;
   onToggleSave: (reel: PublicReelItem) => void;
+  onToggleMute: () => void;
+  onForceMute?: () => void;
   onShare: (reel: PublicReelItem) => void;
   onReport: (reel: PublicReelItem) => void;
+  onPlaybackStarted?: (reelId: string) => void;
+  onPlaybackError?: (reelId: string) => void;
 }) {
-  const [userRequestedPlay, setUserRequestedPlay] = useState(false);
   const [playerLoading, setPlayerLoading] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [thumbFailed, setThumbFailed] = useState(false);
@@ -71,6 +82,25 @@ export function ReelPlayerCard({
 
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+  const isMutedRef = useRef(isMuted);
+  const onForceMuteRef = useRef(onForceMute);
+  const onPlaybackStartedRef = useRef(onPlaybackStarted);
+  const onPlaybackErrorRef = useRef(onPlaybackError);
+  const hasStartedPlayingRef = useRef(false);
+  const autoplayFallbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
+  useEffect(() => {
+    onForceMuteRef.current = onForceMute;
+  }, [onForceMute]);
+  useEffect(() => {
+    onPlaybackStartedRef.current = onPlaybackStarted;
+  }, [onPlaybackStarted]);
+  useEffect(() => {
+    onPlaybackErrorRef.current = onPlaybackError;
+  }, [onPlaybackError]);
 
   const isYouTube = reel.provider === 'youtube';
   const youtubeVideoId = useMemo(
@@ -111,17 +141,38 @@ export function ReelPlayerCard({
     !embedError &&
     (isYouTube ? Boolean(youtubeVideoId) : Boolean(safeEmbedSrc));
 
-  const shouldMountPlayer = isActive && isPageVisible && canAttemptEmbed && userRequestedPlay;
+  // Auto-play the active reel immediately (no manual Play tap required).
+  const shouldMountPlayer = isActive && isPageVisible && canAttemptEmbed;
 
   useEffect(() => {
     setThumbFailed(false);
     setThumbIsLandscape(false);
   }, [safeThumbnailUrl]);
 
-  // Pause and release player state whenever this card leaves view or app goes to background.
+  // Keep live YouTube player mute state synchronized without destroying/remounting the iframe.
+  useEffect(() => {
+    const player = ytPlayerRef.current;
+    if (!player || !isYouTube || !shouldMountPlayer) return;
+    try {
+      if (isMuted) {
+        player.mute?.();
+      } else {
+        player.unMute?.();
+        player.playVideo?.();
+      }
+    } catch {
+      // Ignore if player is still initializing
+    }
+  }, [isMuted, isYouTube, shouldMountPlayer]);
+
+  // Pause, stop, and release player state whenever this card leaves view or app goes to background.
   useEffect(() => {
     if (!isActive || !isPageVisible) {
-      setUserRequestedPlay(false);
+      if (autoplayFallbackTimerRef.current !== null) {
+        window.clearTimeout(autoplayFallbackTimerRef.current);
+        autoplayFallbackTimerRef.current = null;
+      }
+      hasStartedPlayingRef.current = false;
       setPlayerLoading(false);
       setDescriptionExpanded(false);
       if (isYouTube) {
@@ -131,13 +182,14 @@ export function ReelPlayerCard({
     }
   }, [isActive, isPageVisible, isYouTube, reel.id]);
 
-  // Official YouTube IFrame Player API lifecycle — strictly initialized only on active + play tap.
+  // Official YouTube IFrame Player API lifecycle — auto-initializes & autoplays ONLY the active reel.
   useEffect(() => {
     if (!isYouTube || !shouldMountPlayer || !youtubeVideoId) return;
     const mountEl = ytContainerRef.current;
     if (!mountEl) return;
 
     let cancelled = false;
+    hasStartedPlayingRef.current = false;
     setPlayerLoading(true);
     setEmbedError(null);
 
@@ -151,6 +203,7 @@ export function ReelPlayerCard({
     void loadYouTubeIframeApi()
       .then((YT) => {
         if (cancelled) return;
+        const startMuted = isMutedRef.current;
         const player = new YT.Player(inner, {
           width: '100%',
           height: '100%',
@@ -159,6 +212,7 @@ export function ReelPlayerCard({
           host: 'https://www.youtube.com',
           playerVars: {
             autoplay: 1,
+            mute: startMuted ? 1 : 0,
             controls: 1,
             playsinline: 1,
             rel: 0,
@@ -167,23 +221,65 @@ export function ReelPlayerCard({
             origin: typeof window !== 'undefined' ? window.location.origin : undefined,
           },
           events: {
-            onReady: () => {
-              if (!cancelled) setPlayerLoading(false);
+            onReady: (evt) => {
+              if (cancelled) return;
+              const target = evt.target;
+              try {
+                if (isMutedRef.current) {
+                  target.mute?.();
+                } else {
+                  target.unMute?.();
+                }
+                target.playVideo?.();
+              } catch {
+                // Ignore transient readiness errors
+              }
+              // Safety fallback: if a browser/WebView blocks unmuted autoplay on swipe,
+              // drop back to muted autoplay so the video begins playing smoothly.
+              if (autoplayFallbackTimerRef.current !== null) {
+                window.clearTimeout(autoplayFallbackTimerRef.current);
+              }
+              if (!isMutedRef.current) {
+                autoplayFallbackTimerRef.current = window.setTimeout(() => {
+                  if (cancelled || hasStartedPlayingRef.current) return;
+                  const state = target.getPlayerState?.() ?? -1;
+                  if (state !== YT_STATE_PLAYING && state !== YT_STATE_BUFFERING) {
+                    onForceMuteRef.current?.();
+                    try {
+                      target.mute?.();
+                      target.playVideo?.();
+                    } catch {
+                      // Ignore
+                    }
+                  }
+                }, AUTOPLAY_MUTE_FALLBACK_MS);
+              }
             },
             onStateChange: (evt) => {
               if (cancelled) return;
               const state = Number(evt?.data ?? -1);
-              if (state === YT_STATE_BUFFERING) {
+              if (state === YT_STATE_PLAYING) {
+                hasStartedPlayingRef.current = true;
+                if (autoplayFallbackTimerRef.current !== null) {
+                  window.clearTimeout(autoplayFallbackTimerRef.current);
+                  autoplayFallbackTimerRef.current = null;
+                }
+                setPlayerLoading(false);
+                onPlaybackStartedRef.current?.(reel.id);
+              } else if (state === YT_STATE_BUFFERING) {
                 setPlayerLoading(true);
-              } else if (state === YT_STATE_PLAYING || state === 2 || state === 0 || state === 5) {
+              } else if (state === 2 || state === 0 || state === 5) {
                 setPlayerLoading(false);
               }
             },
             onError: (evt) => {
               if (cancelled) return;
+              if (autoplayFallbackTimerRef.current !== null) {
+                window.clearTimeout(autoplayFallbackTimerRef.current);
+                autoplayFallbackTimerRef.current = null;
+              }
               const info = describeYouTubePlayerError(Number(evt?.data ?? 0));
               setPlayerLoading(false);
-              setUserRequestedPlay(false);
               releaseActiveYouTubePlayer(reel.id);
               ytPlayerRef.current = null;
               setEmbedError({
@@ -191,6 +287,7 @@ export function ReelPlayerCard({
                 labelBn: info.labelBn,
                 labelAr: info.labelAr,
               });
+              onPlaybackErrorRef.current?.(reel.id);
             },
           },
         });
@@ -200,16 +297,20 @@ export function ReelPlayerCard({
       .catch(() => {
         if (cancelled) return;
         setPlayerLoading(false);
-        setUserRequestedPlay(false);
         setEmbedError({
           labelEn: 'YouTube player could not be loaded. Open the video directly on YouTube.',
           labelBn: 'YouTube প্লেয়ার লোড করা যায়নি। সরাসরি YouTube-এ খুলুন।',
           labelAr: 'تعذر تحميل مشغل YouTube. افتح الفيديو مباشرة على YouTube.',
         });
+        onPlaybackErrorRef.current?.(reel.id);
       });
 
     return () => {
       cancelled = true;
+      if (autoplayFallbackTimerRef.current !== null) {
+        window.clearTimeout(autoplayFallbackTimerRef.current);
+        autoplayFallbackTimerRef.current = null;
+      }
       releaseActiveYouTubePlayer(reel.id);
       ytPlayerRef.current = null;
       if (mountEl) mountEl.textContent = '';
@@ -219,6 +320,10 @@ export function ReelPlayerCard({
   // Ensure unmount always releases any lingering player instance.
   useEffect(() => {
     return () => {
+      if (autoplayFallbackTimerRef.current !== null) {
+        window.clearTimeout(autoplayFallbackTimerRef.current);
+        autoplayFallbackTimerRef.current = null;
+      }
       if (isYouTube) {
         releaseActiveYouTubePlayer(reel.id);
         ytPlayerRef.current = null;
@@ -238,12 +343,17 @@ export function ReelPlayerCard({
         ? `شاهد على ${platformName}`
         : `Watch on ${platformName}`;
 
-  const tapToPlayLabel =
-    lang === 'bn'
-      ? 'চালান'
+  const muteToggleLabel = isMuted
+    ? lang === 'bn'
+      ? 'আনমিউট'
       : lang === 'ar'
-        ? 'تشغيل'
-        : 'Play';
+        ? 'إلغاء الكتم'
+        : 'Unmute'
+    : lang === 'bn'
+      ? 'মিউট'
+      : lang === 'ar'
+        ? 'كتم الصوت'
+        : 'Mute';
 
   const likeLabel = isLiked
     ? lang === 'bn'
@@ -444,6 +554,40 @@ export function ReelPlayerCard({
 
                 {/* Horizontal Compact Action Cluster while player is active */}
                 <div className="flex items-center gap-1 shrink-0">
+                  {isYouTube && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const player = ytPlayerRef.current;
+                        if (player) {
+                          try {
+                            if (isMuted) {
+                              player.unMute?.();
+                              player.playVideo?.();
+                            } else {
+                              player.mute?.();
+                            }
+                          } catch {
+                            // Ignore transient API errors
+                          }
+                        }
+                        onToggleMute();
+                      }}
+                      aria-label={muteToggleLabel}
+                      aria-pressed={!isMuted}
+                      className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center transition-transform active:scale-90 cursor-pointer ${
+                        isMuted
+                          ? 'bg-white/15 text-amber-300 hover:bg-white/22'
+                          : 'bg-teal-500/25 text-teal-200 hover:bg-teal-500/35'
+                      }`}
+                    >
+                      {isMuted ? (
+                        <VolumeX className="h-5 w-5" />
+                      ) : (
+                        <Volume2 className="h-5 w-5" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onToggleLike(reel)}
@@ -526,7 +670,7 @@ export function ReelPlayerCard({
             className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/92 via-black/22 to-black/62"
           />
 
-          {/* Center Play / Offline / Fallback State */}
+          {/* Center Offline / Auto-Initializing / Fallback State (no manual Play tap needed) */}
           <div className="relative z-10 flex flex-col items-center gap-3 px-6 text-center">
             {!isOnline ? (
               <div className="max-w-xs space-y-2.5 px-5 py-4 rounded-2xl bg-black/55 backdrop-blur-md">
@@ -540,16 +684,18 @@ export function ReelPlayerCard({
                 </p>
               </div>
             ) : canAttemptEmbed ? (
-              <button
-                type="button"
-                onClick={() => setUserRequestedPlay(true)}
-                aria-label={tapToPlayLabel}
-                className="group flex flex-col items-center gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-full"
-              >
-                <span className="h-[72px] w-[72px] rounded-full bg-teal-500/85 group-hover:bg-teal-400 text-white backdrop-blur-md shadow-[0_12px_36px_rgba(13,148,136,0.5)] flex items-center justify-center transition-transform duration-150 group-hover:scale-105 group-active:scale-95">
-                  <Play className="h-8 w-8 fill-white ltr:ml-1 rtl:mr-1" />
-                </span>
-              </button>
+              isActive && (
+                <div className="flex flex-col items-center gap-2 rounded-2xl bg-black/45 backdrop-blur-md px-5 py-3.5">
+                  <RefreshCw className="h-6 w-6 animate-spin text-teal-300" />
+                  <span className="text-xs font-medium text-white/85">
+                    {lang === 'bn'
+                      ? 'ভিডিও চালু হচ্ছে...'
+                      : lang === 'ar'
+                        ? 'جارٍ تشغيل الفيديو...'
+                        : 'Starting video...'}
+                  </span>
+                </div>
+              )
             ) : (
               <div className="max-w-xs space-y-3 rounded-2xl bg-black/65 backdrop-blur-md px-5 py-4 border border-white/15">
                 <p className="text-xs font-medium text-white/95 leading-relaxed">

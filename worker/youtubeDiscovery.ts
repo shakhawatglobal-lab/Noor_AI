@@ -33,6 +33,9 @@ import {
 const YT_API_BASE = 'https://www.googleapis.com/youtube/v3';
 const YT_FETCH_TIMEOUT_MS = 10_000;
 const MAX_BATCH_IDS = 50;
+const MAX_KEYWORD_PAGES = 3;
+const MAX_PLAYLIST_PAGES = 5;
+const MAX_SOURCES_PER_BATCH = 5;
 
 interface YouTubeThumbnailEntry {
   url?: string;
@@ -69,14 +72,26 @@ interface YouTubeVideoApiItem {
 
 interface YouTubeSearchListResponse {
   items?: Array<{ id?: { videoId?: string } }>;
+  nextPageToken?: string;
 }
 
 interface YouTubePlaylistItemsResponse {
   items?: Array<{ contentDetails?: { videoId?: string }; snippet?: { resourceId?: { videoId?: string } } }>;
+  nextPageToken?: string;
 }
 
 interface YouTubeVideosListResponse {
   items?: YouTubeVideoApiItem[];
+}
+
+interface YouTubeVideoCandidate extends YouTubeVideoMetadataPreview {
+  /** Full untrimmed snippet description used strictly for Islamic relevance matching. */
+  rawDescription: string;
+}
+
+interface DiscoveryPageResult {
+  videoIds: string[];
+  nextPageToken: string | null;
 }
 
 interface DiscoveryJobRow {
@@ -94,6 +109,7 @@ interface DiscoveryJobRow {
 const ISLAMIC_RELEVANCE_TERMS = [
   'islam',
   'islamic',
+  'islami',
   'quran',
   'qur\'an',
   'surah',
@@ -129,6 +145,32 @@ const ISLAMIC_RELEVANCE_TERMS = [
   'tawakkul',
   'istighfar',
   'salawat',
+  'qari',
+  'sheikh',
+  'shaykh',
+  'mufti',
+  'ustadh',
+  'imam',
+  'makkah',
+  'madinah',
+  'mecca',
+  'medina',
+  'deen',
+  'iman',
+  'jannah',
+  'ummah',
+  'bismillah',
+  'alhamdulillah',
+  'subhanallah',
+  'mashallah',
+  'inshallah',
+  'tadabbur',
+  'khutbah',
+  'dawah',
+  'fiqh',
+  'akhirah',
+  'bayan',
+  'waz',
   'কুরআন',
   'হাদিস',
   'দোয়া',
@@ -136,15 +178,29 @@ const ISLAMIC_RELEVANCE_TERMS = [
   'নামাজ',
   'আল্লাহ',
   'রমজান',
+  'ওয়াজ',
+  'তাফসির',
+  'তিলাওয়াত',
+  'সূরা',
+  'আয়াত',
+  'নবী',
+  'রাসূল',
   'القرآن',
+  'قرآن',
   'حديث',
   'دعاء',
   'إسلام',
+  'اسلام',
   'الله',
   'صلاة',
   'رمضان',
   'تلاوة',
   'سورة',
+  'نبي',
+  'رسول',
+  'ذكر',
+  'خطبة',
+  'تفسير',
 ];
 
 function cleanText(raw: unknown, maxLen: number): string | null {
@@ -333,6 +389,72 @@ export async function testYouTubeApiConnectivity(env: Env): Promise<{
   }
 }
 
+async function fetchYouTubeVideoCandidates(
+  videoIds: string[],
+  apiKey: string
+): Promise<YouTubeVideoCandidate[]> {
+  const uniqueIds = Array.from(new Set(videoIds.filter(isValidYouTubeVideoId)));
+  if (uniqueIds.length === 0) return [];
+
+  const results: YouTubeVideoCandidate[] = [];
+  for (let i = 0; i < uniqueIds.length; i += MAX_BATCH_IDS) {
+    const chunk = uniqueIds.slice(i, i + MAX_BATCH_IDS);
+    const data = await youtubeApiGetJson<YouTubeVideosListResponse>(
+      'videos',
+      {
+        part: 'snippet,contentDetails,status',
+        id: chunk.join(','),
+        maxResults: String(chunk.length),
+      },
+      apiKey
+    );
+
+    const items = data.items ?? [];
+    for (const item of items) {
+      const id = item.id;
+      if (!isValidYouTubeVideoId(id)) continue;
+      const privacyStatus = item.status?.privacyStatus ?? 'unknown';
+      const uploadStatus = item.status?.uploadStatus ?? 'processed';
+      if (uploadStatus === 'deleted' || uploadStatus === 'rejected' || uploadStatus === 'failed') {
+        continue;
+      }
+
+      const title = cleanText(item.snippet?.title, 160) ?? '';
+      if (!title) continue;
+      const rawDescription = typeof item.snippet?.description === 'string'
+        ? item.snippet.description
+        : '';
+      const description = cleanText(rawDescription, 500) ?? '';
+      const creatorName = cleanText(item.snippet?.channelTitle, 100) ?? 'YouTube Creator';
+      const channelId = item.snippet?.channelId;
+      const creatorUrl = isValidYouTubeChannelId(channelId)
+        ? `https://www.youtube.com/channel/${channelId}`
+        : null;
+      const durationSeconds = parseIso8601DurationSeconds(item.contentDetails?.duration);
+      const thumbnailUrl = pickBestThumbnail(item.snippet?.thumbnails, id);
+      const embeddable = item.status?.embeddable !== false;
+
+      results.push({
+        videoId: id,
+        canonicalUrl: `https://www.youtube.com/watch?v=${id}`,
+        embedUrl: `https://www.youtube.com/embed/${id}?playsinline=1&rel=0&enablejsapi=1`,
+        title,
+        description,
+        rawDescription,
+        creatorName,
+        creatorUrl,
+        thumbnailUrl,
+        durationSeconds,
+        embeddable,
+        privacyStatus,
+        isLikelyShort: isLikelyYouTubeShort({ durationSeconds, title, description }),
+      });
+    }
+  }
+
+  return results;
+}
+
 /**
  * Fetches metadata for a batch of YouTube video IDs (1 quota unit per 50 IDs).
  */
@@ -340,63 +462,8 @@ export async function fetchYouTubeVideosBatch(
   videoIds: string[],
   apiKey: string
 ): Promise<YouTubeVideoMetadataPreview[]> {
-  const uniqueIds = Array.from(new Set(videoIds.filter(isValidYouTubeVideoId))).slice(
-    0,
-    MAX_BATCH_IDS
-  );
-  if (uniqueIds.length === 0) return [];
-
-  const data = await youtubeApiGetJson<YouTubeVideosListResponse>(
-    'videos',
-    {
-      part: 'snippet,contentDetails,status',
-      id: uniqueIds.join(','),
-      maxResults: String(uniqueIds.length),
-    },
-    apiKey
-  );
-
-  const items = data.items ?? [];
-  const results: YouTubeVideoMetadataPreview[] = [];
-
-  for (const item of items) {
-    const id = item.id;
-    if (!isValidYouTubeVideoId(id)) continue;
-    const privacyStatus = item.status?.privacyStatus ?? 'unknown';
-    const uploadStatus = item.status?.uploadStatus ?? 'processed';
-    if (uploadStatus === 'deleted' || uploadStatus === 'rejected' || uploadStatus === 'failed') {
-      continue;
-    }
-
-    const title = cleanText(item.snippet?.title, 160) ?? '';
-    if (!title) continue;
-    const description = cleanText(item.snippet?.description, 500) ?? '';
-    const creatorName = cleanText(item.snippet?.channelTitle, 100) ?? 'YouTube Creator';
-    const channelId = item.snippet?.channelId;
-    const creatorUrl = isValidYouTubeChannelId(channelId)
-      ? `https://www.youtube.com/channel/${channelId}`
-      : null;
-    const durationSeconds = parseIso8601DurationSeconds(item.contentDetails?.duration);
-    const thumbnailUrl = pickBestThumbnail(item.snippet?.thumbnails, id);
-    const embeddable = item.status?.embeddable !== false;
-
-    results.push({
-      videoId: id,
-      canonicalUrl: `https://www.youtube.com/watch?v=${id}`,
-      embedUrl: `https://www.youtube.com/embed/${id}?playsinline=1&rel=0&enablejsapi=1`,
-      title,
-      description,
-      creatorName,
-      creatorUrl,
-      thumbnailUrl,
-      durationSeconds,
-      embeddable,
-      privacyStatus,
-      isLikelyShort: isLikelyYouTubeShort({ durationSeconds, title, description }),
-    });
-  }
-
-  return results;
+  const candidates = await fetchYouTubeVideoCandidates(videoIds.slice(0, MAX_BATCH_IDS), apiKey);
+  return candidates.map(({ rawDescription: _rawDescription, ...preview }) => preview);
 }
 
 /**
@@ -420,67 +487,122 @@ export async function lookupSingleYouTubeVideo(
   return found;
 }
 
-async function discoverKeywordVideoIds(
+async function fetchKeywordPage(
   query: string,
-  maxItems: number,
+  pageSize: number,
   language: string,
-  apiKey: string
-): Promise<string[]> {
-  const safeMax = Math.min(25, Math.max(1, Math.floor(maxItems)));
-  const data = await youtubeApiGetJson<YouTubeSearchListResponse>(
-    'search',
-    {
-      part: 'snippet',
-      type: 'video',
-      q: query.slice(0, 120),
-      maxResults: String(safeMax),
-      order: 'relevance',
-      safeSearch: 'strict',
-      videoEmbeddable: 'true',
-      videoDuration: 'short',
-      relevanceLanguage: language === 'bn' ? 'bn' : language === 'ar' ? 'ar' : 'en',
-    },
-    apiKey
-  );
-  return (data.items ?? [])
-    .map((item) => item.id?.videoId ?? '')
-    .filter(isValidYouTubeVideoId);
+  apiKey: string,
+  pageToken?: string | null
+): Promise<DiscoveryPageResult> {
+  const safeMax = Math.min(25, Math.max(1, Math.floor(pageSize)));
+  const params: Record<string, string> = {
+    part: 'snippet',
+    type: 'video',
+    q: query.slice(0, 120),
+    maxResults: String(safeMax),
+    order: 'relevance',
+    safeSearch: 'strict',
+    videoEmbeddable: 'true',
+    videoDuration: 'short',
+    relevanceLanguage: language === 'bn' ? 'bn' : language === 'ar' ? 'ar' : 'en',
+  };
+  if (pageToken) {
+    params.pageToken = pageToken;
+  }
+  const data = await youtubeApiGetJson<YouTubeSearchListResponse>('search', params, apiKey);
+  return {
+    videoIds: (data.items ?? [])
+      .map((item) => item.id?.videoId ?? '')
+      .filter(isValidYouTubeVideoId),
+    nextPageToken: typeof data.nextPageToken === 'string' && data.nextPageToken.length > 0
+      ? data.nextPageToken
+      : null,
+  };
 }
 
-async function discoverPlaylistVideoIds(
+async function fetchPlaylistPage(
   playlistId: string,
-  maxItems: number,
-  apiKey: string
-): Promise<string[]> {
+  pageSize: number,
+  apiKey: string,
+  pageToken?: string | null
+): Promise<DiscoveryPageResult> {
   if (!isValidYouTubePlaylistId(playlistId)) {
     throw new Error('Invalid YouTube playlist ID.');
   }
-  const safeMax = Math.min(50, Math.max(1, Math.floor(maxItems)));
-  const data = await youtubeApiGetJson<YouTubePlaylistItemsResponse>(
-    'playlistItems',
-    {
-      part: 'contentDetails,snippet',
-      playlistId,
-      maxResults: String(safeMax),
-    },
-    apiKey
-  );
-  return (data.items ?? [])
-    .map((item) => item.contentDetails?.videoId ?? item.snippet?.resourceId?.videoId ?? '')
-    .filter(isValidYouTubeVideoId);
+  const safeMax = Math.min(50, Math.max(1, Math.floor(pageSize)));
+  const params: Record<string, string> = {
+    part: 'contentDetails,snippet',
+    playlistId,
+    maxResults: String(safeMax),
+  };
+  if (pageToken) {
+    params.pageToken = pageToken;
+  }
+  const data = await youtubeApiGetJson<YouTubePlaylistItemsResponse>('playlistItems', params, apiKey);
+  return {
+    videoIds: (data.items ?? [])
+      .map((item) => item.contentDetails?.videoId ?? item.snippet?.resourceId?.videoId ?? '')
+      .filter(isValidYouTubeVideoId),
+    nextPageToken: typeof data.nextPageToken === 'string' && data.nextPageToken.length > 0
+      ? data.nextPageToken
+      : null,
+  };
 }
 
-async function discoverChannelVideoIds(
-  channelId: string,
-  maxItems: number,
-  apiKey: string
-): Promise<string[]> {
-  if (!isValidYouTubeChannelId(channelId)) {
-    throw new Error('Channel source must use a valid UC... channel ID.');
+async function fetchSourcePage(
+  source: ReelDiscoverySource,
+  limit: number,
+  apiKey: string,
+  pageToken?: string | null
+): Promise<DiscoveryPageResult> {
+  if (source.sourceKind === 'youtube_keyword') {
+    // Request a healthy page size (>= 15, max 25) so duplicates on page 1 don't starve new results.
+    const pageSize = Math.min(25, Math.max(limit * 2, 15));
+    return fetchKeywordPage(source.queryOrId, pageSize, source.language, apiKey, pageToken);
   }
-  // Convert UC... channel ID to its uploads playlist (UU...) to avoid a 100-unit search.list call.
-  const uploadsPlaylistId = `UU${channelId.slice(2)}`;
-  return discoverPlaylistVideoIds(uploadsPlaylistId, maxItems, apiKey);
+  if (source.sourceKind === 'youtube_channel') {
+    if (!isValidYouTubeChannelId(source.queryOrId)) {
+      throw new Error('Channel source must use a valid UC... channel ID.');
+    }
+    // Convert UC... channel ID to its uploads playlist (UU...) to avoid a 100-unit search.list call.
+    const uploadsPlaylistId = `UU${source.queryOrId.slice(2)}`;
+    const pageSize = Math.min(50, Math.max(limit * 2, 25));
+    return fetchPlaylistPage(uploadsPlaylistId, pageSize, apiKey, pageToken);
+  }
+  if (source.sourceKind === 'youtube_playlist') {
+    const pageSize = Math.min(50, Math.max(limit * 2, 25));
+    return fetchPlaylistPage(source.queryOrId, pageSize, apiKey, pageToken);
+  }
+  throw new Error(`Unsupported YouTube source kind: ${source.sourceKind}`);
+}
+
+/**
+ * Checks which YouTube video IDs already exist in `reels` (any status: pending, approved, rejected, disabled)
+ * so duplicates are skipped accurately BEFORE slicing to the insertion limit or calling videos.list.
+ */
+async function getExistingYouTubeVideoIds(
+  db: D1Database,
+  videoIds: string[]
+): Promise<Set<string>> {
+  const existing = new Set<string>();
+  const unique = Array.from(new Set(videoIds.filter(isValidYouTubeVideoId)));
+  if (unique.length === 0) return existing;
+
+  for (let i = 0; i < unique.length; i += MAX_BATCH_IDS) {
+    const chunk = unique.slice(i, i + MAX_BATCH_IDS);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await db
+      .prepare(
+        `SELECT provider_video_id FROM reels
+         WHERE provider = 'youtube' AND provider_video_id IN (${placeholders})`
+      )
+      .bind(...chunk)
+      .all<{ provider_video_id: string }>();
+    for (const row of res.results ?? []) {
+      if (row.provider_video_id) existing.add(row.provider_video_id);
+    }
+  }
+  return existing;
 }
 
 export async function countPendingReels(db: D1Database): Promise<number> {
@@ -546,6 +668,7 @@ async function runSingleYouTubeSource(
     1,
     Math.min(source.maxItemsPerRun, maxPendingPerRun, remainingQueueSlots, 25)
   );
+  const maxPages = source.sourceKind === 'youtube_keyword' ? MAX_KEYWORD_PAGES : MAX_PLAYLIST_PAGES;
 
   await env.DB
     .prepare(
@@ -558,86 +681,147 @@ async function runSingleYouTubeSource(
 
   let foundCount = 0;
   let insertedCount = 0;
+  let duplicatesSkipped = 0;
+  let pagesFetched = 0;
+  let queriesExecuted = 0;
+  let insertErrorCount = 0;
+  let firstInsertError: string | null = null;
+  const seenInRun = new Set<string>();
 
   try {
-    let videoIds: string[] = [];
-    if (source.sourceKind === 'youtube_keyword') {
-      videoIds = await discoverKeywordVideoIds(source.queryOrId, limit, source.language, apiKey);
-    } else if (source.sourceKind === 'youtube_channel') {
-      videoIds = await discoverChannelVideoIds(source.queryOrId, limit, apiKey);
-    } else if (source.sourceKind === 'youtube_playlist') {
-      videoIds = await discoverPlaylistVideoIds(source.queryOrId, limit, apiKey);
-    } else {
-      throw new Error(`Unsupported YouTube source kind: ${source.sourceKind}`);
-    }
+    let pageToken: string | null = null;
 
-    const candidates = await fetchYouTubeVideosBatch(videoIds, apiKey);
-    // Keep only public & embeddable videos; for keyword searches also apply Islamic relevance check.
-    const eligible = candidates
-      .filter((item) => item.privacyStatus === 'public' && item.embeddable)
-      .filter((item) =>
-        source.sourceKind === 'youtube_keyword'
-          ? matchesIslamicRelevance(item.title, item.description)
-          : true
-      )
-      // Prioritize vertical Shorts first
-      .sort((a, b) => Number(b.isLikelyShort) - Number(a.isLikelyShort));
+    while (pagesFetched < maxPages && insertedCount < limit) {
+      const page = await fetchSourcePage(source, limit - insertedCount, apiKey, pageToken);
+      pagesFetched += 1;
+      queriesExecuted += 1;
 
-    foundCount = eligible.length;
-
-    const toInsert = eligible.slice(0, limit);
-    const now = new Date().toISOString();
-
-    for (const item of toInsert) {
-      const reelId = `reel-${crypto.randomUUID()}`;
-      const note = item.isLikelyShort
-        ? `[Auto-discovered: YouTube Short · ${source.label}]`
-        : `[Auto-discovered: YouTube Video · ${source.label}]`;
-
-      const res = await env.DB
-        .prepare(
-          `INSERT OR IGNORE INTO reels (
-            id, provider, provider_video_id, source_type, source_url, canonical_url,
-            embed_url, embed_supported, title, description, creator_name, creator_url,
-            thumbnail_url, duration_seconds, language, category_slug, status,
-            is_featured, report_count, moderation_note, approved_at, approved_by,
-            published_at, created_at, updated_at, created_by
-          ) VALUES (?, 'youtube', ?, 'youtube_api', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0, ?, NULL, NULL, NULL, ?, ?, 'youtube-discovery')`
-        )
-        .bind(
-          reelId,
-          item.videoId,
-          item.canonicalUrl,
-          item.canonicalUrl,
-          item.embedUrl,
-          item.title,
-          item.description || null,
-          item.creatorName || null,
-          item.creatorUrl,
-          item.thumbnailUrl,
-          item.durationSeconds,
-          source.language,
-          source.categorySlug,
-          note.slice(0, 300),
-          now,
-          now
-        )
-        .run();
-
-      if (Number(res.meta?.changes ?? 0) > 0) {
-        insertedCount += 1;
+      const uniquePageIds: string[] = [];
+      for (const vid of page.videoIds) {
+        if (seenInRun.has(vid)) {
+          duplicatesSkipped += 1;
+          continue;
+        }
+        seenInRun.add(vid);
+        uniquePageIds.push(vid);
       }
+
+      if (uniquePageIds.length > 0) {
+        // Pre-filter already-known DB IDs BEFORE calling videos.list or slicing to `limit`.
+        const existingIds = await getExistingYouTubeVideoIds(env.DB, uniquePageIds);
+        const newIds: string[] = [];
+        for (const vid of uniquePageIds) {
+          if (existingIds.has(vid)) {
+            duplicatesSkipped += 1;
+          } else {
+            newIds.push(vid);
+          }
+        }
+
+        if (newIds.length > 0) {
+          const candidates = await fetchYouTubeVideoCandidates(newIds, apiKey);
+          // Keep only public & embeddable videos; for keyword searches check relevance on full description.
+          const eligible = candidates
+            .filter((item) => item.privacyStatus === 'public' && item.embeddable)
+            .filter((item) =>
+              source.sourceKind === 'youtube_keyword'
+                ? matchesIslamicRelevance(item.title, item.rawDescription)
+                : true
+            )
+            // Prioritize vertical Shorts first
+            .sort((a, b) => Number(b.isLikelyShort) - Number(a.isLikelyShort));
+
+          foundCount += eligible.length;
+
+          const remaining = limit - insertedCount;
+          const toInsert = eligible.slice(0, remaining);
+          const now = new Date().toISOString();
+
+          for (const item of toInsert) {
+            const reelId = `reel-${crypto.randomUUID()}`;
+            const note = item.isLikelyShort
+              ? `[Auto-discovered: YouTube Short · ${source.label}]`
+              : `[Auto-discovered: YouTube Video · ${source.label}]`;
+
+            try {
+              const res = await env.DB
+                .prepare(
+                  `INSERT OR IGNORE INTO reels (
+                    id, provider, provider_video_id, source_type, source_url, canonical_url,
+                    embed_url, embed_supported, title, description, creator_name, creator_url,
+                    thumbnail_url, duration_seconds, language, category_slug, status,
+                    is_featured, report_count, moderation_note, approved_at, approved_by,
+                    published_at, created_at, updated_at, created_by
+                  ) VALUES (?, 'youtube', ?, 'youtube_api', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0, ?, NULL, NULL, NULL, ?, ?, 'youtube-discovery')`
+                )
+                .bind(
+                  reelId,
+                  item.videoId,
+                  item.canonicalUrl,
+                  item.canonicalUrl,
+                  item.embedUrl,
+                  item.title,
+                  item.description || null,
+                  item.creatorName || null,
+                  item.creatorUrl,
+                  item.thumbnailUrl,
+                  item.durationSeconds,
+                  source.language,
+                  source.categorySlug,
+                  note.slice(0, 300),
+                  now,
+                  now
+                )
+                .run();
+
+              if (Number(res.meta?.changes ?? 0) > 0) {
+                insertedCount += 1;
+              } else {
+                duplicatesSkipped += 1;
+              }
+            } catch (insertErr) {
+              insertErrorCount += 1;
+              if (!firstInsertError) {
+                firstInsertError = scrubSecretFromError(
+                  insertErr instanceof Error ? insertErr.message : 'Database insert failed.',
+                  apiKey
+                );
+              }
+            }
+          }
+        }
+      }
+
+      if (!page.nextPageToken || page.nextPageToken === pageToken) {
+        break;
+      }
+      pageToken = page.nextPageToken;
     }
 
+    const totalObservedFound = foundCount + duplicatesSkipped;
     const finishedAt = new Date().toISOString();
+    const allInsertsFailed = insertErrorCount > 0 && insertedCount === 0 && foundCount > 0;
+    const finalStatus: 'completed' | 'failed' = allInsertsFailed ? 'failed' : 'completed';
+    const errorMessage =
+      insertErrorCount > 0
+        ? `${insertErrorCount} insert error(s): ${firstInsertError ?? 'unknown error'}`.slice(0, 260)
+        : null;
+    const summary =
+      finalStatus === 'failed'
+        ? `failed: ${errorMessage ?? 'Database inserts failed'}`.slice(0, 160)
+        : insertErrorCount > 0
+          ? `completed with errors (+${insertedCount} pending / ${foundCount} new / ${duplicatesSkipped} dup / ${insertErrorCount} err)`
+          : `completed (+${insertedCount} pending / ${foundCount} new / ${duplicatesSkipped} dup / ${pagesFetched}p)`;
+
     await Promise.all([
       env.DB
         .prepare(
           `UPDATE reel_discovery_jobs
-           SET status = 'completed', candidates_found = ?, candidates_inserted = ?, finished_at = ?
+           SET status = ?, candidates_found = ?, candidates_inserted = ?,
+               error_message = ?, finished_at = ?
            WHERE id = ?`
         )
-        .bind(foundCount, insertedCount, finishedAt, jobId)
+        .bind(finalStatus, totalObservedFound, insertedCount, errorMessage, finishedAt, jobId)
         .run(),
       env.DB
         .prepare(
@@ -645,12 +829,7 @@ async function runSingleYouTubeSource(
            SET last_run_at = ?, last_status = ?, updated_at = ?
            WHERE id = ?`
         )
-        .bind(
-          finishedAt,
-          `completed (+${insertedCount} pending / ${foundCount} found)`,
-          finishedAt,
-          source.id
-        )
+        .bind(finishedAt, summary, finishedAt, source.id)
         .run(),
     ]);
 
@@ -658,10 +837,13 @@ async function runSingleYouTubeSource(
       id: jobId,
       sourceId: source.id,
       provider: 'youtube',
-      status: 'completed',
-      candidatesFound: foundCount,
+      status: finalStatus,
+      candidatesFound: totalObservedFound,
       candidatesInserted: insertedCount,
-      errorMessage: null,
+      duplicatesSkipped,
+      queriesExecuted,
+      pagesFetched,
+      errorMessage,
       startedAt,
       finishedAt,
     };
@@ -670,6 +852,7 @@ async function runSingleYouTubeSource(
       err instanceof Error ? err.message : 'Discovery failed.',
       apiKey
     );
+    const totalObservedFound = foundCount + duplicatesSkipped;
     const finishedAt = new Date().toISOString();
     await Promise.all([
       env.DB
@@ -679,7 +862,7 @@ async function runSingleYouTubeSource(
                error_message = ?, finished_at = ?
            WHERE id = ?`
         )
-        .bind(foundCount, insertedCount, safeErr, finishedAt, jobId)
+        .bind(totalObservedFound, insertedCount, safeErr, finishedAt, jobId)
         .run(),
       env.DB
         .prepare(
@@ -696,8 +879,11 @@ async function runSingleYouTubeSource(
       sourceId: source.id,
       provider: 'youtube',
       status: 'failed',
-      candidatesFound: foundCount,
+      candidatesFound: totalObservedFound,
       candidatesInserted: insertedCount,
+      duplicatesSkipped,
+      queriesExecuted,
+      pagesFetched,
       errorMessage: safeErr,
       startedAt,
       finishedAt,
@@ -720,6 +906,10 @@ export async function runYouTubeDiscoveryBatch(
       jobs: [],
       totalFound: 0,
       totalInserted: 0,
+      duplicatesSkipped: 0,
+      queriesExecuted: 0,
+      pagesFetched: 0,
+      errors: ['YOUTUBE_API_KEY is not configured in Cloudflare Worker secrets.'],
       skippedReason: 'YOUTUBE_API_KEY is not configured in Cloudflare Worker secrets.',
     };
   }
@@ -731,6 +921,10 @@ export async function runYouTubeDiscoveryBatch(
       jobs: [],
       totalFound: 0,
       totalInserted: 0,
+      duplicatesSkipped: 0,
+      queriesExecuted: 0,
+      pagesFetched: 0,
+      errors: [],
       skippedReason: 'Automatic discovery is disabled in settings.',
     };
   }
@@ -744,6 +938,10 @@ export async function runYouTubeDiscoveryBatch(
       jobs: [],
       totalFound: 0,
       totalInserted: 0,
+      duplicatesSkipped: 0,
+      queriesExecuted: 0,
+      pagesFetched: 0,
+      errors: [],
       skippedReason: `Pending moderation queue is full (${pendingCount}/${settings.maxTotalPendingQueue}).`,
     };
   }
@@ -752,17 +950,24 @@ export async function runYouTubeDiscoveryBatch(
   const intervalMs = Math.max(1, settings.discoveryIntervalHours) * 3_600_000;
 
   // Phase 2 strictly runs YouTube sources only (Facebook remains untouched for Phase 3).
-  const candidateSources = allSources.filter((src) => {
-    if (src.provider !== 'youtube' || !src.isActive) return false;
-    if (options?.sourceId && src.id !== options.sourceId) return false;
-    if (options?.respectInterval && src.lastRunAt) {
-      const lastMs = Date.parse(src.lastRunAt);
-      if (Number.isFinite(lastMs) && nowMs - lastMs < intervalMs) {
-        return false;
+  // Sort oldest-run / never-run sources first so no active query is starved by batch caps.
+  const candidateSources = allSources
+    .filter((src) => {
+      if (src.provider !== 'youtube' || !src.isActive) return false;
+      if (options?.sourceId && src.id !== options.sourceId) return false;
+      if (options?.respectInterval && src.lastRunAt) {
+        const lastMs = Date.parse(src.lastRunAt);
+        if (Number.isFinite(lastMs) && nowMs - lastMs < intervalMs) {
+          return false;
+        }
       }
-    }
-    return true;
-  });
+      return true;
+    })
+    .sort((a, b) => {
+      const aTime = a.lastRunAt ? Date.parse(a.lastRunAt) : 0;
+      const bTime = b.lastRunAt ? Date.parse(b.lastRunAt) : 0;
+      return aTime - bTime;
+    });
 
   if (candidateSources.length === 0) {
     return {
@@ -770,6 +975,10 @@ export async function runYouTubeDiscoveryBatch(
       jobs: [],
       totalFound: 0,
       totalInserted: 0,
+      duplicatesSkipped: 0,
+      queriesExecuted: 0,
+      pagesFetched: 0,
+      errors: [],
       skippedReason: options?.sourceId
         ? 'Selected YouTube source is not active or does not exist.'
         : 'No active YouTube discovery sources are due to run.',
@@ -780,9 +989,13 @@ export async function runYouTubeDiscoveryBatch(
   const jobs: ReelDiscoveryJob[] = [];
   let totalFound = 0;
   let totalInserted = 0;
+  let totalDuplicatesSkipped = 0;
+  let totalQueriesExecuted = 0;
+  let totalPagesFetched = 0;
+  const errors: string[] = [];
 
-  // Cap batch size to 5 sources per invocation to protect Worker subrequest & quota budgets.
-  for (const source of candidateSources.slice(0, 5)) {
+  // Process up to MAX_SOURCES_PER_BATCH sources per invocation; older/never-run sources rotate first.
+  for (const source of candidateSources.slice(0, MAX_SOURCES_PER_BATCH)) {
     if (remainingQueue <= 0 || remainingRunBudget <= 0) break;
     const job = await runSingleYouTubeSource(
       env,
@@ -794,6 +1007,12 @@ export async function runYouTubeDiscoveryBatch(
     jobs.push(job);
     totalFound += job.candidatesFound;
     totalInserted += job.candidatesInserted;
+    totalDuplicatesSkipped += job.duplicatesSkipped ?? 0;
+    totalQueriesExecuted += job.queriesExecuted ?? 0;
+    totalPagesFetched += job.pagesFetched ?? 0;
+    if (job.errorMessage) {
+      errors.push(`${source.label}: ${job.errorMessage}`);
+    }
     remainingQueue -= job.candidatesInserted;
     remainingRunBudget -= job.candidatesInserted;
   }
@@ -803,17 +1022,23 @@ export async function runYouTubeDiscoveryBatch(
     jobs,
     totalFound,
     totalInserted,
+    duplicatesSkipped: totalDuplicatesSkipped,
+    queriesExecuted: totalQueriesExecuted,
+    pagesFetched: totalPagesFetched,
+    errors,
     skippedReason: null,
   };
 }
 
 /**
  * Scheduled Cloudflare Worker hook.
- * Exits immediately with zero D1 reads on 59 of 60 minutes per hour or when key is unset.
+ * Checks at :00 and :30 UTC (exits immediately with zero D1 reads on 58/60 minutes)
+ * so a single missed cron tick does not skip an entire hour.
  */
 export async function runScheduledYouTubeDiscovery(env: Env, nowMs: number): Promise<void> {
   if (!isYouTubeApiConfigured(env)) return;
-  if (new Date(nowMs).getUTCMinutes() !== 0) return;
+  const minute = new Date(nowMs).getUTCMinutes();
+  if (minute !== 0 && minute !== 30) return;
   await runYouTubeDiscoveryBatch(env, {
     respectEnabledFlag: true,
     respectInterval: true,
