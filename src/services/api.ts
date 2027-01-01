@@ -949,7 +949,7 @@ export const api = {
         requestJson<{ reel: ReelItem }>(
           `/api/admin/reels/${encodeURIComponent(reelId)}/status`,
           {
-            method: 'PATCH',
+            method: 'PUT',
             body: JSON.stringify(payload),
             cache: 'no-store',
           }

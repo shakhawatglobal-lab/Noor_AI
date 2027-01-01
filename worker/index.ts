@@ -1653,7 +1653,7 @@ async function routeRequest(
   const adminReelStatusMatch = /^\/api\/admin\/reels\/([A-Za-z0-9_-]{3,80})\/status$/.exec(
     pathname
   );
-  if (method === 'PATCH' && adminReelStatusMatch) {
+  if (method === 'PUT' && adminReelStatusMatch) {
     const check = await requireAdminMutation(request, env);
     if ('response' in check) return check.response;
     try {
