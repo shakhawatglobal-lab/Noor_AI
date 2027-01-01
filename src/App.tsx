@@ -79,17 +79,20 @@ function NoorContent() {
     initPwaServiceWorker();
   }, []);
 
-  // Sync browser / Android WebView status bar theme-color with active app theme & dark mode
+  // Sync browser / Android WebView status bar theme-color with active app theme, dark mode & Reels
   useEffect(() => {
+    const isReelsView = activeTab === 'tools' && activeTool === 'reels';
     const isDark = preferences.theme === 'dark';
     const isPremium3D = preferences.appTheme === 'premium-3d';
-    const color = isDark
-      ? isPremium3D
-        ? '#050E21'
-        : '#071022'
-      : isPremium3D
-        ? '#E8F4FD'
-        : '#F3F8FD';
+    const color = isReelsView
+      ? '#030811'
+      : isDark
+        ? isPremium3D
+          ? '#050E21'
+          : '#071022'
+        : isPremium3D
+          ? '#E8F4FD'
+          : '#F3F8FD';
     let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (!meta) {
       meta = document.createElement('meta');
@@ -97,7 +100,7 @@ function NoorContent() {
       document.head.appendChild(meta);
     }
     meta.content = color;
-  }, [preferences.theme, preferences.appTheme]);
+  }, [preferences.theme, preferences.appTheme, activeTab, activeTool]);
 
   // Android hardware/gesture Back button bridge (called from MainActivity.kt)
   useEffect(() => {
@@ -187,7 +190,7 @@ function NoorContent() {
         <div
           key={activeTab}
           className={
-            activeTab === 'assistant'
+            activeTab === 'assistant' || (activeTab === 'tools' && activeTool === 'reels')
               ? 'qalb-screen-enter flex-1 min-h-0 w-full flex flex-col'
               : 'qalb-screen-enter'
           }

@@ -11,15 +11,14 @@ import {
   Layers,
   MapPin,
   Moon,
+  Play,
   Plus,
   RotateCw,
-  Send,
   Settings,
   Sparkles,
   Star,
   Sun,
   SunMoon,
-  WifiOff,
 } from 'lucide-react';
 import { getLocationDateKey, useNoor } from '../../context/NoorContext';
 import { VERIFIED_DUAS } from '../../data/duas';
@@ -42,7 +41,6 @@ import {
   type PrayerEnvironmentPeriod,
 } from '../../utils/prayerEnvironment';
 import {
-  AiScholarIconSvg,
   BanglaQuran3dIcon,
   DuasIconSvg,
   HadithIconSvg,
@@ -664,11 +662,13 @@ export function HomeDashboard() {
       onClick: () => openTool('nearby-mosques'),
     },
     {
-      id: 'ai',
-      label: t.nav.assistant,
-      gradient: 'from-blue-500 to-indigo-600',
-      icon: AiScholarIconSvg,
-      onClick: () => setActiveTab('assistant'),
+      id: 'reels',
+      label: lang === 'bn' ? 'রিলস' : lang === 'ar' ? 'الريلز' : 'Reels',
+      gradient: 'from-emerald-500 to-teal-700',
+      icon: ({ className }: { className?: string }) => (
+        <Play className={`${className ?? 'h-6 w-6'} text-white fill-white`} />
+      ),
+      onClick: () => openTool('reels'),
     },
     {
       id: 'quiz',
@@ -700,8 +700,8 @@ export function HomeDashboard() {
         return isFeatureEnabled('quran');
       case 'printed-pdf':
         return isFeatureEnabled('quran') && isFeatureEnabled('printed-quran');
-      case 'ai':
-        return isFeatureEnabled('assistant');
+      case 'reels':
+        return toolsHubEnabled && isToolEnabled('reels');
       case 'quiz':
         return toolsHubEnabled && isToolEnabled('quiz') && (isFeatureEnabled('learning') || isFeatureEnabled('quiz'));
       case 'prayers':
@@ -1569,52 +1569,6 @@ export function HomeDashboard() {
               </div>
             </div>
           </section>
-
-          {/* 5. QUICK AI SCHOLAR ASK PANEL */}
-          {isFeatureEnabled('assistant') && (
-            <section className="noor-card p-4 sm:p-5 space-y-3 border-blue-200/80 dark:border-blue-400/20">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 text-white flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0">
-                    <Sparkles className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0C1E38] dark:text-white">
-                      {t.home.askAiTitle}
-                    </h3>
-                    <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                      {t.assistant.subtitle}
-                    </p>
-                  </div>
-                </div>
-                {!isOnline && (
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-300 shrink-0">
-                    <WifiOff className="h-3.5 w-3.5" />
-                    {t.status.offline}
-                  </span>
-                )}
-              </div>
-
-              <form onSubmit={handleQuickAiSubmit} className="flex flex-col sm:flex-row gap-2.5">
-                <input
-                  type="text"
-                  value={aiQuestion}
-                  onChange={(e) => setAiQuestion(e.target.value)}
-                  placeholder={t.home.askAiPlaceholder}
-                  aria-label={t.home.askAiTitle}
-                  className="flex-1 min-h-[44px] rounded-xl border border-sky-200 dark:border-sky-400/25 bg-sky-50/50 dark:bg-[#09152B] px-3.5 py-2 text-sm text-[#0C1E38] dark:text-white placeholder:text-[#6B85A3] focus:outline-none focus:border-sky-500"
-                />
-                <button
-                  type="submit"
-                  disabled={!aiQuestion.trim()}
-                  className="noor-btn-3d inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
-                >
-                  <Send className="h-4 w-4" />
-                  <span>{t.home.askAiButton}</span>
-                </button>
-              </form>
-            </section>
-          )}
 
           {/* 6. DAILY SPIRITUAL REFLECTIONS GRID */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

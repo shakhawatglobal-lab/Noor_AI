@@ -5,8 +5,10 @@ import type {
 } from '../types/reels';
 
 const SAVED_REELS_STORAGE_KEY = 'qalb_saved_reels_v1';
+const LIKED_REELS_STORAGE_KEY = 'qalb_liked_reels_v1';
 const WATCH_HISTORY_STORAGE_KEY = 'qalb_reels_history_v1';
 const MAX_SAVED_REELS = 150;
+const MAX_LIKED_REELS = 300;
 const MAX_HISTORY_ENTRIES = 120;
 
 export const FALLBACK_REEL_CATEGORIES: ReelCategory[] = [
@@ -52,6 +54,44 @@ export function toggleSavedReel(
     : [item, ...current].slice(0, MAX_SAVED_REELS);
   saveSavedReels(next);
   return { items: next, saved: !exists };
+}
+
+export function loadLikedReelIds(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LIKED_REELS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLikedReelIds(ids: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      LIKED_REELS_STORAGE_KEY,
+      JSON.stringify(ids.slice(0, MAX_LIKED_REELS))
+    );
+  } catch {
+    // Storage full or unavailable
+  }
+}
+
+export function toggleLikedReel(
+  currentIds: string[],
+  reelId: string
+): { ids: string[]; liked: boolean } {
+  const exists = currentIds.includes(reelId);
+  const next = exists
+    ? currentIds.filter((id) => id !== reelId)
+    : [reelId, ...currentIds].slice(0, MAX_LIKED_REELS);
+  saveLikedReelIds(next);
+  return { ids: next, liked: !exists };
 }
 
 /**

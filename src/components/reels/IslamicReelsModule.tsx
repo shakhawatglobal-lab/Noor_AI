@@ -12,8 +12,10 @@ import { useNoor } from '../../context/NoorContext';
 import { api } from '../../services/api';
 import {
   FALLBACK_REEL_CATEGORIES,
+  loadLikedReelIds,
   loadSavedReels,
   recordLocalReelView,
+  toggleLikedReel,
   toggleSavedReel,
 } from '../../services/reelsService';
 import type { PublicReelItem, ReelCategory } from '../../types/reels';
@@ -44,6 +46,7 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
   const initialCache = sessionFeedCache.get(lastSessionCategory);
   const [items, setItems] = useState<PublicReelItem[]>(initialCache?.items ?? []);
   const [savedItems, setSavedItems] = useState<PublicReelItem[]>(() => loadSavedReels());
+  const [likedIds, setLikedIds] = useState<string[]>(() => loadLikedReelIds());
   const [nextCursor, setNextCursor] = useState<string | null>(initialCache?.nextCursor ?? null);
   const [hasMore, setHasMore] = useState(initialCache?.hasMore ?? false);
   const [loading, setLoading] = useState(!initialCache);
@@ -51,6 +54,7 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   const [activeIndex, setActiveIndex] = useState(initialCache?.activeIndex ?? 0);
+  const [hasSwipedOnce, setHasSwipedOnce] = useState(false);
   const restoredScrollRef = useRef(false);
   const [isPageVisible, setIsPageVisible] = useState(
     typeof document === 'undefined' ? true : document.visibilityState === 'visible'
@@ -65,7 +69,7 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
   const showToast = useCallback((message: string) => {
     setToast(message);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2200);
   }, []);
 
   useEffect(() => {
@@ -75,7 +79,7 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
     };
   }, []);
 
-  // Pause/unmount active iframe when the app or browser tab goes to the background
+  // Pause and destroy active player when the app or browser tab goes to the background
   useEffect(() => {
     const onVisibility = () => {
       const visible = document.visibilityState === 'visible';
@@ -212,6 +216,7 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
   const safeItems = Array.isArray(items) ? items : [];
   const displayedItems = showSavedOnly ? safeSavedItems : safeItems;
   const savedIdSet = useMemo(() => new Set(safeSavedItems.map((r) => r.id)), [safeSavedItems]);
+  const likedIdSet = useMemo(() => new Set(likedIds), [likedIds]);
 
   const categoryLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -244,7 +249,10 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
           }
         }
         if (bestIdx >= 0 && bestRatio >= 0.55) {
-          setActiveIndex(bestIdx);
+          setActiveIndex((prev) => {
+            if (prev !== bestIdx) setHasSwipedOnce(true);
+            return bestIdx;
+          });
         }
       },
       { root, threshold: [0.55, 0.75, 0.9] }
@@ -293,9 +301,47 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         setActiveIndex(clamped);
+        setHasSwipedOnce(true);
       }
     },
     [displayedItems.length]
+  );
+
+  // Desktop keyboard navigation (ArrowUp / ArrowDown / PageUp / PageDown)
+  useEffect(() => {
+    if (reportingReel || displayedItems.length <= 1) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'j') {
+        if (activeIndex < displayedItems.length - 1) {
+          e.preventDefault();
+          scrollToIndex(activeIndex + 1);
+        }
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'k') {
+        if (activeIndex > 0) {
+          e.preventDefault();
+          scrollToIndex(activeIndex - 1);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [reportingReel, displayedItems.length, activeIndex, scrollToIndex]);
+
+  const handleToggleLike = useCallback(
+    (reel: PublicReelItem) => {
+      setLikedIds((prev) => {
+        const res = toggleLikedReel(prev, reel.id);
+        return res.ids;
+      });
+    },
+    []
   );
 
   const handleToggleSave = useCallback(
@@ -355,95 +401,120 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
   );
 
   return (
-    <div className="w-full max-w-2xl mx-auto flex flex-col gap-3 qalb-screen-enter">
-      {/* Compact Header & Category Strip */}
-      <header className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {onBack && (
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#030811] text-white flex items-center justify-center">
+      {/* Subtle Desktop Theater Ambient Glow */}
+      <div
+        aria-hidden="true"
+        className="hidden lg:block pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgba(13,148,136,0.14),rgba(3,8,17,1)_68%)]"
+      />
+
+      {/* Full-Screen on Mobile/Android · Crisp 9:16 Vertical Stage on Desktop */}
+      <div className="relative z-10 h-full w-full lg:h-[min(calc(100dvh-1.5rem),900px)] lg:w-auto lg:aspect-[9/16] lg:rounded-[28px] lg:shadow-[0_28px_90px_-16px_rgba(0,0,0,0.9)] lg:ring-1 lg:ring-white/10 overflow-hidden bg-[#030811]">
+        {/* Minimal Floating Top Navigation Overlay */}
+        <header className="absolute top-0 inset-x-0 z-30 pointer-events-none bg-gradient-to-b from-black/82 via-black/42 to-transparent pt-[max(0.65rem,env(safe-area-inset-top,0px))] pb-5 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 pointer-events-auto">
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  aria-label="Back to Tools"
+                  className="h-11 w-11 rounded-full bg-black/30 hover:bg-black/55 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                >
+                  <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
+                </button>
+              )}
+              <div className="flex items-baseline gap-2 min-w-0">
+                <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0">
+                  QALB
+                </span>
+                <span aria-hidden="true" className="text-white/40 text-xs">
+                  ·
+                </span>
+                <span className="text-sm font-medium text-teal-200/95 truncate">
+                  {lang === 'bn'
+                    ? 'রিলস'
+                    : lang === 'ar'
+                      ? 'الريلز'
+                      : 'Reels'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0 pointer-events-auto">
+              {displayedItems.length > 0 && (
+                <span className="text-[11px] font-medium tabular-nums text-white/75 px-1.5 whitespace-nowrap">
+                  {activeIndex + 1}/{displayedItems.length}
+                </span>
+              )}
               <button
                 type="button"
-                onClick={onBack}
-                aria-label="Back to Tools"
-                className="h-9 w-9 rounded-full border border-teal-200/70 dark:border-sky-400/20 bg-white/90 dark:bg-[#0D1E3A] text-[#0B4F4A] dark:text-[#ECF6F4] flex items-center justify-center shrink-0 cursor-pointer"
+                onClick={() => {
+                  setShowSavedOnly((v) => !v);
+                  setActiveIndex(0);
+                  feedRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+                }}
+                aria-label={lang === 'bn' ? 'সংরক্ষিত রিলস' : lang === 'ar' ? 'الريلز المحفوظة' : 'Saved reels'}
+                aria-pressed={showSavedOnly}
+                className={`h-11 w-11 rounded-full flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+                  showSavedOnly
+                    ? 'bg-teal-500/35 text-teal-200'
+                    : 'bg-black/30 hover:bg-black/55 text-white'
+                }`}
               >
-                <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+                <Bookmark className={`h-4.5 w-4.5 ${showSavedOnly ? 'fill-teal-200' : ''}`} />
               </button>
-            )}
-            <div className="min-w-0">
-              <h1 className="font-display text-xl font-bold text-[#0B4F4A] dark:text-[#ECF6F4] leading-tight truncate">
-                {lang === 'bn'
-                  ? 'ইসলামিক রিলস'
-                  : lang === 'ar'
-                    ? 'الريلز الإسلامية'
-                    : 'Islamic Reels'}
-              </h1>
+              <button
+                type="button"
+                onClick={() => void loadFeed(activeCategory, null, false)}
+                disabled={loading || showSavedOnly}
+                aria-label="Refresh reels"
+                className="h-11 w-11 rounded-full bg-black/30 hover:bg-black/55 text-white flex items-center justify-center disabled:opacity-40 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+              >
+                <RefreshCw className={`h-4.5 w-4.5 ${loading ? 'animate-spin' : ''}`} />
+              </button>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void loadFeed(activeCategory, null, false)}
-            disabled={loading || showSavedOnly}
-            aria-label="Refresh reels"
-            className="h-9 w-9 rounded-full border border-teal-200/70 dark:border-sky-400/20 bg-white/90 dark:bg-[#0D1E3A] text-[#0B4F4A] dark:text-teal-200 flex items-center justify-center disabled:opacity-40 cursor-pointer shrink-0"
+          {/* Sleek Single-Row Category Selector */}
+          <nav
+            aria-label="Reel categories"
+            className="mt-1.5 flex items-center gap-4 overflow-x-auto no-scrollbar pointer-events-auto px-1"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
+            {categories.map((cat) => {
+              const selected = !showSavedOnly && activeCategory === cat.slug;
+              const label =
+                lang === 'bn' ? cat.labelBn : lang === 'ar' ? cat.labelAr : cat.labelEn;
+              return (
+                <button
+                  key={cat.slug}
+                  type="button"
+                  onClick={() => {
+                    setShowSavedOnly(false);
+                    setActiveCategory(cat.slug);
+                  }}
+                  aria-current={selected ? 'true' : undefined}
+                  className={`relative min-h-[36px] py-1 text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    selected
+                      ? 'font-semibold text-white'
+                      : 'font-medium text-white/65 hover:text-white/95'
+                  }`}
+                >
+                  <span>{label}</span>
+                  {selected && (
+                    <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-teal-400" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </header>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          {categories.map((cat) => {
-            const selected = !showSavedOnly && activeCategory === cat.slug;
-            const label =
-              lang === 'bn' ? cat.labelBn : lang === 'ar' ? cat.labelAr : cat.labelEn;
-            return (
-              <button
-                key={cat.slug}
-                type="button"
-                onClick={() => {
-                  setShowSavedOnly(false);
-                  setActiveCategory(cat.slug);
-                }}
-                className={`min-h-[34px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
-                  selected
-                    ? 'bg-gradient-to-r from-[#0B5D63] to-[#0D9488] text-white shadow-sm'
-                    : 'bg-white/85 dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-sky-400/20 text-[#2C4766] dark:text-[#C5DCF5]'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() => {
-              setShowSavedOnly((v) => !v);
-              setActiveIndex(0);
-              feedRef.current?.scrollTo({ top: 0, behavior: 'auto' });
-            }}
-            className={`min-h-[34px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
-              showSavedOnly
-                ? 'bg-amber-500 text-white shadow-sm'
-                : 'bg-white/85 dark:bg-[#0D1E3A] border border-slate-200/80 dark:border-sky-400/20 text-[#2C4766] dark:text-[#C5DCF5]'
-            }`}
-          >
-            <Bookmark className="h-3 w-3" />
-            <span>
-              {lang === 'bn' ? 'সংরক্ষিত' : lang === 'ar' ? 'المحفوظة' : 'Saved'}
-              {safeSavedItems.length > 0 ? ` (${safeSavedItems.length})` : ''}
-            </span>
-          </button>
-        </div>
-      </header>
-
-      {/* Vertical Snap Feed Viewport */}
-      <div className="relative h-[calc(100dvh-230px)] min-h-[460px] max-h-[760px] w-full rounded-[26px] overflow-hidden border border-teal-200/40 dark:border-sky-400/20 bg-[#061523] shadow-xl">
+        {/* Vertical Snap Feed */}
         {loading && !showSavedOnly ? (
           <div className="h-full w-full flex flex-col items-center justify-center gap-3 text-teal-100/85 p-6 text-center">
-            <RefreshCw className="h-7 w-7 animate-spin text-teal-300" />
-            <p className="text-xs font-medium">
+            <RefreshCw className="h-7 w-7 animate-spin text-teal-400" />
+            <p className="text-xs font-medium text-white/80">
               {lang === 'bn'
                 ? 'ইসলামিক রিলস লোড হচ্ছে...'
                 : lang === 'ar'
@@ -452,15 +523,15 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
             </p>
           </div>
         ) : displayedItems.length === 0 ? (
-          <div className="h-full w-full flex flex-col items-center justify-center gap-3 text-center p-8 text-white">
-            <div className="h-14 w-14 rounded-2xl bg-teal-500/18 border border-teal-300/30 flex items-center justify-center">
+          <div className="h-full w-full flex flex-col items-center justify-center gap-3.5 text-center p-8 text-white">
+            <div className="h-14 w-14 rounded-2xl bg-teal-500/15 flex items-center justify-center">
               {!isOnline ? (
                 <WifiOff className="h-6 w-6 text-amber-300" />
               ) : (
                 <Clapperboard className="h-6 w-6 text-teal-300" />
               )}
             </div>
-            <h2 className="font-display text-base font-bold text-white">
+            <h2 className="font-display text-lg font-semibold text-white">
               {showSavedOnly
                 ? lang === 'bn'
                   ? 'কোনো সংরক্ষিত রিল নেই'
@@ -477,15 +548,15 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
                     ? 'শীঘ্রই আসছে কিউরেটেড রিলস'
                     : lang === 'ar'
                       ? 'مقاطع إسلامية مختارة قريباً'
-                      : 'No Published Reels in This Category Yet'}
+                      : 'No Published Reels Here Yet'}
             </h2>
-            <p className="text-xs text-teal-100/80 max-w-xs leading-relaxed">
+            <p className="text-xs text-white/70 max-w-xs leading-relaxed">
               {showSavedOnly
                 ? lang === 'bn'
                   ? 'পছন্দের ভিডিও সংরক্ষণ করতে বুকমার্ক আইকনে ট্যাপ করুন।'
                   : lang === 'ar'
                     ? 'اضغط على أيقونة الحفظ لإضافة المقاطع إلى قائمتك.'
-                    : 'Tap the bookmark button on any reel to save it locally on this device.'
+                    : 'Tap Save on any reel to keep it in your local collection.'
                 : error
                   ? error
                   : lang === 'bn'
@@ -498,86 +569,107 @@ export function IslamicReelsModule({ onBack }: { onBack?: () => void }) {
               <button
                 type="button"
                 onClick={() => void loadFeed(activeCategory, null, false)}
-                className="min-h-[38px] px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-6 rounded-xl bg-teal-500 hover:bg-teal-400 text-[#031214] text-xs font-bold cursor-pointer transition-colors"
               >
                 {lang === 'bn' ? 'আবার চেষ্টা করুন' : lang === 'ar' ? 'إعادة المحاولة' : 'Retry'}
               </button>
             )}
           </div>
         ) : (
-          <>
-            <div
-              ref={feedRef}
-              className="h-full w-full overflow-y-scroll snap-y snap-mandatory scroll-smooth"
-            >
-              {displayedItems.map((reel, idx) => (
-                <div
-                  key={reel.id}
-                  data-reel-index={idx}
-                  ref={(el) => {
-                    if (el) cardRefs.current.set(idx, el);
-                    else cardRefs.current.delete(idx);
-                  }}
-                  className="h-full w-full snap-start snap-always"
-                >
-                  <ReelPlayerCard
-                    reel={reel}
-                    isActive={idx === activeIndex}
-                    isPageVisible={isPageVisible}
-                    isOnline={isOnline}
-                    isSaved={savedIdSet.has(reel.id)}
-                    categoryLabel={categoryLabelMap.get(reel.categorySlug) ?? reel.categorySlug}
-                    lang={lang}
-                    onToggleSave={handleToggleSave}
-                    onShare={(item) => void handleShare(item)}
-                    onReport={setReportingReel}
-                  />
-                </div>
-              ))}
-            </div>
-
-            {/* Subtle Desktop / Accessibility Up-Down Controls */}
-            {displayedItems.length > 1 && (
-              <div className="hidden sm:flex flex-col gap-1.5 absolute ltr:right-3 rtl:left-3 top-1/2 -translate-y-1/2 z-30">
-                <button
-                  type="button"
-                  disabled={activeIndex === 0}
-                  onClick={() => scrollToIndex(activeIndex - 1)}
-                  aria-label="Previous reel"
-                  className="h-9 w-9 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-white flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                >
-                  <ChevronUp className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={activeIndex >= displayedItems.length - 1}
-                  onClick={() => scrollToIndex(activeIndex + 1)}
-                  aria-label="Next reel"
-                  className="h-9 w-9 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-white flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                >
-                  <ChevronDown className="h-4 w-4" />
-                </button>
+          <div
+            ref={feedRef}
+            className="h-full w-full overflow-y-scroll snap-y snap-mandatory overscroll-y-contain scroll-smooth no-scrollbar"
+          >
+            {displayedItems.map((reel, idx) => (
+              <div
+                key={reel.id}
+                data-reel-index={idx}
+                ref={(el) => {
+                  if (el) cardRefs.current.set(idx, el);
+                  else cardRefs.current.delete(idx);
+                }}
+                className="h-full w-full snap-start snap-always"
+              >
+                <ReelPlayerCard
+                  reel={reel}
+                  isActive={idx === activeIndex}
+                  isPageVisible={isPageVisible}
+                  isOnline={isOnline}
+                  isLiked={likedIdSet.has(reel.id)}
+                  isSaved={savedIdSet.has(reel.id)}
+                  categoryLabel={categoryLabelMap.get(reel.categorySlug) ?? reel.categorySlug}
+                  lang={lang}
+                  onToggleLike={handleToggleLike}
+                  onToggleSave={handleToggleSave}
+                  onShare={(item) => void handleShare(item)}
+                  onReport={setReportingReel}
+                />
               </div>
-            )}
-
-            {loadingMore && (
-              <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-30 rounded-full bg-black/70 border border-white/20 px-3 py-1 text-[11px] font-medium text-white flex items-center gap-1.5">
-                <RefreshCw className="h-3 w-3 animate-spin" />
-                <span>Loading more...</span>
-              </div>
-            )}
-          </>
+            ))}
+          </div>
         )}
 
+        {/* Subtle First-Load Swipe Affordance */}
+        {displayedItems.length > 1 && activeIndex === 0 && !hasSwipedOnce && (
+          <div
+            aria-hidden="true"
+            className="lg:hidden pointer-events-none absolute top-[max(6.25rem,calc(env(safe-area-inset-top,0px)+5.5rem))] left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 text-[11px] font-medium text-white/75 drop-shadow"
+          >
+            <ChevronUp className="h-3.5 w-3.5" />
+            <span>
+              {lang === 'bn'
+                ? 'পরবর্তী রিলের জন্য সোয়াইপ করুন'
+                : lang === 'ar'
+                  ? 'اسحب للأعلى للمقطع التالي'
+                  : 'Swipe up for next'}
+            </span>
+          </div>
+        )}
+
+        {/* Progressive Load Indicator */}
+        {loadingMore && (
+          <div className="pointer-events-none absolute bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 text-[11px] font-medium text-teal-200">
+            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            <span>
+              {lang === 'bn' ? 'আরও লোড হচ্ছে...' : lang === 'ar' ? 'جارٍ التحميل...' : 'Loading more...'}
+            </span>
+          </div>
+        )}
+
+        {/* Toast Feedback */}
         {toast && (
           <div
             role="status"
-            className="absolute top-14 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#072638]/95 border border-teal-300/40 px-4 py-1.5 text-xs font-semibold text-white shadow-lg whitespace-nowrap"
+            className="pointer-events-none absolute top-[max(5.5rem,calc(env(safe-area-inset-top,0px)+5.2rem))] left-1/2 -translate-x-1/2 z-40 rounded-full bg-black/80 backdrop-blur-md px-4 py-1.5 text-xs font-medium text-white shadow-lg whitespace-nowrap"
           >
             {toast}
           </div>
         )}
       </div>
+
+      {/* Desktop Side Up/Down Controls (outside the 9:16 video stage) */}
+      {displayedItems.length > 1 && (
+        <div className="hidden lg:flex flex-col gap-3 ltr:ml-5 rtl:mr-5 z-20">
+          <button
+            type="button"
+            disabled={activeIndex === 0}
+            onClick={() => scrollToIndex(activeIndex - 1)}
+            aria-label="Previous reel"
+            className="h-12 w-12 rounded-full bg-white/10 hover:bg-teal-500/30 text-white flex items-center justify-center disabled:opacity-25 cursor-pointer transition-colors"
+          >
+            <ChevronUp className="h-6 w-6" />
+          </button>
+          <button
+            type="button"
+            disabled={activeIndex >= displayedItems.length - 1}
+            onClick={() => scrollToIndex(activeIndex + 1)}
+            aria-label="Next reel"
+            className="h-12 w-12 rounded-full bg-white/10 hover:bg-teal-500/30 text-white flex items-center justify-center disabled:opacity-25 cursor-pointer transition-colors"
+          >
+            <ChevronDown className="h-6 w-6" />
+          </button>
+        </div>
+      )}
 
       <ReelReportModal
         reel={reportingReel}

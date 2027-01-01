@@ -147,6 +147,21 @@ export function ProfileModule() {
 
   const [subView, setSubView] = useState<ProfileSubView>('index');
   const [savedCollection, setSavedCollection] = useState<'bookmarks' | 'favorites'>('bookmarks');
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const isAuthView = subView === 'account' && !authUser;
+    if (isAuthView) {
+      document.body.dataset.qalbAuthScreen = '1';
+    } else {
+      delete document.body.dataset.qalbAuthScreen;
+    }
+    window.dispatchEvent(new CustomEvent('qalb:auth-screen', { detail: { active: isAuthView } }));
+    return () => {
+      delete document.body.dataset.qalbAuthScreen;
+      window.dispatchEvent(new CustomEvent('qalb:auth-screen', { detail: { active: false } }));
+    };
+  }, [subView, authUser]);
   const [bookmarkFilter, setBookmarkFilter] = useState<'all' | BookmarkType>('all');
   const [savedSearch, setSavedSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);

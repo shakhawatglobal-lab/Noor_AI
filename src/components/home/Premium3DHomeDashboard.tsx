@@ -13,12 +13,10 @@ import {
   Moon,
   Play,
   RotateCw,
-  Send,
   Settings,
   Sparkles,
   Star,
   Sun,
-  WifiOff,
 } from 'lucide-react';
 import { useNoor } from '../../context/NoorContext';
 import type { HijriDateInfo, IslamicEventItem } from '../../data/islamicEvents';
@@ -61,7 +59,6 @@ import {
   type PrayerEnvironmentState,
 } from '../../utils/prayerEnvironment';
 import {
-  AiScholarIconSvg,
   BanglaQuran3dIcon,
   DuasIconSvg,
   HadithIconSvg,
@@ -901,13 +898,15 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
       onClick: () => openNobleQuran(),
     },
     {
-      id: 'ai',
-      label: t.nav.assistant,
+      id: 'reels',
+      label: lang === 'bn' ? 'রিলস' : lang === 'ar' ? 'الريلز' : 'Reels',
       surface:
-        'bg-gradient-to-br from-[#F3F8FF]/95 via-[#E8F2FF]/90 to-[#DFECFF]/90 dark:from-[#15284E]/92 dark:to-[#101F3F]/95 border-sky-200/85 dark:border-sky-400/25',
-      orb: 'from-sky-400 to-indigo-600 shadow-sky-500/35',
-      icon: AiScholarIconSvg,
-      onClick: () => setActiveTab('assistant'),
+        'bg-gradient-to-br from-[#F0FDF9]/95 via-[#E1FAF2]/90 to-[#D3F5EA]/90 dark:from-[#0F2F36]/92 dark:to-[#0A2229]/95 border-teal-200/85 dark:border-teal-400/25',
+      orb: 'from-emerald-400 to-teal-700 shadow-teal-500/35',
+      icon: ({ className }: { className?: string }) => (
+        <Play className={`${className ?? 'h-5 w-5'} text-white fill-white ml-0.5`} />
+      ),
+      onClick: () => openTool('reels'),
     },
     {
       id: 'tools',
@@ -931,7 +930,7 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
 
   const primaryQuickCards = rawPrimaryQuickCards.filter((card) => {
     if (card.id === 'quran') return isFeatureEnabled('quran');
-    if (card.id === 'ai') return isFeatureEnabled('assistant');
+    if (card.id === 'reels') return toolsHubEnabled && isToolEnabled('reels');
     if (card.id === 'tools') return toolsHubEnabled;
     if (card.id === 'qibla') return toolsHubEnabled && isToolEnabled('qibla');
     return true;
@@ -1763,52 +1762,6 @@ export function Premium3DHomeDashboard(props: Premium3DHomeDashboardProps) {
               <span>Resume</span>
             </button>
           </div>
-        )}
-
-        {/* QUICK AI SCHOLAR */}
-        {isFeatureEnabled('assistant') && (
-          <section className="noor-card p-4 sm:p-5 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 via-cyan-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-sky-500/30 shrink-0">
-                  <Sparkles className="h-4 w-4" />
-                </span>
-                <div>
-                  <h3 className="text-sm font-bold text-[#0C1E38] dark:text-white">
-                    {t.home.askAiTitle}
-                  </h3>
-                  <p className="text-xs text-[#496584] dark:text-[#98B4D4]">
-                    {t.assistant.subtitle}
-                  </p>
-                </div>
-              </div>
-              {!isOnline && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-300 shrink-0">
-                  <WifiOff className="h-3.5 w-3.5" />
-                  {t.status.offline}
-                </span>
-              )}
-            </div>
-
-            <form onSubmit={handleQuickAiSubmit} className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="text"
-                value={aiQuestion}
-                onChange={(e) => setAiQuestion(e.target.value)}
-                placeholder={t.home.askAiPlaceholder}
-                aria-label={t.home.askAiTitle}
-                className="flex-1 min-h-[44px] rounded-xl border border-sky-200/90 dark:border-sky-400/25 bg-white/80 dark:bg-[#09152B] px-3.5 py-2 text-sm text-[#0C1E38] dark:text-white placeholder:text-[#6B85A3] focus:outline-none focus:border-sky-500"
-              />
-              <button
-                type="submit"
-                disabled={!aiQuestion.trim()}
-                className="noor-btn-3d inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                <Send className="h-4 w-4" />
-                <span>{t.home.askAiButton}</span>
-              </button>
-            </form>
-          </section>
         )}
 
         {/* DAILY SPIRITUAL REFLECTIONS GRID */}
